@@ -469,7 +469,7 @@ export default function PersonPage(props: PersonPageProps) {
                       maxLength={200}
                       onSave={v => {
                         if (!v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) void savePerson({email: v});
-                        else setError('That email address does not look right.');
+                        else setError('That email address doesn’t look right.');
                       }}
                       placeholder="add email"
                       value={person.email}

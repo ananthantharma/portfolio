@@ -50,7 +50,7 @@ export default function PeopleImport({categoryId, existingNames, onAdded}: {cate
       setOpen(false);
       setChosen(null);
     } catch {
-      setError('Some people could not be added. Try again.');
+      setError('Some people couldn’t be added. Try again.');
     } finally {
       // The staff list links each new page to the person (by name), so their tasks follow
       if (added.length) {

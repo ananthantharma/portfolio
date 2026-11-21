@@ -440,7 +440,7 @@ export default function BookmarkListModal({isOpen, onClose}: BookmarkListModalPr
         setTimeout(() => setCopied(c => (c === `desc:${b._id}` ? null : c)), 1500);
         flash('Description copied');
       })
-      .catch(() => flash('Could not copy', true));
+      .catch(() => flash('Couldn’t copy', true));
   };
   const DescCopy = ({b, small}: {b: Bm; small?: boolean}) => {
     const has = !!b.description?.trim();
@@ -468,7 +468,7 @@ export default function BookmarkListModal({isOpen, onClose}: BookmarkListModalPr
         setTimeout(() => setCopied(c => (c === b._id ? null : c)), 1500);
         flash(markdown ? 'Copied as a Markdown link' : 'Link copied');
       })
-      .catch(() => flash('Could not copy', true));
+      .catch(() => flash('Couldn’t copy', true));
   };
   const remove = async (b: Bm) => {
     const files = filesOf(b).length;

@@ -79,23 +79,23 @@ export default function SlashMenuPlugin() {
       menuRenderFn={(anchorRef, {selectedIndex, selectOptionAndCleanUp, setHighlightedIndex}) =>
         anchorRef.current && options.length
           ? createPortal(
-              <div className="mt-6 w-72 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-2xl">
-                <p className="px-2 pb-1 pt-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">Insert</p>
+              <div className="mt-6 w-72 overflow-hidden rounded-xl border border-stone-200 bg-white p-1.5 shadow-2xl">
+                <p className="px-2 pb-1 pt-0.5 text-[12px] font-medium text-stone-400">Insert</p>
                 <div className="max-h-72 overflow-y-auto">
                   {options.map((o, i) => (
                     <button
-                      className={`flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left ${selectedIndex === i ? 'bg-indigo-50' : 'hover:bg-slate-50'}`}
+                      className={`flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left ${selectedIndex === i ? 'bg-[#eef3e8]' : 'hover:bg-stone-50'}`}
                       key={o.key}
                       onClick={() => selectOptionAndCleanUp(o)}
                       onMouseEnter={() => setHighlightedIndex(i)}
                       ref={el => o.setRefElement(el)}
                       type="button">
-                      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${selectedIndex === i ? 'border-indigo-200 bg-white text-indigo-600' : 'border-slate-200 bg-slate-50 text-slate-500'}`}>
+                      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${selectedIndex === i ? 'border-[#cfdacb] bg-white text-[#405b43]' : 'border-stone-200 bg-stone-50 text-stone-500'}`}>
                         <o.Icon className="h-4 w-4" />
                       </span>
                       <span className="min-w-0">
-                        <span className="block text-[13px] font-medium text-slate-800">{o.title}</span>
-                        <span className="block truncate text-[11.5px] text-slate-400">{o.hint}</span>
+                        <span className="block text-[13px] font-medium text-stone-800">{o.title}</span>
+                        <span className="block truncate text-[11.5px] text-stone-400">{o.hint}</span>
                       </span>
                     </button>
                   ))}

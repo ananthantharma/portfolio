@@ -146,7 +146,7 @@ function CountPill({n, stat, title}: {n?: number; stat?: BadgeStat; title?: stri
   const dot = !n && todo ? getBadgeStyle(stat!.todo.minDays) : null;
   return (
     <span
-      className="flex h-5 min-w-[22px] flex-shrink-0 items-center justify-center gap-1 rounded-full border border-zinc-200 bg-white px-1.5 text-[10.5px] font-semibold tabular-nums text-zinc-600 shadow-[0_1px_0_rgba(0,0,0,0.02)]"
+      className="flex h-5 min-w-[22px] flex-shrink-0 items-center justify-center gap-1 rounded-full border border-stone-200 bg-white px-1.5 text-[10.5px] font-semibold tabular-nums text-stone-600 shadow-[0_1px_0_rgba(0,0,0,0.02)]"
       title={title ?? (dot ? `${todo} to-do${todo === 1 ? '' : 's'}` : undefined)}>
       {dot && <span className={`h-1.5 w-1.5 rounded-full ${dot.className}`} style={dot.style} />}
       {value}
@@ -154,7 +154,7 @@ function CountPill({n, stat, title}: {n?: number; stat?: BadgeStat; title?: stri
   );
 }
 
-const rowAction = 'flex h-6 w-6 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-zinc-200/70 hover:text-zinc-700';
+const rowAction = 'flex h-6 w-6 items-center justify-center rounded-md text-stone-400 transition-colors hover:bg-stone-200/70 hover:text-stone-700';
 
 // ─── Page row ─────────────────────────────────────────────────────────────────
 
@@ -213,10 +213,10 @@ const PageRow = React.memo<PageRowProps>(
       <div
         className={`group relative flex h-8 cursor-pointer items-center gap-2 rounded-lg pl-2 pr-1 text-[13px] transition-colors duration-150 ${
           isSelected
-            ? 'bg-zinc-100 font-semibold text-zinc-900'
+            ? 'bg-stone-100 font-semibold text-stone-900'
             : isInactive
-            ? 'text-zinc-400 hover:bg-zinc-50'
-            : 'font-medium text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900'
+            ? 'text-stone-400 hover:bg-stone-50'
+            : 'font-medium text-stone-600 hover:bg-stone-50 hover:text-stone-900'
         }`}
         data-page-id={page._id as string}
         onClick={() => onSelect(page._id as string)}
@@ -226,12 +226,12 @@ const PageRow = React.memo<PageRowProps>(
           <img alt="" className="h-4 w-4 flex-shrink-0 rounded object-contain" src={`https://logo.clearbit.com/${page.image}`} />
         ) : (
           <PageIcon
-            className={`h-4 w-4 flex-shrink-0 ${isInactive ? 'text-zinc-300' : tint ? '' : isSelected ? 'text-zinc-700' : 'text-zinc-400'}`}
+            className={`h-4 w-4 flex-shrink-0 ${isInactive ? 'text-stone-300' : tint ? '' : isSelected ? 'text-stone-700' : 'text-stone-400'}`}
             style={tint && !isInactive ? {color: tint} : undefined}
           />
         )}
 
-        <span className={`min-w-0 flex-1 truncate ${isInactive ? 'line-through decoration-zinc-300' : ''}`}>{page.title || 'Untitled'}</span>
+        <span className={`min-w-0 flex-1 truncate ${isInactive ? 'line-through decoration-stone-300' : ''}`}>{page.title || 'Untitled'}</span>
 
         {/* Count and pin (hidden while the actions show) */}
         <span className="flex flex-shrink-0 items-center gap-1 group-hover:hidden">
@@ -265,7 +265,7 @@ const PageRow = React.memo<PageRowProps>(
             {isInactive ? <EyeIcon className="h-3.5 w-3.5" /> : <EyeSlashIcon className="h-3.5 w-3.5" />}
           </button>
           <button
-            className="flex h-6 w-6 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-red-50 hover:text-red-600"
+            className="flex h-6 w-6 items-center justify-center rounded-md text-stone-400 transition-colors hover:bg-red-50 hover:text-red-600"
             onClick={stop(() => confirm('Delete this page?') && onDelete(page._id as string))}
             title="Delete">
             <TrashIcon className="h-3.5 w-3.5" />
@@ -681,13 +681,13 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
       return (
         <div className="flex h-full flex-col items-center py-2.5 gap-1.5">
           <button
-            className="rounded-md p-1 text-slate-400 hover:bg-black/[0.04] hover:text-slate-600 transition-all"
+            className="rounded-md p-1 text-stone-400 hover:bg-black/[0.04] hover:text-stone-600 transition-colors"
             onClick={onToggleCollapse}
             title="Expand">
             <ChevronRightIcon className="h-3.5 w-3.5" />
           </button>
           <button
-            className="rounded-md p-1 text-slate-400 hover:bg-black/[0.04] hover:text-slate-600 transition-all"
+            className="rounded-md p-1 text-stone-400 hover:bg-black/[0.04] hover:text-stone-600 transition-colors"
             onClick={() => {
               onToggleCollapse();
               setIsAddingSection(true);
@@ -695,21 +695,21 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
             title="Add Section">
             <PlusIcon className="h-3.5 w-3.5" />
           </button>
-          <div className="w-5 h-px bg-slate-200/70 my-0.5" />
+          <div className="w-5 h-px bg-stone-200/70 my-0.5" />
           {orderedSections.map(sec => {
             const SectionIcon = getNoteIcon(sec.icon, 'Folder');
             const isSelected = selectedSectionId === sec._id;
             return (
               <button
                 key={sec._id as string}
-                className={`relative p-2 rounded-lg transition-all ${isSelected ? 'bg-slate-100' : 'hover:bg-black/[0.04]'}`}
+                className={`relative p-2 rounded-lg transition-colors ${isSelected ? 'bg-stone-100' : 'hover:bg-black/[0.04]'}`}
                 onClick={() => onSelectSection(sec._id as string)}
                 title={sec.name}>
                 {sec.image ? (
                   <img alt={sec.name} className="h-5 w-5 object-contain" src={`https://logo.clearbit.com/${sec.image}`} />
                 ) : (
                   <SectionIcon
-                    className={`h-5 w-5 ${isSelected ? 'text-slate-700' : 'text-slate-400'}`}
+                    className={`h-5 w-5 ${isSelected ? 'text-stone-700' : 'text-stone-400'}`}
                   />
                 )}
                 {sectionBadgeCounts?.[sec._id as string] && (
@@ -738,7 +738,7 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
               </div>
               <input
                 autoFocus
-                className="w-full rounded border border-black/[0.06] bg-white px-2 py-1 text-[12px] focus:border-[#7d9b70] focus:outline-none text-gray-900"
+                className="w-full rounded border border-black/[0.06] bg-white px-2 py-1 text-[12px] focus:border-[#7d9b70] focus:outline-none text-stone-900"
                 onChange={e => setEditPageTitle(e.target.value)}
                 onKeyDown={e => {
                   if (e.key === 'Enter') handleRenamePage();
@@ -749,7 +749,7 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
                 value={editPageTitle}
               />
               <div className="flex justify-end gap-1">
-                <button className="text-gray-500 hover:text-red-600" onClick={() => setEditingPageId(null)}>
+                <button className="text-stone-500 hover:text-red-600" onClick={() => setEditingPageId(null)}>
                   <XMarkIcon className="h-4 w-4" />
                 </button>
                 <button className="text-[#55734c] hover:text-green-600" onClick={handleRenamePage}>
@@ -784,7 +784,7 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
           </li>
           {isExpanded && children.length > 0 && (
             <li>
-              <ul className="ml-[15px] space-y-px border-l border-zinc-200 py-0.5 pl-2">
+              <ul className="ml-[15px] space-y-px border-l border-stone-200 py-0.5 pl-2">
                 {children.map(child => {
                   const cid = child._id as string;
                   if (editingPageId === cid) {
@@ -793,7 +793,7 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
                         <div className="flex flex-col gap-1.5 rounded-xl border border-black/[0.06] bg-white p-2 shadow-lg">
                           <input
                             autoFocus
-                            className="w-full rounded border border-black/[0.06] bg-white px-2 py-1 text-[12px] focus:border-[#7d9b70] focus:outline-none text-gray-900"
+                            className="w-full rounded border border-black/[0.06] bg-white px-2 py-1 text-[12px] focus:border-[#7d9b70] focus:outline-none text-stone-900"
                             onChange={e => setEditPageTitle(e.target.value)}
                             onKeyDown={e => {
                               if (e.key === 'Enter') handleRenamePage();
@@ -804,7 +804,7 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
                             value={editPageTitle}
                           />
                           <div className="flex justify-end gap-1">
-                            <button className="text-gray-500 hover:text-red-600" onClick={() => setEditingPageId(null)}>
+                            <button className="text-stone-500 hover:text-red-600" onClick={() => setEditingPageId(null)}>
                               <XMarkIcon className="h-4 w-4" />
                             </button>
                             <button className="text-[#55734c] hover:text-green-600" onClick={handleRenamePage}>
@@ -847,19 +847,19 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
         <div className="flex-shrink-0 border-b border-black/[0.06]">
           <div className="flex items-center justify-between px-3 pt-3 pb-2">
             <div className="min-w-0 overflow-hidden">
-              <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400/80 truncate">
+              <p className="text-[12px] font-medium text-stone-400/80 truncate">
                 {categoryName ?? 'Sections'}
               </p>
             </div>
             <div className="flex items-center gap-0.5 flex-shrink-0">
               <button
-                className="rounded-md p-1 text-slate-300 hover:bg-slate-100 hover:text-slate-500 transition-all"
+                className="rounded-md p-1 text-stone-300 hover:bg-stone-100 hover:text-stone-500 transition-colors"
                 onClick={onToggleCollapse}
                 title="Collapse">
                 <ChevronLeftIcon className="h-3.5 w-3.5" />
               </button>
               <button
-                className="rounded-md p-1 text-[#55734c] hover:bg-[#eef3e8] hover:text-[#365238] transition-all"
+                className="rounded-md p-1 text-[#55734c] hover:bg-[#eef3e8] hover:text-[#365238] transition-colors"
                 onClick={() => setIsAddingSection(true)}
                 title="New Section">
                 <PlusIcon className="h-3.5 w-3.5" />
@@ -869,16 +869,16 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
           {/* Search input */}
           <div className="px-2 pb-2.5">
             <div className="flex items-center gap-2 rounded-lg border border-black/[0.06] bg-white px-2.5 py-1.5 transition-colors focus-within:border-[#7d9b70] focus-within:ring-2 focus-within:ring-[#e0e7d9]">
-              <MagnifyingGlassIcon className="h-3.5 w-3.5 text-slate-400 flex-shrink-0" />
+              <MagnifyingGlassIcon className="h-3.5 w-3.5 text-stone-400 flex-shrink-0" />
               <input
                 aria-label={`Search ${sectionNoun.many}`}
-                className="min-w-0 flex-1 border-0 bg-transparent p-0 text-[12px] text-slate-700 placeholder-slate-400 outline-none focus:ring-0"
+                className="min-w-0 flex-1 border-0 bg-transparent p-0 text-[12px] text-stone-700 placeholder-stone-400 outline-none focus:ring-0"
                 placeholder={`Search ${sectionNoun.many}…`}
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
               />
               {searchQuery && (
-                <button onClick={() => setSearchQuery('')} className="text-slate-300 hover:text-slate-500 flex-shrink-0 transition-colors">
+                <button onClick={() => setSearchQuery('')} className="text-stone-300 hover:text-stone-500 flex-shrink-0 transition-colors">
                   <XMarkIcon className="h-3 w-3" />
                 </button>
               )}
@@ -888,17 +888,17 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
 
         {/* Parent picker overlay */}
         {parentPickerFor && (
-          <div className="absolute inset-x-2 top-11 z-50 rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
+          <div className="absolute inset-x-2 top-11 z-50 rounded-xl border border-stone-200 bg-white p-3 shadow-xl">
             <div className="flex items-center justify-between mb-2">
-              <p className="text-[11px] font-semibold text-slate-500">Group under a parent page</p>
-              <button onClick={() => setParentPickerFor(null)} className="text-slate-400 hover:text-slate-600">
+              <p className="text-[11px] font-semibold text-stone-500">Group under a parent page</p>
+              <button onClick={() => setParentPickerFor(null)} className="text-stone-400 hover:text-stone-600">
                 <XMarkIcon className="h-4 w-4" />
               </button>
             </div>
             <ul className="space-y-1 max-h-48 overflow-y-auto">
               <li>
                 <button
-                  className="w-full text-left rounded-lg px-2.5 py-1.5 text-[12px] text-slate-500 hover:bg-slate-100 italic"
+                  className="w-full text-left rounded-lg px-2.5 py-1.5 text-[12px] text-stone-500 hover:bg-stone-100"
                   onClick={() => handleSetParent(parentPickerFor, null)}>
                   — No parent (root page)
                 </button>
@@ -906,14 +906,14 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
               {availableParents.map(p => (
                 <li key={p._id as string}>
                   <button
-                    className="w-full text-left rounded-lg px-2.5 py-1.5 text-[12px] text-slate-700 hover:bg-[#eef3e8] hover:text-[#365238]"
+                    className="w-full text-left rounded-lg px-2.5 py-1.5 text-[12px] text-stone-700 hover:bg-[#eef3e8] hover:text-[#365238]"
                     onClick={() => handleSetParent(parentPickerFor, p._id as string)}>
                     {p.title || 'Untitled'}
                   </button>
                 </li>
               ))}
               {availableParents.length === 0 && (
-                <li className="text-[11px] text-slate-400 px-2 py-1">No other pages available</li>
+                <li className="text-[11px] text-stone-400 px-2 py-1">No other pages available</li>
               )}
             </ul>
           </div>
@@ -933,8 +933,8 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
           <CategoryRootDrop>
             {isOver => (
               <div className={`rounded-lg transition-colors duration-150 ${isOver ? 'bg-[#eef3e8] ring-2 ring-inset ring-[#b9c9ad]' : ''}`}>
-                <div className="group flex h-9 cursor-pointer items-center gap-2.5 rounded-lg px-2 text-zinc-700 transition-colors hover:bg-zinc-50" onClick={toggleRootOpen}>
-                  <InboxIcon className="h-[18px] w-[18px] flex-shrink-0 text-zinc-500" />
+                <div className="group flex h-9 cursor-pointer items-center gap-2.5 rounded-lg px-2 text-stone-700 transition-colors hover:bg-stone-50" onClick={toggleRootOpen}>
+                  <InboxIcon className="h-[18px] w-[18px] flex-shrink-0 text-stone-500" />
                   <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold">Pages</span>
                   <button
                     className={`${rowAction} hidden group-hover:flex`}
@@ -949,16 +949,16 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
                   <span className="group-hover:hidden">
                     <CountPill n={categoryPages.length} title={`${categoryPages.length} page${categoryPages.length === 1 ? '' : 's'}`} />
                   </span>
-                  <ChevronDownIcon className={`h-4 w-4 flex-shrink-0 text-zinc-400 transition-transform duration-200 ${rootOpen ? 'rotate-180' : ''}`} />
+                  <ChevronDownIcon className={`h-4 w-4 flex-shrink-0 text-stone-400 transition-transform duration-200 ${rootOpen ? 'rotate-180' : ''}`} />
                 </div>
 
                 {rootOpen && (
-                  <div className="ml-[17px] border-l border-zinc-200 py-0.5 pl-2">
+                  <div className="ml-[17px] border-l border-stone-200 py-0.5 pl-2">
                     {isAddingCatPage && (
                       <div className="mb-1.5 rounded-lg border border-[#dfe5d7] bg-white p-2 shadow-sm">
                         <input
                           autoFocus
-                          className="mb-1.5 w-full rounded-md border border-slate-200 px-2 py-1.5 text-[12px] text-slate-800 outline-none transition-all placeholder-slate-300 focus:border-[#7d9b70] focus:ring-2 focus:ring-[#e0e7d9]"
+                          className="mb-1.5 w-full rounded-md border border-stone-200 px-2 py-1.5 text-[12px] text-stone-800 outline-none transition-colors placeholder-stone-300 focus:border-[#7d9b70] focus:ring-2 focus:ring-[#e0e7d9]"
                           onChange={e => setNewCatPageTitle(e.target.value)}
                           onKeyDown={e => {
                             if (e.key === 'Enter') handleAddCatPage();
@@ -969,7 +969,7 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
                           value={newCatPageTitle}
                         />
                         <div className="flex justify-end gap-1.5">
-                          <button className="rounded-md px-2 py-1 text-[10px] text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600" onClick={() => setIsAddingCatPage(false)}>
+                          <button className="rounded-md px-2 py-1 text-[10px] text-stone-400 transition-colors hover:bg-stone-100 hover:text-stone-600" onClick={() => setIsAddingCatPage(false)}>
                             Cancel
                           </button>
                           <button className="rounded-md bg-[#405b43] px-2.5 py-1 text-[10px] font-semibold text-white shadow-sm transition-colors hover:bg-[#2e4731]" onClick={handleAddCatPage}>
@@ -982,7 +982,7 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
                     {loadingCategoryPages ? (
                       <div className="flex flex-col gap-1 py-1">
                         {[1, 2].map(i => (
-                          <div className="h-6 animate-pulse rounded bg-slate-100/80" key={i} />
+                          <div className="h-6 animate-pulse rounded bg-stone-100/80" key={i} />
                         ))}
                       </div>
                     ) : categoryPages.length > 0 ? (
@@ -1000,7 +1000,7 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
                                     </div>
                                     <input
                                       autoFocus
-                                      className="w-full rounded border border-black/[0.06] bg-white px-2 py-1 text-[12px] text-gray-900 focus:border-[#7d9b70] focus:outline-none"
+                                      className="w-full rounded border border-black/[0.06] bg-white px-2 py-1 text-[12px] text-stone-900 focus:border-[#7d9b70] focus:outline-none"
                                       onChange={e => setEditPageTitle(e.target.value)}
                                       onKeyDown={e => {
                                         if (e.key === 'Enter') handleRenamePage();
@@ -1011,7 +1011,7 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
                                       value={editPageTitle}
                                     />
                                     <div className="flex justify-end gap-1">
-                                      <button className="text-gray-500 hover:text-red-600" onClick={() => setEditingPageId(null)}>
+                                      <button className="text-stone-500 hover:text-red-600" onClick={() => setEditingPageId(null)}>
                                         <XMarkIcon className="h-4 w-4" />
                                       </button>
                                       <button className="text-[#55734c] hover:text-green-600" onClick={handleRenamePage}>
@@ -1045,7 +1045,7 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
                       </SortableContext>
                     ) : (
                       !isAddingCatPage && (
-                        <p className="px-2 py-1.5 text-[11px] leading-snug text-zinc-400">{isOver ? 'Drop to move here' : 'Pages without a section. Click + or drop a page here.'}</p>
+                        <p className="px-2 py-1.5 text-[11px] leading-snug text-stone-400">{isOver ? 'Drop to move here' : 'Pages without a section. Click + or drop a page here.'}</p>
                       )
                     )}
                   </div>
@@ -1054,15 +1054,15 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
             )}
           </CategoryRootDrop>
 
-          <div className="my-2.5 h-px bg-zinc-200/80" />
+          <div className="my-2.5 h-px bg-stone-200/80" />
 
           {/* Sections label */}
           <div className="mb-1 flex items-center justify-between pl-2 pr-1">
-            <p className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-zinc-400">{sectionNoun.many}</p>
+            <p className="text-[12px] font-medium text-stone-500">{sectionNoun.many.charAt(0).toUpperCase() + sectionNoun.many.slice(1)}</p>
             <button
               aria-pressed={sortSectionsAlpha}
               className={`flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
-                sortSectionsAlpha ? 'bg-[#eef3e8] text-[#365238]' : 'text-zinc-400 hover:bg-black/[0.04] hover:text-zinc-600'
+                sortSectionsAlpha ? 'bg-[#eef3e8] text-[#365238]' : 'text-stone-400 hover:bg-black/[0.04] hover:text-stone-600'
               }`}
               onClick={toggleSectionSort}
               title={sortSectionsAlpha ? 'Sorted A–Z. Click to use your own order.' : 'Sort sections A–Z'}>
@@ -1074,10 +1074,10 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
           {/* Add-section inline form */}
           {isAddingSection && (
             <div className="mb-2 rounded-xl border border-[#dfe5d7] bg-white p-3 shadow-xl shadow-black/5 ring-1 ring-[#dfe5d7]/50 z-20 relative">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#55734c] mb-2">New Section</p>
+              <p className="text-[12px] font-medium text-[#55734c] mb-2">New section</p>
               <input
                 autoFocus
-                className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-[12px] font-medium outline-none focus:border-[#7d9b70] focus:ring-2 focus:ring-[#e0e7d9] placeholder-slate-300 text-slate-800 mb-3 transition-all"
+                className="w-full rounded-lg border border-stone-200 px-2.5 py-1.5 text-[12px] font-medium outline-none focus:border-[#7d9b70] focus:ring-2 focus:ring-[#e0e7d9] placeholder-stone-300 text-stone-800 mb-3 transition-colors"
                 onChange={e => setNewSecName(e.target.value)}
                 onKeyDown={e => {
                   if (e.key === 'Enter') handleAddSection();
@@ -1092,7 +1092,7 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
               </div>
               <ColorPicker onSelectColor={setNewSecColor} selectedColor={newSecColor} />
               <div className="flex justify-end gap-2 mt-3">
-                <button className="rounded-lg px-3 py-1.5 text-[11px] font-medium text-slate-500 hover:bg-slate-100 transition-colors" onClick={() => setIsAddingSection(false)}>
+                <button className="rounded-lg px-3 py-1.5 text-[11px] font-medium text-stone-500 hover:bg-stone-100 transition-colors" onClick={() => setIsAddingSection(false)}>
                   Cancel
                 </button>
                 <button className="rounded-lg bg-[#405b43] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#2e4731] shadow-sm transition-colors" onClick={handleAddSection}>
@@ -1106,7 +1106,7 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
           {loadingSections ? (
             <div className="flex flex-col gap-1.5">
               {[1, 2, 3].map(i => (
-                <div key={i} className="h-8 rounded-lg bg-slate-200/60 animate-pulse" style={{animationDelay: `${i * 100}ms`}} />
+                <div key={i} className="h-8 rounded-lg bg-stone-200/60 animate-pulse" style={{animationDelay: `${i * 100}ms`}} />
               ))}
             </div>
           ) : (
@@ -1120,10 +1120,10 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
                     return (
                       <li key={sid}>
                         <div className="rounded-xl border border-[#dfe5d7] bg-white p-3 shadow-xl shadow-black/5 ring-1 ring-[#e0e7d9] z-20 relative">
-                          <p className="text-[10px] font-bold uppercase tracking-wider text-[#55734c] mb-2">Rename Section</p>
+                          <p className="text-[12px] font-medium text-[#55734c] mb-2">Rename section</p>
                           <input
                             autoFocus
-                            className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-[12px] font-medium outline-none focus:border-[#7d9b70] focus:ring-2 focus:ring-[#e0e7d9] text-slate-800 mb-3 transition-all"
+                            className="w-full rounded-lg border border-stone-200 px-2.5 py-1.5 text-[12px] font-medium outline-none focus:border-[#7d9b70] focus:ring-2 focus:ring-[#e0e7d9] text-stone-800 mb-3 transition-colors"
                             onChange={e => setEditSecName(e.target.value)}
                             onKeyDown={e => {
                               if (e.key === 'Enter') handleRenameSection();
@@ -1138,7 +1138,7 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
                           </div>
                           <ColorPicker onSelectColor={setEditSecColor} selectedColor={editSecColor} />
                           <div className="flex justify-end gap-2 mt-3">
-                            <button className="rounded-lg px-3 py-1.5 text-[11px] font-medium text-slate-500 hover:bg-slate-100 transition-colors" onClick={() => setEditingSecId(null)}>
+                            <button className="rounded-lg px-3 py-1.5 text-[11px] font-medium text-stone-500 hover:bg-stone-100 transition-colors" onClick={() => setEditingSecId(null)}>
                               Cancel
                             </button>
                             <button className="rounded-lg bg-[#405b43] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#2e4731] shadow-sm transition-colors" onClick={handleRenameSection}>
@@ -1163,8 +1163,8 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
                             isDropTarget
                               ? 'bg-[#eef3e8] ring-2 ring-inset ring-[#b9c9ad]'
                               : isSelectedSec
-                              ? 'bg-zinc-100/80 text-zinc-900'
-                              : 'text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900'
+                              ? 'bg-stone-100/80 text-stone-900'
+                              : 'text-stone-700 hover:bg-stone-50 hover:text-stone-900'
                           }`}
                           onClick={() => {
                             if (isOpen) return setFoldedSecId(sid);
@@ -1174,7 +1174,7 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
                           {section.image ? (
                             <img alt="" className="h-[18px] w-[18px] flex-shrink-0 rounded object-contain" src={`https://logo.clearbit.com/${section.image}`} />
                           ) : (
-                            <SectionIcon className={`h-[18px] w-[18px] flex-shrink-0 ${tint ? '' : isSelectedSec ? 'text-[#405b43]' : 'text-zinc-500'}`} style={tint ? {color: tint} : undefined} />
+                            <SectionIcon className={`h-[18px] w-[18px] flex-shrink-0 ${tint ? '' : isSelectedSec ? 'text-[#405b43]' : 'text-stone-500'}`} style={tint ? {color: tint} : undefined} />
                           )}
                           <span className={`min-w-0 flex-1 truncate text-[13.5px] ${isSelectedSec ? 'font-semibold' : 'font-medium'}`}>{section.name}</span>
 
@@ -1218,7 +1218,7 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
                               <PencilIcon className="h-3.5 w-3.5" />
                             </button>
                             <button
-                              className="flex h-6 w-6 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-red-50 hover:text-red-600"
+                              className="flex h-6 w-6 items-center justify-center rounded-md text-stone-400 transition-colors hover:bg-red-50 hover:text-red-600"
                               onClick={e => {
                                 e.stopPropagation();
                                 if (confirm('Delete this section and all its pages?')) onDeleteSection(sid);
@@ -1227,7 +1227,7 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
                               <TrashIcon className="h-3.5 w-3.5" />
                             </button>
                           </span>
-                          <ChevronDownIcon className={`h-4 w-4 flex-shrink-0 text-zinc-400 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
+                          <ChevronDownIcon className={`h-4 w-4 flex-shrink-0 text-stone-400 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
                         </div>
                       </SortableItem>
 
@@ -1237,17 +1237,17 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
                         style={{gridTemplateRows: isOpen ? '1fr' : '0fr'}}>
                         <div className={`min-h-0 overflow-hidden transition-opacity duration-300 ${isOpen ? 'opacity-100' : 'opacity-0'}`}>
                           {isSelectedSec && (
-                            <div className="mb-1.5 ml-[17px] mt-0.5 border-l border-zinc-200 pl-2">
+                            <div className="mb-1.5 ml-[17px] mt-0.5 border-l border-stone-200 pl-2">
                               {isAddingPage && (
                                 <div className="mb-1.5 rounded-xl border border-[#dfe5d7] bg-white p-2.5 shadow-lg shadow-black/5 ring-1 ring-[#e0e7d9]">
-                                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#55734c] mb-2">New Page</p>
+                                  <p className="text-[12px] font-medium text-[#55734c] mb-2">New page</p>
                                   <div className="flex items-center gap-2 mb-2">
                                     <IconPicker onSelectIcon={handlePageIconSelect} selectedIcon={newPageIcon} selectedImage={newPageImage} />
                                     <ColorPicker onSelectColor={setNewPageColor} selectedColor={newPageColor} />
                                   </div>
                                   <input
                                     autoFocus
-                                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] focus:border-[#7d9b70] focus:ring-2 focus:ring-[#e0e7d9] focus:outline-none text-slate-800 mb-2 transition-all"
+                                    className="w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-[12px] focus:border-[#7d9b70] focus:ring-2 focus:ring-[#e0e7d9] focus:outline-none text-stone-800 mb-2 transition-colors"
                                     onChange={e => setNewPageTitle(e.target.value)}
                                     onKeyDown={e => {
                                       if (e.key === 'Enter') handleAddPage();
@@ -1257,7 +1257,7 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
                                     value={newPageTitle}
                                   />
                                   <div className="flex justify-end gap-1.5">
-                                    <button className="rounded-lg px-2 py-1 text-[10px] text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors" onClick={() => setIsAddingPage(false)}>
+                                    <button className="rounded-lg px-2 py-1 text-[10px] text-stone-400 hover:text-stone-600 hover:bg-stone-100 transition-colors" onClick={() => setIsAddingPage(false)}>
                                       Cancel
                                     </button>
                                     <button className="rounded-lg px-2.5 py-1 text-[10px] font-semibold bg-[#405b43] text-white hover:bg-[#2e4731] transition-colors shadow-sm" onClick={handleAddPage}>
@@ -1270,7 +1270,7 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
                               {loadingPages ? (
                                 <div className="flex flex-col gap-1.5 py-1">
                                   {[1, 2, 3].map(i => (
-                                    <div key={i} className="h-6 rounded bg-slate-100/80 animate-pulse" style={{animationDelay: `${i * 80}ms`}} />
+                                    <div key={i} className="h-6 rounded bg-stone-100/80 animate-pulse" style={{animationDelay: `${i * 80}ms`}} />
                                   ))}
                                 </div>
                               ) : (
@@ -1283,7 +1283,7 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
                                   )}
                                   {!isAddingPage && (
                                     <button
-                                      className="flex h-8 w-full items-center gap-2 rounded-lg pl-2 text-[12.5px] font-medium text-zinc-400 transition-colors hover:bg-zinc-50 hover:text-[#405b43]"
+                                      className="flex h-8 w-full items-center gap-2 rounded-lg pl-2 text-[12.5px] font-medium text-stone-400 transition-colors hover:bg-stone-50 hover:text-[#405b43]"
                                       onClick={() => setIsAddingPage(true)}>
                                       <PlusIcon className="h-4 w-4" />
                                       New page

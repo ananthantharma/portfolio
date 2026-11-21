@@ -348,7 +348,7 @@ const ContractRedlineAnalyzer: React.FC<ContractRedlineAnalyzerProps> = ({onClos
                 <span className={`inline-block w-1.5 h-1.5 rounded-full flex-shrink-0 ${providerDot[selectedModel.provider]}`} />
                 {selectedModel.label}
                 {!selectedModel.supportsImages && hasImage && (
-                  <ExclamationTriangleIcon className="h-3 w-3 text-amber-400" title="This model does not support image input" />
+                  <ExclamationTriangleIcon className="h-3 w-3 text-amber-400" title="This model doesn’t support image input" />
                 )}
                 <ChevronDownIcon className={`h-3 w-3 transition-transform duration-150 ${modelDropdown.isOpen ? 'rotate-180' : ''}`} />
               </button>

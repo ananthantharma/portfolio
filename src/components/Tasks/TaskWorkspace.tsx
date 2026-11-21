@@ -709,7 +709,7 @@ export default function TaskWorkspace({compact = false, mobile = false, note, on
       />
     ) : null;
 
-  const emptyTitle = query ? 'No matches' : filter === 'done' ? 'Nothing completed here yet' : filter === 'archive' ? 'Nothing archived' : 'A little breathing room';
+  const emptyTitle = query ? 'No matches' : filter === 'done' ? 'Nothing completed here yet' : filter === 'archive' ? 'Nothing archived' : 'No open tasks';
   const emptyText =
     bucket === 'people' && !query
       ? 'Tasks you hand to someone with Assign work (or assign in a task) show here, grouped by person.'

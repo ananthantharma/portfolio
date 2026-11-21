@@ -87,11 +87,11 @@ export default function FloatingFormatBar() {
   if (!pos) return null;
 
   const format = (f: TextFormatType) => editor.dispatchCommand(FORMAT_TEXT_COMMAND, f);
-  const btn = (active: boolean) => `flex h-8 w-8 items-center justify-center rounded-md transition ${active ? 'bg-white/20 text-white' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`;
+  const btn = (active: boolean) => `flex h-8 w-8 items-center justify-center rounded-md transition ${active ? 'bg-white/20 text-white' : 'text-stone-300 hover:bg-white/10 hover:text-white'}`;
   const keep = (e: React.MouseEvent) => e.preventDefault();
 
   return createPortal(
-    <div className="fixed z-[400] flex items-center gap-0.5 rounded-xl bg-slate-900 p-1 shadow-2xl ring-1 ring-black/10" onMouseDown={keep} ref={barRef} style={{top: pos.top, left: pos.left}}>
+    <div className="fixed z-[400] flex items-center gap-0.5 rounded-xl bg-stone-900 p-1 shadow-2xl ring-1 ring-black/10" onMouseDown={keep} ref={barRef} style={{top: pos.top, left: pos.left}}>
       {linkUrl !== null ? (
         <form
           className="flex items-center gap-1 px-1"
@@ -103,7 +103,7 @@ export default function FloatingFormatBar() {
           }}>
           <input
             autoFocus
-            className="h-7 w-56 rounded-md bg-white/10 px-2 text-[13px] text-white outline-none placeholder:text-slate-400"
+            className="h-7 w-56 rounded-md bg-white/10 px-2 text-[13px] text-white outline-none placeholder:text-stone-400"
             onChange={e => setLinkUrl(e.target.value)}
             onKeyDown={e => e.key === 'Escape' && setLinkUrl(null)}
             onMouseDown={e => e.stopPropagation()}

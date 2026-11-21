@@ -226,7 +226,7 @@ export default function AssignWorkWindow({onClose}: {onClose: () => void}) {
         }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not draft the email.');
+      setError(err instanceof Error ? err.message : 'Couldn’t draft the email.');
       setStatus('error');
     }
   };
@@ -414,7 +414,7 @@ export default function AssignWorkWindow({onClose}: {onClose: () => void}) {
           )}
           {status === 'error' && (
             <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-[12.5px] text-rose-700">
-              <p className="font-semibold">Could not draft the email</p>
+              <p className="font-semibold">Couldn’t draft the email</p>
               <p className="mt-0.5">{error}</p>
             </div>
           )}

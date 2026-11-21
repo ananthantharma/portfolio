@@ -101,10 +101,10 @@ const PageCard = React.memo<PageCardProps>(
 
     return (
       <div
-        className={`group flex flex-col rounded-xl border transition-all duration-200 overflow-hidden ${
+        className={`group flex flex-col rounded-xl border transition-colors duration-200 overflow-hidden ${
           isPinned
-            ? 'border-amber-200/70 bg-gradient-to-r from-amber-50/40 to-white/60 hover:shadow-lg hover:shadow-amber-500/[0.06]'
-            : 'border-slate-100 bg-white/60 hover:bg-white hover:border-slate-200 hover:shadow-lg hover:shadow-slate-200/60'
+            ? 'border-amber-200/70 bg-amber-50/30 hover:border-amber-300/70'
+            : 'border-stone-200/70 bg-white/60 hover:bg-white hover:border-stone-300'
         }`}>
         {/* ── Main row ── */}
         <div className="flex items-start gap-2 sm:gap-3 px-3 sm:px-4 pt-4 pb-3">
@@ -113,7 +113,7 @@ const PageCard = React.memo<PageCardProps>(
             <button
               onClick={() => tabs.length > 0 && onToggleExpand(pid)}
               className={`p-0.5 rounded transition-colors ${
-                tabs.length > 0 ? 'text-slate-400 hover:text-slate-700' : 'text-slate-200 cursor-default'
+                tabs.length > 0 ? 'text-stone-400 hover:text-stone-700' : 'text-stone-200 cursor-default'
               }`}>
               {isExpanded ? (
                 <ChevronDownIcon className="h-3.5 w-3.5" />
@@ -123,7 +123,7 @@ const PageCard = React.memo<PageCardProps>(
             </button>
             <button
               onClick={() => (tabs.length > 0 ? onToggleExpand(pid) : onOpenPage(pid))}
-              className="flex-shrink-0 p-0.5 rounded-lg hover:bg-slate-100 transition-colors"
+              className="flex-shrink-0 p-0.5 rounded-lg hover:bg-stone-100 transition-colors"
               title={tabs.length > 0 ? 'Expand tabs' : 'Open page'}>
               {isExpanded ? (
                 <FolderOpenIcon className="h-5 w-5" style={pageColor ? {color: pageColor} : undefined} />
@@ -138,14 +138,14 @@ const PageCard = React.memo<PageCardProps>(
             {/* Title */}
             <div className="flex items-center gap-2 flex-wrap">
               <button
-                className="text-left text-[14px] font-semibold text-slate-800 leading-snug hover:text-slate-950"
+                className="text-left text-[14px] font-semibold text-stone-800 leading-snug hover:text-stone-950"
                 onClick={() => onOpenPage(pid)}
                 type="button">
                 {page.title || 'Untitled'}
               </button>
               {isPinned && (
-                <span className="inline-flex items-center gap-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-600 bg-amber-100 px-1.5 py-0.5 rounded-full flex-shrink-0">
-                  <MapPinIcon className="h-2.5 w-2.5" /> Pinned
+                <span className="inline-flex items-center gap-1 text-[12px] text-amber-700 flex-shrink-0">
+                  <MapPinIcon className="h-3 w-3" /> Pinned
                 </span>
               )}
               {isStarred && <StarSolid className="h-3 w-3 text-amber-400 flex-shrink-0" />}
@@ -170,17 +170,17 @@ const PageCard = React.memo<PageCardProps>(
                     }
                     e.stopPropagation();
                   }}
-                  placeholder="Add a description..."
+                  placeholder="Add a description"
                   rows={2}
-                  className="w-full text-[12px] text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 resize-none focus:outline-none focus:border-[#7d9b70] min-h-[52px] leading-relaxed"
+                  className="w-full text-[12px] text-stone-600 bg-stone-50 border border-stone-200 rounded-lg px-2.5 py-1.5 resize-none focus:outline-none focus:border-[#7d9b70] min-h-[52px] leading-relaxed"
                 />
               ) : (
                 <p
                   onClick={() => onStartEditing(page)}
                   className={`text-[12px] leading-relaxed cursor-text transition-colors ${
-                    description ? 'text-slate-500 hover:text-slate-700' : 'text-slate-400 italic hover:text-slate-500'
+                    description ? 'text-stone-500 hover:text-stone-700' : 'text-stone-400 hover:text-stone-500'
                   }`}>
-                  {description || 'Add a description...'}
+                  {description || 'Add a description'}
                 </p>
               )}
             </div>
@@ -190,21 +190,21 @@ const PageCard = React.memo<PageCardProps>(
               {tabs.length > 0 && (
                 <button
                   onClick={() => onToggleExpand(pid)}
-                  className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-600 transition-colors">
+                  className="flex items-center gap-1 text-[11px] text-stone-400 hover:text-stone-600 transition-colors">
                   <DocumentDuplicateIcon className="h-3 w-3" />
                   {tabs.length} tab{tabs.length !== 1 ? 's' : ''}
                 </button>
               )}
               {tabs.length > 0 && page.createdAt && (
-                <span className="hidden sm:inline text-slate-200 text-[11px]">·</span>
+                <span className="hidden sm:inline text-stone-200 text-[11px]">·</span>
               )}
               {page.createdAt && (
-                <span className="hidden sm:inline text-[11px] text-slate-400">Created {formatDate(page.createdAt)}</span>
+                <span className="hidden sm:inline text-[11px] text-stone-400">Created {formatDate(page.createdAt)}</span>
               )}
               {page.updatedAt && (
                 <>
-                  <span className="text-slate-200 text-[11px]">·</span>
-                  <span className="text-[11px] text-slate-400">Modified {formatTimeAgo(page.updatedAt)}</span>
+                  <span className="text-stone-200 text-[11px]">·</span>
+                  <span className="text-[11px] text-stone-400">Modified {formatTimeAgo(page.updatedAt)}</span>
                 </>
               )}
             </div>
@@ -213,7 +213,7 @@ const PageCard = React.memo<PageCardProps>(
           {/* Right side: badge + star + pin + open */}
           <div className="flex items-center gap-0.5 sm:gap-1 flex-shrink-0 mt-[3px]">
             {taskCount > 0 && (
-              <span className="text-[10px] font-semibold bg-rose-50 text-rose-500 border border-rose-100 px-1.5 py-0.5 rounded-full mr-1">
+              <span className="text-[12px] tabular-nums text-stone-500 mr-2">
                 {taskCount} {taskCount === 1 ? 'task' : 'tasks'}
               </span>
             )}
@@ -223,7 +223,7 @@ const PageCard = React.memo<PageCardProps>(
               className={`p-1.5 rounded-lg transition-colors ${
                 isStarred
                   ? 'text-amber-400 hover:text-amber-500 hover:bg-amber-50'
-                  : 'text-slate-300 hover:text-amber-400 hover:bg-amber-50'
+                  : 'text-stone-300 hover:text-amber-400 hover:bg-amber-50'
               }`}>
               {isStarred ? <StarSolid className="h-3.5 w-3.5" /> : <StarIcon className="h-3.5 w-3.5" />}
             </button>
@@ -233,13 +233,13 @@ const PageCard = React.memo<PageCardProps>(
               className={`p-1.5 rounded-lg transition-colors ${
                 isPinned
                   ? 'text-amber-500 hover:text-amber-600 hover:bg-amber-50'
-                  : 'text-slate-300 hover:text-[#55734c] hover:bg-[#eef3e8]'
+                  : 'text-stone-300 hover:text-[#55734c] hover:bg-[#eef3e8]'
               }`}>
               <MapPinIcon className="h-3.5 w-3.5" />
             </button>
             <button
               onClick={() => onOpenPage(pid)}
-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#405b43] hover:bg-[#2e4731] text-white text-[11px] font-semibold transition-all ml-1 shadow-sm"
+              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#405b43] hover:bg-[#2e4731] text-white text-[11px] font-semibold transition-colors ml-1 shadow-sm"
               title="Open page">
               <span className="hidden sm:inline">Open</span> <ArrowRightIcon className="h-3 w-3" />
             </button>
@@ -248,8 +248,8 @@ const PageCard = React.memo<PageCardProps>(
 
         {/* ── Tab list (expanded) ── */}
         {isExpanded && tabs.length > 0 && (
-          <div className="border-t border-slate-100/80 px-4 pb-3 pt-1">
-            <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-slate-400 px-2 py-1.5">
+          <div className="border-t border-stone-100/80 px-4 pb-3 pt-1">
+            <p className="text-[12px] font-medium text-stone-400 px-2 py-1.5">
               Tabs · {tabs.length}
             </p>
             <div className="flex flex-col gap-0.5">
@@ -257,17 +257,17 @@ const PageCard = React.memo<PageCardProps>(
                 <button
                   key={tab._id || idx}
                   onClick={() => onOpenPage(pid, tab._id)}
-                  className="group/tab flex items-center gap-2.5 px-2 py-2 rounded-lg text-left hover:bg-slate-50 hover:shadow-sm transition-all">
+                  className="group/tab flex items-center gap-2.5 px-2 py-2 rounded-lg text-left hover:bg-stone-50 transition-colors">
                   <div
                     className={`flex-shrink-0 w-5 h-5 rounded-md flex items-center justify-center ${
-                      tab.isImportant ? 'bg-amber-100' : 'bg-slate-100'
+                      tab.isImportant ? 'bg-amber-100' : 'bg-stone-100'
                     }`}>
                     <DocumentTextIcon
-                      className={`h-3 w-3 ${tab.isImportant ? 'text-amber-500' : 'text-slate-400'}`}
+                      className={`h-3 w-3 ${tab.isImportant ? 'text-amber-500' : 'text-stone-400'}`}
                     />
                   </div>
-                  <span className="text-[12px] text-slate-600 group-hover/tab:text-slate-900 transition-colors flex-1 min-w-0 truncate font-medium">
-                    {tab.title || 'Untitled Tab'}
+                  <span className="text-[12px] text-stone-600 group-hover/tab:text-stone-900 transition-colors flex-1 min-w-0 truncate font-medium">
+                    {tab.title || 'Untitled tab'}
                   </span>
                   <div className="flex items-center gap-1.5 opacity-0 group-hover/tab:opacity-100 transition-opacity">
                     {tab.isFlagged && (
@@ -276,7 +276,7 @@ const PageCard = React.memo<PageCardProps>(
                     {tab.isImportant && (
                       <span className="w-1.5 h-1.5 rounded-full bg-amber-400 flex-shrink-0" />
                     )}
-                    <span className="text-[11px] text-slate-400 group-hover/tab:text-[#55734c] transition-colors flex-shrink-0 font-medium">
+                    <span className="text-[11px] text-stone-400 group-hover/tab:text-[#55734c] transition-colors flex-shrink-0 font-medium">
                       Open →
                     </span>
                   </div>
@@ -300,7 +300,7 @@ function DashboardSkeleton() {
       {[1, 2, 3].map(i => (
         <div
           key={i}
-          className="h-20 rounded-xl border border-slate-100 bg-white/60 animate-pulse"
+          className="h-20 rounded-xl border border-stone-100 bg-white/60 animate-pulse"
           style={{animationDelay: `${i * 80}ms`}}
         />
       ))}
@@ -403,13 +403,11 @@ const SectionDashboard = React.memo<SectionDashboardProps>(
       <div className="h-full overflow-y-auto custom-scrollbar px-4 py-6 sm:px-6 sm:py-8">
         {/* ── Header ── */}
         <div className="mb-8">
-          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400 mb-2">
-            {currentCategory?.name?.toUpperCase()} · SECTION
-          </p>
+          <p className="text-[12px] font-medium text-stone-500 mb-2">{currentCategory?.name} · Section</p>
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h1 className="text-[22px] font-bold text-slate-900 leading-tight">{currentSection?.name}</h1>
-              <p className="text-[12px] text-slate-400 mt-1">
+              <h1 className="font-[Georgia,'Times_New_Roman',serif] text-[32px] font-normal leading-[1.15] tracking-[-0.02em] text-stone-900">{currentSection?.name}</h1>
+              <p className="text-[13px] tabular-nums text-stone-500 mt-2">
                 {pages.length} page{pages.length !== 1 ? 's' : ''}
                 {totalTasks > 0 && (
                   <> · {totalTasks} open task{totalTasks !== 1 ? 's' : ''}</>
@@ -417,11 +415,13 @@ const SectionDashboard = React.memo<SectionDashboardProps>(
                 {pinnedPages.length > 0 && <> · {pinnedPages.length} pinned</>}
               </p>
             </div>
-            <button
-              onClick={() => onAddPage('New Page')}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#405b43] hover:bg-[#2e4731] text-white text-[12px] font-semibold transition-all shadow-lg flex-shrink-0">
-              <DocumentPlusIcon className="h-3.5 w-3.5" /> New page
-            </button>
+            {pages.length > 0 && (
+              <button
+                onClick={() => onAddPage('New Page')}
+                className="flex h-9 items-center gap-2 px-4 rounded-lg bg-[#405b43] hover:bg-[#2e4731] active:scale-[0.98] text-white text-[13px] font-medium transition-[background-color,transform] shadow-sm flex-shrink-0">
+                <DocumentPlusIcon className="h-4 w-4" /> New page
+              </button>
+            )}
           </div>
         </div>
 
@@ -429,15 +429,13 @@ const SectionDashboard = React.memo<SectionDashboardProps>(
         {loadingPages ? (
           <DashboardSkeleton />
         ) : pages.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-24 gap-4 rounded-3xl bg-slate-50/50 border border-dashed border-slate-200">
-            <div className="w-14 h-14 rounded-2xl bg-white flex items-center justify-center shadow-sm">
-              <FolderIcon className="h-7 w-7 text-slate-300" />
-            </div>
-            <p className="text-[13px] text-slate-400 font-medium">No pages yet. Create your first one.</p>
+          <div className="flex flex-col items-center justify-center py-20 gap-4 rounded-2xl border border-dashed border-stone-200">
+            <FolderIcon className="h-7 w-7 text-stone-300" />
+            <p className="text-[13px] text-stone-500">No pages in {currentSection?.name || 'this section'} yet</p>
             <button
               onClick={() => onAddPage('New Page')}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#405b43] hover:bg-[#2e4731] text-white text-[12px] font-semibold transition-all shadow-lg">
-              <DocumentPlusIcon className="h-3.5 w-3.5" /> Create page
+              className="flex h-9 items-center gap-2 px-4 rounded-lg bg-[#405b43] hover:bg-[#2e4731] active:scale-[0.98] text-white text-[13px] font-medium transition-[background-color,transform] shadow-sm">
+              <DocumentPlusIcon className="h-4 w-4" /> New page
             </button>
           </div>
         ) : (
@@ -447,7 +445,7 @@ const SectionDashboard = React.memo<SectionDashboardProps>(
               <div className="flex flex-col gap-2 mb-2">
                 <div className="flex items-center gap-1.5">
                   <MapPinIcon className="h-3 w-3 text-amber-500" />
-                  <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-amber-500">Pinned</p>
+                  <p className="text-[12px] font-medium text-amber-500">Pinned</p>
                 </div>
                 {pinnedPages.map(renderCard)}
               </div>
@@ -458,7 +456,7 @@ const SectionDashboard = React.memo<SectionDashboardProps>(
               <div className="flex flex-col gap-2 mb-2">
                 <div className="flex items-center gap-1.5">
                   <StarSolid className="h-3 w-3 text-amber-400" />
-                  <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-amber-400">Starred</p>
+                  <p className="text-[12px] font-medium text-amber-400">Starred</p>
                 </div>
                 {starredUnpinnedPages.map(renderCard)}
               </div>
@@ -467,9 +465,9 @@ const SectionDashboard = React.memo<SectionDashboardProps>(
             {/* Divider */}
             {hasPinnedOrStarred && regularPages.length > 0 && (
               <div className="flex items-center gap-3 my-1">
-                <div className="flex-1 h-px bg-slate-100" />
-                <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-slate-400">All Pages</p>
-                <div className="flex-1 h-px bg-slate-100" />
+                <div className="flex-1 h-px bg-stone-100" />
+                <p className="text-[12px] font-medium text-stone-500">All pages</p>
+                <div className="flex-1 h-px bg-stone-100" />
               </div>
             )}
 
@@ -479,9 +477,9 @@ const SectionDashboard = React.memo<SectionDashboardProps>(
             {/* Add page */}
             <button
               onClick={() => onAddPage('New Page')}
-              className="group flex items-center justify-center gap-2 px-4 py-4 rounded-xl border border-dashed border-slate-200 hover:border-slate-300 hover:bg-slate-50/40 transition-all mt-1">
-              <PlusCircleIcon className="h-4 w-4 text-slate-300 group-hover:text-slate-400 transition-colors" />
-              <span className="text-[12px] text-slate-400 group-hover:text-slate-500 transition-colors font-medium">
+              className="group flex items-center justify-center gap-2 px-4 py-4 rounded-xl border border-dashed border-stone-200 hover:border-stone-300 hover:bg-stone-50/40 transition-colors mt-1">
+              <PlusCircleIcon className="h-4 w-4 text-stone-300 group-hover:text-stone-400 transition-colors" />
+              <span className="text-[12px] text-stone-400 group-hover:text-stone-500 transition-colors font-medium">
                 New page
               </span>
             </button>

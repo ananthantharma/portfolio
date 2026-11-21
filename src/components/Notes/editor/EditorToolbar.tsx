@@ -90,10 +90,10 @@ type BlockType = 'paragraph' | 'h1' | 'h2' | 'h3' | 'quote' | 'code' | 'bullet' 
 
 const BLOCKS: {key: BlockType; label: string; preview: string}[] = [
   {key: 'paragraph', label: 'Normal text', preview: 'text-[14px]'},
-  {key: 'h1', label: 'Heading 1', preview: 'text-[20px] font-bold'},
+  {key: 'h1', label: 'Heading 1', preview: 'text-[20px] font-semibold'},
   {key: 'h2', label: 'Heading 2', preview: 'text-[17px] font-semibold'},
   {key: 'h3', label: 'Heading 3', preview: 'text-[15px] font-semibold'},
-  {key: 'quote', label: 'Quote', preview: 'text-[14px] italic border-l-2 border-slate-300 pl-2'},
+  {key: 'quote', label: 'Quote', preview: 'text-[14px] italic border-l-2 border-stone-300 pl-2'},
   {key: 'code', label: 'Code block', preview: 'text-[13px] font-mono'},
 ];
 const FONTS: {label: string; value: string}[] = [
@@ -142,7 +142,7 @@ function ToolButton({active, disabled, title, onClick, children, className = ''}
     <button
       aria-label={title}
       aria-pressed={active}
-      className={`flex h-8 min-w-[32px] shrink-0 items-center justify-center gap-1 rounded-md px-1.5 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-30 ${active ? 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 hover:text-indigo-800' : ''} ${className}`}
+      className={`flex h-8 min-w-[32px] shrink-0 items-center justify-center gap-1 rounded-md px-1.5 text-stone-600 transition hover:bg-stone-100 hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-30 ${active ? 'bg-[#eef3e8] text-[#365238] hover:bg-[#e0e7d9] hover:text-[#2e4731]' : ''} ${className}`}
       disabled={disabled}
       onClick={onClick}
       onMouseDown={e => e.preventDefault()}
@@ -177,7 +177,7 @@ function Menu({button, children, title, width = 220, align = 'left', open, setOp
       <button
         aria-expanded={open}
         aria-label={title}
-        className={`flex h-8 items-center gap-1 rounded-md px-1.5 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 ${open ? 'bg-slate-100 text-slate-900' : ''}`}
+        className={`flex h-8 items-center gap-1 rounded-md px-1.5 text-stone-600 transition hover:bg-stone-100 hover:text-stone-900 ${open ? 'bg-stone-100 text-stone-900' : ''}`}
         onClick={toggle}
         onMouseDown={e => e.preventDefault()}
         title={title}
@@ -186,7 +186,7 @@ function Menu({button, children, title, width = 220, align = 'left', open, setOp
         <ChevronDown className="h-3 w-3 opacity-60" />
       </button>
       {open && (
-        <div className={`absolute top-full z-[300] mt-1 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl ${align === 'right' ? 'right-0' : 'left-0'}`} style={phonePos || {width}}>
+        <div className={`absolute top-full z-[300] mt-1 rounded-xl border border-stone-200 bg-white p-1.5 shadow-xl ${align === 'right' ? 'right-0' : 'left-0'}`} style={phonePos || {width}}>
           {children}
         </div>
       )}
@@ -197,18 +197,18 @@ function Menu({button, children, title, width = 220, align = 'left', open, setOp
 function MenuItem({onClick, children, active, hint}: {onClick: () => void; children: React.ReactNode; active?: boolean; hint?: string}) {
   return (
     <button
-      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] text-slate-700 hover:bg-slate-100 ${active ? 'bg-indigo-50 text-indigo-700' : ''}`}
+      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] text-stone-700 hover:bg-stone-100 ${active ? 'bg-[#eef3e8] text-[#365238]' : ''}`}
       onClick={onClick}
       onMouseDown={e => e.preventDefault()}
       type="button">
       {children}
-      {hint && <span className="ml-auto text-[11px] text-slate-400">{hint}</span>}
+      {hint && <span className="ml-auto text-[11px] text-stone-400">{hint}</span>}
       {active && !hint && <Check className="ml-auto h-3.5 w-3.5" />}
     </button>
   );
 }
 
-const Divider = () => <span className="mx-1 h-5 w-px shrink-0 bg-slate-200" />;
+const Divider = () => <span className="mx-1 h-5 w-px shrink-0 bg-stone-200" />;
 
 /** On phones, a dropdown is placed against the viewport (under its button, kept on screen). */
 function phoneAnchor(el: HTMLElement | null, width: number, align: 'left' | 'right'): React.CSSProperties | null {
@@ -340,11 +340,11 @@ function FindReplacePanel({editor, onClose, style}: {editor: LexicalEditor; onCl
     });
   };
 
-  const input = 'h-8 min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-2.5 text-[13px] text-slate-800 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100';
+  const input = 'h-8 min-w-0 flex-1 rounded-md border border-stone-200 bg-white px-2.5 text-[13px] text-stone-800 outline-none focus:border-[#7d9b70] focus:ring-2 focus:ring-[#e0e7d9]';
   return (
-    <div className="absolute right-4 top-full z-[250] mt-2 w-[360px] rounded-xl border border-slate-200 bg-white p-3 shadow-2xl" style={style}>
+    <div className="absolute right-4 top-full z-[250] mt-2 w-[360px] rounded-xl border border-stone-200 bg-white p-3 shadow-2xl" style={style}>
       <div className="flex items-center gap-1.5">
-        <Search className="h-4 w-4 shrink-0 text-slate-400" />
+        <Search className="h-4 w-4 shrink-0 text-stone-400" />
         <input
           className={input}
           onChange={e => setQuery(e.target.value)}
@@ -356,7 +356,7 @@ function FindReplacePanel({editor, onClose, style}: {editor: LexicalEditor; onCl
           ref={inputRef}
           value={query}
         />
-        <span className="w-14 shrink-0 text-center text-[11.5px] tabular-nums text-slate-400">{query ? `${matches.length ? index + 1 : 0}/${matches.length}` : ''}</span>
+        <span className="w-14 shrink-0 text-center text-[11.5px] tabular-nums text-stone-400">{query ? `${matches.length ? index + 1 : 0}/${matches.length}` : ''}</span>
         <ToolButton disabled={!matches.length} onClick={() => goTo(index - 1)} title="Previous (Shift+Enter)">
           <ChevronUp className="h-4 w-4" />
         </ToolButton>
@@ -368,20 +368,20 @@ function FindReplacePanel({editor, onClose, style}: {editor: LexicalEditor; onCl
         </ToolButton>
       </div>
       <div className="mt-2 flex items-center gap-1.5">
-        <Replace className="h-4 w-4 shrink-0 text-slate-400" />
+        <Replace className="h-4 w-4 shrink-0 text-stone-400" />
         <input className={input} onChange={e => setReplacement(e.target.value)} placeholder="Replace with" value={replacement} />
       </div>
       <div className="mt-2.5 flex items-center gap-2">
-        <label className="flex items-center gap-1.5 text-[12px] text-slate-500">
-          <input checked={matchCase} className="accent-indigo-600" onChange={e => setMatchCase(e.target.checked)} type="checkbox" /> Match case
+        <label className="flex items-center gap-1.5 text-[12px] text-stone-500">
+          <input checked={matchCase} className="accent-[#405b43]" onChange={e => setMatchCase(e.target.checked)} type="checkbox" /> Match case
         </label>
-        <button className="ml-auto rounded-md px-2.5 py-1 text-[12px] font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-40" disabled={!matches.length} onClick={() => select(matches[index])} type="button">
+        <button className="ml-auto rounded-md px-2.5 py-1 text-[12px] font-semibold text-stone-600 hover:bg-stone-100 disabled:opacity-40" disabled={!matches.length} onClick={() => select(matches[index])} type="button">
           Select
         </button>
-        <button className="rounded-md border border-slate-200 px-2.5 py-1 text-[12px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40" disabled={!matches.length} onClick={replaceOne} type="button">
+        <button className="rounded-md border border-stone-200 px-2.5 py-1 text-[12px] font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-40" disabled={!matches.length} onClick={replaceOne} type="button">
           Replace
         </button>
-        <button className="rounded-md bg-indigo-600 px-2.5 py-1 text-[12px] font-semibold text-white hover:bg-indigo-500 disabled:opacity-40" disabled={!matches.length} onClick={replaceAll} type="button">
+        <button className="rounded-md bg-[#405b43] px-2.5 py-1 text-[12px] font-semibold text-white hover:bg-[#55734c] disabled:opacity-40" disabled={!matches.length} onClick={replaceAll} type="button">
           Replace all
         </button>
       </div>
@@ -724,7 +724,7 @@ export default function EditorToolbar({title, getHtml, pageView, onTogglePageVie
       </Menu>
 
       {/* Size */}
-      <div className="flex shrink-0 items-center rounded-md border border-slate-200">
+      <div className="flex shrink-0 items-center rounded-md border border-stone-200">
         <ToolButton className="h-7 min-w-[26px]" onClick={() => stepSize(-1)} title="Smaller text">
           <Minus className="h-3.5 w-3.5" />
         </ToolButton>
@@ -771,7 +771,7 @@ export default function EditorToolbar({title, getHtml, pageView, onTogglePageVie
         <MenuItem active={state.code} onClick={() => (format('code'), closeMenu())}>
           <Code className="h-4 w-4" /> Inline code
         </MenuItem>
-        <div className="my-1 h-px bg-slate-100" />
+        <div className="my-1 h-px bg-stone-100" />
         <MenuItem hint="Ctrl+\" onClick={() => (clearFormatting(), closeMenu())}>
           <Eraser className="h-4 w-4" /> Clear formatting
         </MenuItem>
@@ -791,14 +791,14 @@ export default function EditorToolbar({title, getHtml, pageView, onTogglePageVie
         width={196}>
         <div className="grid grid-cols-6 gap-1.5 p-1">
           {TEXT_COLORS.map(c => (
-            <button aria-label={c} className="h-6 w-6 rounded-md ring-1 ring-black/10 transition hover:scale-110" key={c} onClick={() => (style({color: c}), closeMenu())} onMouseDown={e => e.preventDefault()} style={{background: c}} type="button" />
+            <button aria-label={c} className="h-6 w-6 rounded-md ring-1 ring-black/10 transition-shadow hover:ring-black/30" key={c} onClick={() => (style({color: c}), closeMenu())} onMouseDown={e => e.preventDefault()} style={{background: c}} type="button" />
           ))}
         </div>
-        <div className="mt-1 flex items-center gap-2 border-t border-slate-100 px-1 pt-2">
-          <label className="flex flex-1 cursor-pointer items-center gap-2 text-[12px] text-slate-600">
+        <div className="mt-1 flex items-center gap-2 border-t border-stone-100 px-1 pt-2">
+          <label className="flex flex-1 cursor-pointer items-center gap-2 text-[12px] text-stone-600">
             <input className="h-6 w-6 cursor-pointer rounded border-0 p-0" onChange={e => style({color: e.target.value})} type="color" /> Custom
           </label>
-          <button className="text-[12px] font-medium text-slate-500 hover:text-slate-800" onClick={() => (style({color: null}), closeMenu())} onMouseDown={e => e.preventDefault()} type="button">
+          <button className="text-[12px] font-medium text-stone-500 hover:text-stone-800" onClick={() => (style({color: null}), closeMenu())} onMouseDown={e => e.preventDefault()} type="button">
             Automatic
           </button>
         </div>
@@ -816,10 +816,10 @@ export default function EditorToolbar({title, getHtml, pageView, onTogglePageVie
         width={196}>
         <div className="grid grid-cols-6 gap-1.5 p-1">
           {HIGHLIGHTS.map(c => (
-            <button aria-label={c} className="h-6 w-6 rounded-md ring-1 ring-black/10 transition hover:scale-110" key={c} onClick={() => (style({'background-color': c}), closeMenu())} onMouseDown={e => e.preventDefault()} style={{background: c}} type="button" />
+            <button aria-label={c} className="h-6 w-6 rounded-md ring-1 ring-black/10 transition-shadow hover:ring-black/30" key={c} onClick={() => (style({'background-color': c}), closeMenu())} onMouseDown={e => e.preventDefault()} style={{background: c}} type="button" />
           ))}
         </div>
-        <button className="mt-1 w-full border-t border-slate-100 px-1 pt-2 text-left text-[12px] font-medium text-slate-500 hover:text-slate-800" onClick={() => (style({'background-color': null}), closeMenu())} onMouseDown={e => e.preventDefault()} type="button">
+        <button className="mt-1 w-full border-t border-stone-100 px-1 pt-2 text-left text-[12px] font-medium text-stone-500 hover:text-stone-800" onClick={() => (style({'background-color': null}), closeMenu())} onMouseDown={e => e.preventDefault()} type="button">
           No highlight
         </button>
       </Menu>
@@ -863,10 +863,10 @@ export default function EditorToolbar({title, getHtml, pageView, onTogglePageVie
           <LinkIcon className="h-4 w-4" />
         </ToolButton>
         {link && (
-          <div className="absolute left-0 top-full z-[300] mt-1 flex w-[300px] items-center gap-1 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl" style={sheet}>
-            <LinkIcon className="ml-1 h-3.5 w-3.5 shrink-0 text-slate-400" />
+          <div className="absolute left-0 top-full z-[300] mt-1 flex w-[300px] items-center gap-1 rounded-xl border border-stone-200 bg-white p-1.5 shadow-xl" style={sheet}>
+            <LinkIcon className="ml-1 h-3.5 w-3.5 shrink-0 text-stone-400" />
             <input
-              className="h-7 min-w-0 flex-1 bg-transparent px-1 text-[13px] text-slate-700 outline-none placeholder:text-slate-300"
+              className="h-7 min-w-0 flex-1 bg-transparent px-1 text-[13px] text-stone-700 outline-none placeholder:text-stone-300"
               onChange={e => setLink({url: e.target.value})}
               onKeyDown={e => {
                 if (e.key === 'Enter') applyLink();
@@ -902,7 +902,7 @@ export default function EditorToolbar({title, getHtml, pageView, onTogglePageVie
             return (
               <button
                 aria-label={`${r} by ${c}`}
-                className={`h-[18px] w-[18px] rounded-[3px] border ${on ? 'border-indigo-400 bg-indigo-100' : 'border-slate-200 bg-white'}`}
+                className={`h-[18px] w-[18px] rounded-[3px] border ${on ? 'border-[#7d9b70] bg-[#e0e7d9]' : 'border-stone-200 bg-white'}`}
                 key={i}
                 onClick={() => {
                   editor.dispatchCommand(INSERT_TABLE_COMMAND, {rows: String(r), columns: String(c), includeHeaders: {rows: true, columns: false}});
@@ -915,7 +915,7 @@ export default function EditorToolbar({title, getHtml, pageView, onTogglePageVie
             );
           })}
         </div>
-        <p className="pb-1 text-center text-[12px] text-slate-500">
+        <p className="pb-1 text-center text-[12px] text-stone-500">
           {tableHover.r} × {tableHover.c} table
         </p>
       </Menu>
@@ -960,7 +960,7 @@ export default function EditorToolbar({title, getHtml, pageView, onTogglePageVie
         <MenuItem onClick={() => (insertDrawing(), closeMenu())}>
           <PenLine className="h-4 w-4" /> Drawing canvas
         </MenuItem>
-        <p className="px-2.5 pb-1 pt-1.5 text-[11px] text-slate-400">Tip: type “/” on a new line for quick inserts.</p>
+        <p className="px-2.5 pb-1 pt-1.5 text-[11px] text-stone-400">Tip: type “/” on a new line for quick inserts.</p>
       </Menu>
 
       {/* Right side: find, page view, export */}
@@ -985,7 +985,7 @@ export default function EditorToolbar({title, getHtml, pageView, onTogglePageVie
       </div>
 
       {findOpen && <FindReplacePanel editor={editor} onClose={() => setFindOpen(false)} style={sheet} />}
-      {notice && <div className="pointer-events-none fixed bottom-6 left-1/2 z-[260] -translate-x-1/2 whitespace-nowrap rounded-full bg-slate-900 px-3 py-1.5 text-[12px] font-medium text-white shadow-lg sm:absolute sm:bottom-auto sm:left-auto sm:right-4 sm:top-full sm:mt-2 sm:translate-x-0">{notice}</div>}
+      {notice && <div className="pointer-events-none fixed bottom-6 left-1/2 z-[260] -translate-x-1/2 whitespace-nowrap rounded-full bg-stone-900 px-3 py-1.5 text-[12px] font-medium text-white shadow-lg sm:absolute sm:bottom-auto sm:left-auto sm:right-4 sm:top-full sm:mt-2 sm:translate-x-0">{notice}</div>}
     </div>
   );
 }

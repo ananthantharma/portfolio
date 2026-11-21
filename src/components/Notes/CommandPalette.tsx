@@ -245,7 +245,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
   );
 
   const categoryLabels: Record<string, string> = {
-    ai: 'AI Actions',
+    ai: 'AI actions',
     action: 'Quick Actions',
     navigation: 'Navigation',
     recent: 'Recent Pages',
@@ -280,43 +280,43 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
             leave="ease-in duration-150"
             leaveFrom="opacity-100 scale-100"
             leaveTo="opacity-0 scale-95">
-            <Dialog.Panel className="mx-auto max-w-xl transform overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 transition-all">
+            <Dialog.Panel className="mx-auto max-w-xl transform overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 transition-[transform,opacity]">
               {/* Search Input */}
-              <div className="relative border-b border-gray-100">
+              <div className="relative border-b border-stone-100">
                 <MagnifyingGlassIcon
-                  className="pointer-events-none absolute left-4 top-3.5 h-5 w-5 text-gray-400"
+                  className="pointer-events-none absolute left-4 top-3.5 h-5 w-5 text-stone-400"
                   aria-hidden="true"
                 />
                 <input
                   ref={inputRef}
                   type="text"
-                  className="h-12 w-full border-0 bg-transparent pl-12 pr-4 text-[14px] text-gray-900 placeholder:text-gray-400 focus:ring-0 focus:outline-none"
-                  placeholder="Search notes, actions, or type a command..."
+                  className="h-12 w-full border-0 bg-transparent pl-12 pr-4 text-[14px] text-stone-900 placeholder:text-stone-400 focus:ring-0 focus:outline-none"
+                  placeholder="Search notes and actions"
                   value={query}
                   onChange={e => setQuery(e.target.value)}
                   onKeyDown={handleKeyDown}
                 />
                 {loading && (
                   <div className="absolute right-4 top-3.5">
-                    <div className="h-5 w-5 animate-spin rounded-full border-2 border-gray-200 border-t-gray-500" />
+                    <div className="h-5 w-5 animate-spin rounded-full border-2 border-stone-200 border-t-stone-500" />
                   </div>
                 )}
               </div>
 
               {/* AI Summary Result */}
               {(aiSummary || isSummarizing) && (
-                <div className="border-b border-gray-100 p-4">
+                <div className="border-b border-stone-100 p-4">
                   <div className="flex items-center gap-2 mb-2">
-                    <SparklesIcon className="h-4 w-4 text-violet-500" />
-                    <span className="text-xs font-semibold text-violet-600 uppercase tracking-wider">AI Summary</span>
+                    <SparklesIcon className="h-4 w-4 text-stone-400" />
+                    <span className="text-[12px] font-medium text-stone-600">AI summary</span>
                   </div>
                   {isSummarizing ? (
-                    <div className="flex items-center gap-2 text-sm text-gray-400">
-                      <div className="h-3 w-3 animate-spin rounded-full border-2 border-gray-200 border-t-violet-500" />
+                    <div className="flex items-center gap-2 text-sm text-stone-400">
+                      <div className="h-3 w-3 animate-spin rounded-full border-2 border-stone-200 border-t-[#55734c]" />
                       Analyzing note...
                     </div>
                   ) : (
-                    <p className="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap">{aiSummary}</p>
+                    <p className="text-sm text-stone-700 leading-relaxed whitespace-pre-wrap">{aiSummary}</p>
                   )}
                 </div>
               )}
@@ -330,7 +330,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
 
                     return (
                       <div key={catKey}>
-                        <div className="px-4 py-1.5 text-[10px] font-semibold text-gray-400 uppercase tracking-widest">
+                        <div className="px-4 py-1.5 text-[12px] font-medium text-stone-400">
                           {categoryLabels[catKey]}
                         </div>
                         {items.map(item => {
@@ -342,28 +342,28 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                             <li
                               key={item.id}
                               className={`cursor-default select-none mx-2 px-3 py-2.5 rounded-lg flex items-center justify-between transition-colors duration-75 ${
-                                isSelected ? 'bg-gray-900 text-white' : 'text-gray-700 hover:bg-gray-50'
+                                isSelected ? 'bg-stone-900 text-white' : 'text-stone-700 hover:bg-stone-50'
                               }`}
                               onClick={() => item.action()}
                               onMouseEnter={() => setSelectedIndex(currentIndex)}>
                               <div className="flex items-center gap-3 min-w-0">
                                 <div
                                   className={`flex-shrink-0 p-1 rounded-md ${
-                                    isSelected ? 'text-white' : 'text-gray-400'
+                                    isSelected ? 'text-white' : 'text-stone-400'
                                   }`}>
                                   {item.icon}
                                 </div>
                                 <div className="flex flex-col min-w-0">
                                   <span
                                     className={`text-[13px] font-medium truncate ${
-                                      isSelected ? 'text-white' : 'text-gray-800'
+                                      isSelected ? 'text-white' : 'text-stone-800'
                                     }`}>
                                     {item.title}
                                   </span>
                                   {item.subtitle && (
                                     <span
                                       className={`text-[11px] truncate ${
-                                        isSelected ? 'text-gray-300' : 'text-gray-400'
+                                        isSelected ? 'text-stone-300' : 'text-stone-400'
                                       }`}>
                                       {item.subtitle}
                                     </span>
@@ -373,7 +373,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                               {item.shortcut && (
                                 <kbd
                                   className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
-                                    isSelected ? 'bg-gray-700 text-gray-300' : 'bg-gray-100 text-gray-400'
+                                    isSelected ? 'bg-stone-700 text-stone-300' : 'bg-stone-100 text-stone-400'
                                   }`}>
                                   {item.shortcut}
                                 </kbd>
@@ -390,23 +390,23 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
               {/* Empty State */}
               {query !== '' && results.length === 0 && !loading && (
                 <div className="py-12 text-center">
-                  <CommandLineIcon className="mx-auto h-8 w-8 text-gray-200" aria-hidden="true" />
-                  <p className="mt-3 text-sm font-medium text-gray-500">No results found</p>
-                  <p className="mt-1 text-xs text-gray-400">Try a different search term</p>
+                  <CommandLineIcon className="mx-auto h-8 w-8 text-stone-200" aria-hidden="true" />
+                  <p className="mt-3 text-sm font-medium text-stone-500">No results found</p>
+                  <p className="mt-1 text-xs text-stone-400">Try a different search term</p>
                 </div>
               )}
 
               {/* Footer */}
-              <div className="flex items-center justify-between border-t border-gray-100 px-4 py-2">
-                <div className="flex items-center gap-3 text-[10px] text-gray-300">
+              <div className="flex items-center justify-between border-t border-stone-100 px-4 py-2">
+                <div className="flex items-center gap-3 text-[10px] text-stone-300">
                   <span className="flex items-center gap-1">
-                    <kbd className="font-mono bg-gray-100 px-1 py-0.5 rounded text-gray-400">↑↓</kbd> navigate
+                    <kbd className="font-mono bg-stone-100 px-1 py-0.5 rounded text-stone-400">↑↓</kbd> navigate
                   </span>
                   <span className="flex items-center gap-1">
-                    <kbd className="font-mono bg-gray-100 px-1 py-0.5 rounded text-gray-400">↵</kbd> select
+                    <kbd className="font-mono bg-stone-100 px-1 py-0.5 rounded text-stone-400">↵</kbd> select
                   </span>
                   <span className="flex items-center gap-1">
-                    <kbd className="font-mono bg-gray-100 px-1 py-0.5 rounded text-gray-400">esc</kbd> close
+                    <kbd className="font-mono bg-stone-100 px-1 py-0.5 rounded text-stone-400">esc</kbd> close
                   </span>
                 </div>
               </div>

@@ -6,6 +6,7 @@ import {
   ArrowPathIcon,
   BriefcaseIcon,
   CheckIcon,
+  ChevronDownIcon,
   ClipboardDocumentListIcon,
   CodeBracketIcon, // Icon for Rewrite
   ExclamationTriangleIcon,
@@ -409,7 +410,7 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
 
   const handleDeleteTab = async (tabId: string) => {
     if (tabs.length <= 1) {
-      alert('Cannot delete the last tab.');
+      alert('Can’t delete the last tab.');
       return;
     }
     if (!confirm('Are you sure you want to delete this tab?')) return;
@@ -1782,7 +1783,7 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
         if (response.ok) {
           notifyTasksChanged();
           // Ideally show a success notification
-          alert('To Do created successfully!');
+          alert('Task created');
         } else {
           alert('Failed to create To Do.');
         }
@@ -1796,11 +1797,11 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
 
   if (!page) {
     return (
-      <div className="flex h-full flex-col items-center justify-center bg-gradient-to-br from-[#FAFAF8] to-[#F0EFEB]">
+      <div className="flex h-full flex-col items-center justify-center bg-[#fbfaf7]">
         <div className="flex flex-col items-center gap-4 max-w-xs text-center">
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-100 to-violet-100 flex items-center justify-center">
+          <div className="w-14 h-14 rounded-2xl bg-white ring-1 ring-black/[0.06] flex items-center justify-center">
             <svg
-              className="w-8 h-8 text-indigo-400"
+              className="w-7 h-7 text-stone-400"
               fill="none"
               viewBox="0 0 24 24"
               strokeWidth={1.5}
@@ -1812,10 +1813,10 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
               />
             </svg>
           </div>
-          <h3 className="text-lg font-semibold text-gray-800">Select a Page</h3>
-          <p className="text-[13px] text-gray-400 leading-relaxed">
+          <h3 className="text-lg font-semibold text-stone-800">Select a Page</h3>
+          <p className="text-[13px] text-stone-400 leading-relaxed">
             Choose a page from the sidebar to start editing, or create a new one with the{' '}
-            <span className="font-medium text-gray-500">+</span> button.
+            <span className="font-medium text-stone-500">+</span> button.
           </p>
         </div>
       </div>
@@ -1825,10 +1826,10 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
   const isAuthorizedFull = session?.user?.email === 'lankanprinze@gmail.com';
 
   return (
-    <div className="flex h-full flex-col bg-white text-gray-900">
+    <div className="flex h-full flex-col bg-white text-stone-900">
       {/* Tab Bar — Segmented Control Style */}
       <div className="flex items-center gap-3 border-b border-black/[0.03] px-6 py-2.5 bg-[#FAF9F6]/50 backdrop-blur-sm">
-        <div className="relative inline-flex items-center bg-slate-200/40 rounded-xl p-1 gap-1">
+        <div className="relative inline-flex items-center bg-stone-200/40 rounded-xl p-1 gap-1">
           <div
             className="absolute top-1 bottom-1 rounded-[10px] shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/[0.02] transition-all duration-300 ease-[cubic-bezier(0.2,0,0,1)] z-0"
             style={{
@@ -1870,7 +1871,7 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
                 key={tab._id || tab.title}
                 ref={el => (tabsRef.current[index] = el)}
                 className={`group relative z-10 flex cursor-pointer items-center justify-center rounded-md pl-2 pr-7 py-1 text-[11px] font-medium leading-none transition-colors duration-200 select-none ${
-                  isActive ? 'text-gray-900' : 'text-gray-500 hover:text-gray-700'
+                  isActive ? 'text-stone-900' : 'text-stone-500 hover:text-stone-700'
                 }`}
                 onClick={() => {
                   const updatedTabs = tabs.map(t => {
@@ -1885,7 +1886,7 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
                 }}>
                 {/* Status Badge (Important/Flagged) */}
                 {(tab.isImportant || tab.isFlagged) && (
-                  <span className="absolute -top-1.5 -left-1 flex h-3 w-3 items-center justify-center rounded-full bg-white ring-1 ring-gray-200 z-40 shadow-sm">
+                  <span className="absolute -top-1.5 -left-1 flex h-3 w-3 items-center justify-center rounded-full bg-white ring-1 ring-stone-200 z-40 shadow-sm">
                     {tab.isImportant ? (
                       <ExclamationTriangleIconSolid className="h-2 w-2 text-red-500" />
                     ) : (
@@ -1904,7 +1905,7 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
                 )}
 
                 {/* Color Picker - Always Visible, Left Side */}
-                <div className="relative z-20 w-3 h-3 mr-1.5 flex-shrink-0 overflow-hidden rounded-full hover:scale-110 transition-transform">
+                <div className="relative z-20 w-3 h-3 mr-1.5 flex-shrink-0 overflow-hidden rounded-full">
                   <input
                     type="color"
                     className="absolute -top-1 -left-1 w-6 h-6 border-none p-0 cursor-pointer opacity-0"
@@ -1919,7 +1920,7 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
                     onClick={e => e.stopPropagation()}
                   />
                   <div
-                    className="w-full h-full rounded-full border border-gray-300"
+                    className="w-full h-full rounded-full border border-stone-300"
                     style={{backgroundColor: tab.color || '#ffffff'}}></div>
                 </div>
 
@@ -1953,7 +1954,7 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
                   }`}>
                   {/* Delete Button */}
                   <button
-                    className={`rounded-full p-0.5 text-gray-400 hover:bg-white hover:text-red-600 transition-all ${
+                    className={`rounded-full p-0.5 text-stone-400 hover:bg-white hover:text-red-600 transition-colors ${
                       tabs.length <= 1 ? '!hidden' : ''
                     } ${isSaving ? 'opacity-50 cursor-wait' : ''}`}
                     disabled={isSaving}
@@ -1971,7 +1972,7 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
 
         {/* Add Tab Button */}
         <button
-          className={`rounded-full p-1.5 text-gray-300 hover:bg-white/80 hover:text-gray-500 transition-all ${
+          className={`rounded-full p-1.5 text-stone-300 hover:bg-white/80 hover:text-stone-500 transition-colors ${
             isSaving ? 'opacity-50 cursor-wait' : ''
           }`}
           onClick={handleAddTab}
@@ -1983,8 +1984,8 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
 
       <div className="relative z-[120] flex flex-wrap items-center justify-between gap-2 border-b border-black/[0.04] px-4 py-2.5 sm:px-5 sm:py-3">
         <div className="flex min-w-0 max-w-full flex-col">
-          <h1 className="truncate text-lg font-bold text-gray-900 tracking-tight sm:text-xl">{page.title}</h1>
-          <span className="text-[11px] text-gray-400 mt-0.5">
+          <h1 className="truncate font-[Georgia,'Times_New_Roman',serif] text-[22px] font-normal leading-tight tracking-[-0.01em] text-stone-900 sm:text-[26px]">{page.title}</h1>
+          <span className="text-[12px] text-stone-500 mt-1">
             {(() => {
               const diff = Date.now() - new Date(page.updatedAt).getTime();
               const mins = Math.floor(diff / 60000);
@@ -2002,7 +2003,7 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
           {/* Emoji Picker */}
           <div className="relative" ref={emojiPickerRef}>
             <button
-              className="flex items-center rounded-lg bg-gray-50 px-2.5 py-1.5 text-[11px] font-medium text-gray-500 transition-all hover:bg-gray-100 hover:text-gray-700"
+              className="flex items-center rounded-lg bg-stone-50 px-2.5 py-1.5 text-[11px] font-medium text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-700"
               onClick={() => setIsEmojiPickerOpen(prev => !prev)}
               title="Insert Emoji"
               type="button">
@@ -2023,31 +2024,31 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
 
                 return (
                   <div
-                    className="absolute left-0 top-full mt-1.5 z-[9999] w-[320px] bg-white rounded-2xl shadow-2xl border border-gray-200/60 flex flex-col overflow-hidden"
+                    className="absolute left-0 top-full mt-1.5 z-[9999] w-[320px] bg-white rounded-2xl shadow-2xl border border-stone-200/60 flex flex-col overflow-hidden"
                     style={{maxHeight: '360px'}}>
                     {/* Search */}
-                    <div className="p-2 border-b border-gray-100 flex-shrink-0">
+                    <div className="p-2 border-b border-stone-100 flex-shrink-0">
                       <input
                         autoFocus
                         type="text"
-                        placeholder="Search emojis..."
+                        placeholder="Search emoji"
                         value={emojiSearch}
                         onChange={e => setEmojiSearch(e.target.value)}
-                        className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-1.5 text-[12px] outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100"
+                        className="w-full rounded-lg border border-stone-200 bg-stone-50 px-3 py-1.5 text-[12px] outline-none focus:border-[#9fb592] focus:ring-2 focus:ring-[#e0e7d9]"
                       />
                     </div>
 
                     {/* Category tabs */}
                     {!emojiSearch.trim() && (
-                      <div className="flex gap-0.5 px-1.5 py-1 border-b border-gray-100 overflow-x-auto scrollbar-hide flex-shrink-0">
+                      <div className="flex gap-0.5 px-1.5 py-1 border-b border-stone-100 overflow-x-auto scrollbar-hide flex-shrink-0">
                         {allCategories.map(cat => (
                           <button
                             key={cat.key}
                             onClick={() => setActiveCategoryKey(cat.key)}
-                            className={`flex-shrink-0 px-2 py-1 rounded-lg text-[14px] transition-all ${
+                            className={`flex-shrink-0 px-2 py-1 rounded-lg text-[14px] transition-colors ${
                               activeCategoryKey === cat.key
-                                ? 'bg-indigo-100 text-indigo-700'
-                                : 'text-gray-500 hover:bg-gray-100'
+                                ? 'bg-[#e0e7d9] text-[#365238]'
+                                : 'text-stone-500 hover:bg-stone-100'
                             }`}
                             title={cat.label}>
                             {cat.label.split(' ')[0]}
@@ -2059,7 +2060,7 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
                     {/* Emoji grid */}
                     <div className="flex-1 overflow-y-auto p-2">
                       {displayEmojis.length === 0 ? (
-                        <p className="text-center text-gray-400 text-[12px] py-6">No emojis found</p>
+                        <p className="text-center text-stone-400 text-[12px] py-6">No emojis found</p>
                       ) : (
                         <div className="grid grid-cols-8 gap-0.5">
                           {displayEmojis.map((emoji, i) => (
@@ -2077,7 +2078,7 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
                                 setIsEmojiPickerOpen(false);
                                 setEmojiSearch('');
                               }}
-                              className="flex items-center justify-center w-8 h-8 rounded-lg text-[18px] hover:bg-gray-100 transition-colors leading-none"
+                              className="flex items-center justify-center w-8 h-8 rounded-lg text-[18px] hover:bg-stone-100 transition-colors leading-none"
                               title={emoji}>
                               {emoji}
                             </button>
@@ -2115,7 +2116,7 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
                 setIsDirty(true);
                 alert('Legacy content has been recovered into a new tab. Please save to persist it.');
               }}
-              className={`flex items-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-600 transition-all hover:bg-amber-100 hover:text-amber-700 disabled:opacity-50 disabled:cursor-wait`}
+              className={`flex items-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-600 transition-colors hover:bg-amber-100 hover:text-amber-700 disabled:opacity-50 disabled:cursor-wait`}
               disabled={isSaving}
               title="Found content from before tabs were implemented. Click to recover.">
               <ExclamationTriangleIconSolid className="h-4 w-4" />
@@ -2125,13 +2126,13 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
           {/* AI Actions Dropdown - Consolidated */}
           <div className="relative" ref={aiActionsRef}>
             <button
-              className={`flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-50 to-violet-50 px-3 py-1.5 text-[11px] font-medium text-indigo-600 transition-all hover:from-indigo-100 hover:to-violet-100 ${
-                isAIActionsOpen ? 'ring-2 ring-indigo-100' : ''
+              className={`flex items-center gap-1.5 rounded-lg border border-black/[0.06] bg-white px-3 py-1.5 text-[12px] font-medium text-stone-600 transition-colors hover:bg-stone-50 hover:text-stone-900 ${
+                isAIActionsOpen ? 'bg-stone-50 text-stone-900' : ''
               }`}
               type="button"
               onClick={() => setIsAIActionsOpen(!isAIActionsOpen)}>
-              <SparklesIcon className="h-3.5 w-3.5" />
-              AI Actions
+              AI actions
+              <ChevronDownIcon className="h-3 w-3 text-stone-400" />
             </button>
             {isAIActionsOpen && (
               <div className="absolute left-0 top-full mt-1 w-40 bg-white border sm:left-auto sm:right-0 border-black/[0.06] rounded-xl shadow-lg py-1 z-50 animate-in fade-in zoom-in-95 duration-100">
@@ -2140,7 +2141,7 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
                     handleOrganizeAI();
                     setIsAIActionsOpen(false);
                   }}
-                  className="w-full text-left px-3 py-2 text-[11px] text-gray-600 hover:bg-indigo-50 hover:text-indigo-700 transition-colors flex items-center gap-2">
+                  className="w-full text-left px-3 py-2 text-[11px] text-stone-600 hover:bg-stone-50 hover:text-stone-900 transition-colors flex items-center gap-2">
                   <QueueListIcon className="h-3.5 w-3.5" />
                   Organize
                 </button>
@@ -2149,7 +2150,7 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
                     handleSummarizeAI();
                     setIsAIActionsOpen(false);
                   }}
-                  className="w-full text-left px-3 py-2 text-[11px] text-gray-600 hover:bg-indigo-50 hover:text-indigo-700 transition-colors flex items-center gap-2">
+                  className="w-full text-left px-3 py-2 text-[11px] text-stone-600 hover:bg-stone-50 hover:text-stone-900 transition-colors flex items-center gap-2">
                   <DocumentTextIcon className="h-3.5 w-3.5" />
                   Summarize
                 </button>
@@ -2158,7 +2159,7 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
                     handleSuggestAI();
                     setIsAIActionsOpen(false);
                   }}
-                  className="w-full text-left px-3 py-2 text-[11px] text-gray-600 hover:bg-indigo-50 hover:text-indigo-700 transition-colors flex items-center gap-2">
+                  className="w-full text-left px-3 py-2 text-[11px] text-stone-600 hover:bg-stone-50 hover:text-stone-900 transition-colors flex items-center gap-2">
                   <LightBulbIcon className="h-3.5 w-3.5" />
                   Suggest
                 </button>
@@ -2167,7 +2168,7 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
                     handleRefineAI();
                     setIsAIActionsOpen(false);
                   }}
-                  className="w-full text-left px-3 py-2 text-[11px] text-gray-600 hover:bg-indigo-50 hover:text-indigo-700 transition-colors flex items-center gap-2">
+                  className="w-full text-left px-3 py-2 text-[11px] text-stone-600 hover:bg-stone-50 hover:text-stone-900 transition-colors flex items-center gap-2">
                   <WrenchIcon className="h-3.5 w-3.5" />
                   Refine
                 </button>
@@ -2176,7 +2177,7 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
                     handleGenerateAI();
                     setIsAIActionsOpen(false);
                   }}
-                  className="w-full text-left px-3 py-2 text-[11px] text-gray-600 hover:bg-indigo-50 hover:text-indigo-700 transition-colors flex items-center gap-2">
+                  className="w-full text-left px-3 py-2 text-[11px] text-stone-600 hover:bg-stone-50 hover:text-stone-900 transition-colors flex items-center gap-2">
                   <SparklesIcon className="h-3.5 w-3.5" />
                   Question
                 </button>
@@ -2185,7 +2186,7 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
                     setIsExecutiveModalOpen(true);
                     setIsAIActionsOpen(false);
                   }}
-                  className="w-full text-left px-3 py-2 text-[11px] text-gray-600 hover:bg-violet-50 hover:text-violet-700 transition-colors flex items-center gap-2">
+                  className="w-full text-left px-3 py-2 text-[11px] text-stone-600 hover:bg-[#eef3e8] hover:text-[#365238] transition-colors flex items-center gap-2">
                   <BriefcaseIcon className="h-3.5 w-3.5" />
                   Executive
                 </button>
@@ -2195,7 +2196,7 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
                       handleOpenRewrite();
                       setIsAIActionsOpen(false);
                     }}
-                    className="w-full text-left px-3 py-2 text-[11px] text-gray-600 hover:bg-violet-50 hover:text-violet-700 transition-colors flex items-center gap-2">
+                    className="w-full text-left px-3 py-2 text-[11px] text-stone-600 hover:bg-[#eef3e8] hover:text-[#365238] transition-colors flex items-center gap-2">
                     <CodeBracketIcon className="h-3.5 w-3.5" />
                     Rewrite
                   </button>
@@ -2206,7 +2207,7 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
 
           {/* To Do Button */}
           <button
-            className="flex items-center gap-1.5 rounded-lg bg-gray-50 px-2.5 py-1.5 text-[11px] font-medium text-gray-500 transition-all hover:bg-gray-100 hover:text-gray-700"
+            className="flex items-center gap-1.5 rounded-lg bg-stone-50 px-2.5 py-1.5 text-[11px] font-medium text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-700"
             onClick={handleOpenToDo}
             title="Create To Do">
             <ClipboardDocumentListIcon className="h-3.5 w-3.5" />
@@ -2227,12 +2228,12 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
           <div className="flex items-center gap-1">
             <button
               onClick={handleToggleImportant}
-              className={`p-1.5 rounded-md transition-all ${
+              className={`p-1.5 rounded-md transition-colors ${
                 tabs.find(t => t._id === activeTabId || t.title === activeTabId)?.isImportant
                   ? 'bg-amber-50 text-amber-500'
-                  : 'text-slate-300 hover:text-slate-500 hover:bg-slate-50'
+                  : 'text-stone-300 hover:text-stone-500 hover:bg-stone-50'
               }`}
-              title="Mark Important">
+              title="Mark important">
               {tabs.find(t => t._id === activeTabId || t.title === activeTabId)?.isImportant ? (
                 <ExclamationTriangleIconSolid className="h-4 w-4" />
               ) : (
@@ -2241,12 +2242,12 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
             </button>
             <button
               onClick={handleToggleFlagged}
-              className={`p-1.5 rounded-md transition-all ${
+              className={`p-1.5 rounded-md transition-colors ${
                 tabs.find(t => t._id === activeTabId || t.title === activeTabId)?.isFlagged
                   ? 'bg-rose-50 text-rose-500'
-                  : 'text-slate-300 hover:text-slate-500 hover:bg-slate-50'
+                  : 'text-stone-300 hover:text-stone-500 hover:bg-stone-50'
               }`}
-              title="Flag Page">
+              title="Flag page">
               {tabs.find(t => t._id === activeTabId || t.title === activeTabId)?.isFlagged ? (
                 <FlagIconSolid className="h-4 w-4" />
               ) : (
@@ -2256,8 +2257,8 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
           </div>
 
           <button
-            className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold transition-all flex items-center gap-1.5 ${
-              isDirty ? 'bg-slate-900 text-white hover:bg-slate-800' : 'bg-emerald-50 text-emerald-600 cursor-default'
+            className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold transition-colors flex items-center gap-1.5 ${
+              isDirty ? 'bg-[#405b43] text-white hover:bg-[#2e4731]' : 'text-stone-500 cursor-default'
             } ${isSaving ? 'opacity-50 cursor-wait' : ''}`}
             disabled={!isDirty || isSaving}
             onClick={handleSave}>
@@ -2266,7 +2267,9 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
             ) : isDirty ? (
               <>Save</>
             ) : (
-              <CheckIcon className="h-3 w-3" />
+              <>
+                <CheckIcon className="h-3 w-3" /> Saved
+              </>
             )}
           </button>
         </div>
@@ -2285,7 +2288,7 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
         <RichTextEditor
           title={page?.title}
           onChange={handleContentChange}
-          placeholder="Start typing your notes here..."
+          placeholder="Start writing, or type / to insert"
           ref={quillRef}
           value={editorContent}
         />
@@ -2315,16 +2318,16 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
                 leave="ease-in duration-200"
                 leaveFrom="opacity-100 scale-100"
                 leaveTo="opacity-0 scale-95">
-                <Dialog.Panel className="w-full max-w-6xl transform overflow-hidden rounded-2xl bg-white p-6 text-left align-middle shadow-xl transition-all">
+                <Dialog.Panel className="w-full max-w-6xl transform overflow-hidden rounded-2xl bg-white p-6 text-left align-middle shadow-xl transition-[transform,opacity]">
                   <Dialog.Title
                     as="h3"
-                    className="text-lg font-medium leading-6 text-gray-900 flex justify-between items-center">
+                    className="text-lg font-medium leading-6 text-stone-900 flex justify-between items-center">
                     <div className="flex items-center gap-2">
-                      <SparklesIcon className="h-5 w-5 text-purple-600" />
-                      Gemini Suggestion
+                      <SparklesIcon className="h-5 w-5 text-stone-400" />
+                      Gemini suggestion
                     </div>
                     {!isGenerating && (
-                      <button className="text-gray-400 hover:text-gray-500" onClick={handleCloseModal}>
+                      <button className="text-stone-400 hover:text-stone-500" onClick={handleCloseModal}>
                         <XMarkIcon className="h-5 w-5" />
                       </button>
                     )}
@@ -2332,17 +2335,17 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
                   <div className="mt-4">
                     {isGenerating ? (
                       <div className="flex flex-col items-center justify-center py-8">
-                        <ArrowPathIcon className="h-8 w-8 animate-spin text-purple-600" />
-                        <p className="mt-2 text-sm text-gray-500">Thinking...</p>
+                        <ArrowPathIcon className="h-8 w-8 animate-spin text-[#405b43]" />
+                        <p className="mt-2 text-sm text-stone-500">Thinking…</p>
                       </div>
                     ) : (
-                      <div className="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-6 max-h-[60vh] overflow-y-auto w-full">
+                      <div className="mt-4 rounded-lg border border-stone-200 bg-stone-50 p-6 max-h-[60vh] overflow-y-auto w-full">
                         {isMarkdownResponse ? (
-                          <div className="prose prose-indigo max-w-none prose-sm leading-relaxed">
+                          <div className="prose prose-stone max-w-none prose-sm leading-relaxed">
                             <ReactMarkdown remarkPlugins={[remarkGfm]}>{generatedText}</ReactMarkdown>
                           </div>
                         ) : (
-                          <div className="whitespace-pre-wrap text-sm text-gray-800">{generatedText}</div>
+                          <div className="whitespace-pre-wrap text-sm text-stone-800">{generatedText}</div>
                         )}
                       </div>
                     )}
@@ -2351,12 +2354,12 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
                   {!isGenerating && (
                     <div className="mt-6 flex justify-end gap-3">
                       <button
-                        className="inline-flex justify-center rounded-md border border-transparent bg-gray-100 px-4 py-2 text-sm font-medium text-gray-900 hover:bg-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 focus-visible:ring-offset-2"
+                        className="inline-flex justify-center rounded-md border border-transparent bg-stone-100 px-4 py-2 text-sm font-medium text-stone-900 hover:bg-stone-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 focus-visible:ring-offset-2"
                         onClick={handleCloseModal}>
                         Cancel
                       </button>
                       <button
-                        className="inline-flex justify-center rounded-md border border-transparent bg-purple-600 px-4 py-2 text-sm font-medium text-white hover:bg-purple-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2 gap-2 items-center"
+                        className="inline-flex justify-center rounded-md border border-transparent bg-[#405b43] px-4 py-2 text-sm font-medium text-white hover:bg-[#365238] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#55734c] focus-visible:ring-offset-2 gap-2 items-center"
                         onClick={handleInsertAI}>
                         <CheckIcon className="h-4 w-4" />
                         Insert

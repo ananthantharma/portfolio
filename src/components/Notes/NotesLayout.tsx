@@ -70,7 +70,7 @@ import ToolRail from './ToolRail';
 // The note editor (Lexical) and vendor/project pages are big; they load in their own chunks
 const PanelLoading = () => (
   <div className="flex h-full items-center justify-center">
-    <div className="h-5 w-5 animate-spin rounded-full border-2 border-slate-300 border-t-transparent" />
+    <div className="h-5 w-5 animate-spin rounded-full border-2 border-stone-300 border-t-transparent" />
   </div>
 );
 const loadNoteEditor = () => import('./NoteEditor');
@@ -106,7 +106,7 @@ const TruthTeller = dynamic(() => import('./TruthTeller'), {ssr: false});
 
 const LegacyTasksApp = dynamic(() => import('../Tasks/TasksApp'), {
   ssr: false,
-  loading: () => <div className="p-8 text-sm text-slate-500">Loading your tasks…</div>,
+  loading: () => <div className="p-8 text-sm text-stone-500">Loading your tasks…</div>,
 });
 
 
@@ -603,7 +603,7 @@ const NotesLayout: React.FC = React.memo(() => {
         return;
       }
       if (!sectionObj || !sectionObj.categoryId) {
-        alert('Cannot locate note: Missing section info.');
+        alert('Can’t locate note: Missing section info.');
         return;
       }
       const targetCategoryId = sectionObj.categoryId as unknown as string;
@@ -624,7 +624,7 @@ const NotesLayout: React.FC = React.memo(() => {
         changeView('notes');
         setMobileNavigation(false);
       } catch {
-        alert('This note could not be opened. Please try again.');
+        alert('This note couldn’t be opened. Please try again.');
       }
     },
     [handleJumpToTask, changeView, loadFullPage],
@@ -827,7 +827,7 @@ const NotesLayout: React.FC = React.memo(() => {
         setSelectedPageId(response.data.data._id as string);
       } catch (error) {
         console.error('Error adding vendor note:', error);
-        alert('Could not create the note. Try again.');
+        alert('Couldn’t create the note. Try again.');
       }
     },
     [selectedSectionId],
@@ -1191,7 +1191,7 @@ const NotesLayout: React.FC = React.memo(() => {
           : {}),
       })
         .then(() => void reloadStaffList())
-        .catch(() => alert('Could not change the notebook type. Try again.'));
+        .catch(() => alert('Couldn’t change the notebook type. Try again.'));
     },
     [currentCategory, handleUpdateCategory],
   );
@@ -1266,11 +1266,6 @@ const NotesLayout: React.FC = React.memo(() => {
     const days = Math.floor(h / 24);
     if (days < 7) return `${days}d ago`;
     return new Date(ts).toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
-  }, []);
-
-  const greeting = useMemo(() => {
-    const h = new Date().getHours();
-    return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
   }, []);
 
   const dateStr = useMemo(
@@ -1546,7 +1541,7 @@ const NotesLayout: React.FC = React.memo(() => {
                 <ChevronDoubleLeftIcon />
               </button>
             </div>
-            <div className={styles.workspaceLabel}>PERSONAL WORKSPACE</div>
+            <div className={styles.workspaceLabel}>Personal workspace</div>
             <nav aria-label="Workspace" className={styles.navigation}>
               <button aria-current="page" onClick={() => changeView('notes')}>
                 <DocumentTextIcon />
@@ -1680,16 +1675,16 @@ const NotesLayout: React.FC = React.memo(() => {
                 title={isFocusMode ? 'Exit focus mode (Ctrl+\\)' : 'Focus mode: hide the side panels (Ctrl+\\)'}>
                 {isFocusMode ? <ArrowsPointingInIcon /> : <ArrowsPointingOutIcon />}
               </button>
-              {/* Quick tools, each in its own neutral tint */}
+              {/* Quick tools: one quiet style, the icon tells them apart */}
               <div className={styles.quickTools}>
                 {[
-                  {label: 'Google Drive', tone: 'slate', Icon: CloudIcon, action: () => setIsDriveOpen(true)},
-                  {label: 'Prompt Library', tone: 'stone', Icon: ChatBubbleBottomCenterTextIcon, action: () => setIsPromptLibraryOpen(true)},
-                  {label: 'Process flow', tone: 'lilac', Icon: ShareIcon, action: () => window.open('/process-flow', '_blank', 'noopener')},
-                  {label: 'Bookmarks', tone: 'sand', Icon: BookmarkIcon, action: () => setIsBookmarksOpen(true)},
-                  {label: 'Contacts', tone: 'sage', Icon: UserGroupIcon, action: handleOpenContactList},
-                ].map(({label, tone, Icon, action}) => (
-                  <button className={styles.quickTool} data-tone={tone} key={label} onClick={action} title={label === 'Prompt Library' ? 'Prompt library (Alt+P)' : label}>
+                  {label: 'Google Drive', Icon: CloudIcon, action: () => setIsDriveOpen(true)},
+                  {label: 'Prompt library', Icon: ChatBubbleBottomCenterTextIcon, action: () => setIsPromptLibraryOpen(true)},
+                  {label: 'Process flow', Icon: ShareIcon, action: () => window.open('/process-flow', '_blank', 'noopener')},
+                  {label: 'Bookmarks', Icon: BookmarkIcon, action: () => setIsBookmarksOpen(true)},
+                  {label: 'Contacts', Icon: UserGroupIcon, action: handleOpenContactList},
+                ].map(({label, Icon, action}) => (
+                  <button className={styles.quickTool} key={label} onClick={action} title={label === 'Prompt library' ? 'Prompt library (Alt+P)' : label}>
                     <Icon />
                     <span>{label}</span>
                   </button>
@@ -1745,7 +1740,6 @@ const NotesLayout: React.FC = React.memo(() => {
               <ClipboardDocumentListIcon />
               Tasks
             </button>
-            <span>Room to think. Space to do.</span>
             {(() => {
               const shown = !isTaskSidebarCollapsed && workspaceView === 'notes' && !isFocusMode;
               return (
@@ -1887,7 +1881,7 @@ const NotesLayout: React.FC = React.memo(() => {
                       projectKind={projectNotebookKind || undefined}
                     />
                   ) : openPageError ? (
-                    <div className="flex h-full items-center justify-center px-6 text-center text-sm text-slate-500">{openPageError}</div>
+                    <div className="flex h-full items-center justify-center px-6 text-center text-sm text-stone-500">{openPageError}</div>
                   ) : (
                     <PanelLoading />
                   )}
@@ -1958,7 +1952,7 @@ const NotesLayout: React.FC = React.memo(() => {
                         <DocumentPlusIcon />
                       </span>
                       <strong>New page</strong>
-                      <span>Give your next idea a place.</span>
+                      <span>A page directly in this notebook</span>
                     </button>
                     <button onClick={notebookKind ? handleAddVendor : () => handleAddSection('New Section')}>
                       <span className={styles.actionIcon}>
@@ -1969,12 +1963,12 @@ const NotesLayout: React.FC = React.memo(() => {
                       </strong>
                       <span>
                         {notebookKind === 'vendor'
-                          ? 'Org chart, contacts, tasks, links, agreements, and notes in one place.'
+                          ? 'Org chart, contacts, tasks, links, agreements and notes'
                           : notebookKind === 'project'
-                          ? 'Contacts, tasks, links, agreements, and meeting notes in one place.'
+                          ? 'Contacts, tasks, links, agreements and meeting notes'
                           : notebookKind === 'people'
-                          ? 'Details, tasks you assign them, talking points, and 1:1 notes.'
-                          : 'Keep related pages together.'}
+                          ? 'Details, tasks you assign them, talking points and 1:1 notes'
+                          : 'A group of related pages'}
                       </span>
                     </button>
                   </div>
@@ -1996,9 +1990,9 @@ const NotesLayout: React.FC = React.memo(() => {
                       ))}
                     </div>
                   ) : (
-                    <p className={styles.intro}>No pages yet. Create one above or explore a section below.</p>
+                    <p className={styles.intro}>No pages outside sections yet</p>
                   )}
-                  <div className={styles.sectionHeading} style={{marginTop: 30}}>
+                  <div className={styles.sectionHeading} style={{marginTop: 32}}>
                     <h2>{notebookKind === 'vendor' ? 'Vendors' : notebookKind === 'project' ? 'Projects' : notebookKind === 'people' ? 'People' : 'Sections'}</h2>
                   </div>
                   {notebookKind === 'people' && currentCategory && !loadingSections && (
@@ -2050,34 +2044,32 @@ const NotesLayout: React.FC = React.memo(() => {
                 </div>
               ) : (
                 <div className={styles.home}>
-                  <div className={styles.eyebrow}>{dateStr}</div>
-                  <h1>
-                    {greeting}
-                    {userName ? ', ' + userName : ''}
-                    <span>.</span>
-                  </h1>
-                  <p className={styles.intro}>A little clarity for everything on your mind.</p>
+                  <div className={styles.eyebrow}>Notes</div>
+                  <h1>{dateStr}</h1>
+                  <p className={styles.intro}>
+                    {categories.length} notebook{categories.length === 1 ? '' : 's'}
+                    {activeTaskCount > 0 ? ` · ${activeTaskCount} open task${activeTaskCount === 1 ? '' : 's'}` : ''}
+                  </p>
                   <div className={styles.quickActions}>
                     <button onClick={handleQuickNote}>
                       <span className={styles.actionIcon}>
                         <DocumentPlusIcon />
                       </span>
-                      <strong>Start a fresh note</strong>
-                      <span>Capture a thought, make it yours.</span>
+                      <strong>New note</strong>
+                      <span>A blank page in Other Notes</span>
                       <ChevronRightIcon />
                     </button>
                     <button onClick={() => changeView('tasks')}>
                       <span className={styles.actionIcon}>
                         <ClipboardDocumentListIcon />
                       </span>
-                      <strong>Make room for progress</strong>
-                      <span>Your tasks, right here with your notes.</span>
+                      <strong>Tasks</strong>
+                      <span>Your task lists, beside your notes</span>
                       <ChevronRightIcon />
                     </button>
                   </div>
                   <div className={styles.sectionHeading}>
-                    <h2>Pick up where you left off</h2>
-                    <span>Recently opened</span>
+                    <h2>Recently opened</h2>
                   </div>
                   {recentPages.length ? (
                     <div className={styles.recentList}>
@@ -2099,16 +2091,16 @@ const NotesLayout: React.FC = React.memo(() => {
                   ) : (
                     <div className={styles.empty}>
                       <BookOpenIcon />
-                      <h3>Your next idea starts here</h3>
-                      <p>Create your first note. Your recent pages will appear here for easy access.</p>
+                      <h3>No pages opened yet</h3>
+                      <p>The pages you open show up here.</p>
                       <button className={styles.primaryButton} onClick={handleQuickNote}>
-                        Create a note
+                        New note
                       </button>
                     </div>
                   )}
                   <div className={styles.sectionHeading}>
-                    <h2>Your notebooks</h2>
-                    <span>{categories.length} collections</span>
+                    <h2>Notebooks</h2>
+                    <span>{categories.length}</span>
                   </div>
                   <div className={styles.notebookGrid}>
                     {categories.map(cat => (
@@ -2121,7 +2113,6 @@ const NotesLayout: React.FC = React.memo(() => {
                       </button>
                     ))}
                   </div>
-                  <div className={styles.homeFooter}>A home for your ideas, plans, and everything in between.</div>
                 </div>
               )}
             </main>

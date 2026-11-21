@@ -33,49 +33,50 @@
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  padding: 30px 14px 14px;
+  padding: 24px 16px 16px;
   background: #f1f0eb;
   border-right: 1px solid #e5e4dd;
 }
 .brand {
   display: flex;
-  gap: 11px;
+  gap: 12px;
   align-items: center;
-  padding: 0 12px 32px;
-  font-size: 25px;
-  font-weight: 650;
-  letter-spacing: -1.2px;
+  padding: 0 12px 24px;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   color: #303b31;
 }
 .brand svg {
-  width: 27px;
-  height: 27px;
+  width: 24px;
+  height: 24px;
 }
 .brandDot {
   color: #749d69;
 }
 .workspaceLabel {
-  padding: 0 12px 13px;
-  font-size: 10px;
-  font-weight: 650;
-  letter-spacing: 1.9px;
+  padding: 0 12px 8px;
+  font-size: 12px;
+  font-weight: 500;
   color: #747969;
 }
 .navigation {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding-bottom: 23px;
+  gap: 2px;
+  padding-bottom: 24px;
   border-bottom: 1px solid #dedfd6;
 }
 .navigation button {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 11px 12px;
-  border-radius: 7px;
-  font-size: 13.5px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 14px;
   color: #646a61;
+  transition: background-color 0.15s;
   text-align: left;
 }
 .navigation button:hover {
@@ -84,7 +85,7 @@
 .navigation button[aria-current='page'] {
   background: #e0e7d9;
   color: #365238;
-  font-weight: 600;
+  font-weight: 500;
 }
 .navigation svg {
   width: 18px;
@@ -93,32 +94,33 @@
 .navigation span,
 .navigation kbd {
   margin-left: auto;
-  font-size: 11px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: #6f7b68;
 }
 .notebooks {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding-top: 14px;
+  padding-top: 16px;
 }
 .notebooks > div {
   background: transparent !important;
 }
 .sidebarFooter {
   border-top: 1px solid #dedfd6;
-  padding-top: 10px;
+  padding-top: 8px;
 }
 .sidebarFooter button {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 10px;
+  gap: 8px;
+  padding: 8px;
   font-size: 12px;
   color: #74796e;
   text-align: left;
   width: 100%;
-  border-radius: 6px;
+  border-radius: 8px;
 }
 .sidebarFooter button:hover {
   background: #e8e8e0;
@@ -129,8 +131,8 @@
 }
 .sidebarFooter small {
   display: block;
-  margin-top: 3px;
-  font-size: 10.5px;
+  margin-top: 2px;
+  font-size: 11px;
   color: #747969;
 }
 .avatar {
@@ -142,7 +144,7 @@
   border-radius: 50%;
   background: #dbdfd2;
   color: #526044;
-  font-weight: 600;
+  font-weight: 500;
 }
 .body {
   flex: 1;
@@ -189,7 +191,7 @@
 .breadcrumb > :last-child {
   flex-shrink: 8;
   color: #3d4439;
-  font-weight: 600;
+  font-weight: 500;
 }
 .breadcrumb button {
   border-radius: 5px;
@@ -250,18 +252,18 @@
   justify-content: center;
   gap: 7px;
   height: 36px;
-  padding: 0 15px;
+  padding: 0 16px;
   border-radius: 8px;
   background: #405b43;
   color: white;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
   box-shadow: 0 1px 2px #1f2e2126;
-  transition: background 0.15s, transform 0.1s;
+  transition: background-color 0.15s, transform 0.12s;
 }
 .primaryButton:active {
-  transform: translateY(1px);
+  transform: scale(0.98);
 }
 .primaryButton:hover {
   background: #2e4731;
@@ -270,7 +272,7 @@
   height: 16px;
   width: 16px;
 }
-/* Quick tool buttons beside New note: same size as New note, soft neutral tints */
+/* Quick tool buttons beside New note: same size as New note, one quiet style */
 .quickTools {
   display: flex;
   align-items: center;
@@ -285,27 +287,23 @@
   min-width: 36px;
   padding: 0 12px;
   border-radius: 8px;
-  border: 1px solid var(--qt-line);
-  background: var(--qt-bg);
-  color: var(--qt-ink);
+  border: 1px solid #e3e3db;
+  background: #fffefa;
+  color: #5d6457;
   font-size: 12px;
-  font-weight: 550;
+  font-weight: 500;
   white-space: nowrap;
-  transition: background 0.15s, border-color 0.15s;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 }
 .quickTool:hover {
-  background: var(--qt-hover);
-  border-color: var(--qt-ink);
+  background: #f1f2eb;
+  border-color: #cfd4c6;
+  color: #2f3a30;
 }
 .quickTool svg {
-  height: 15px;
-  width: 15px;
+  height: 16px;
+  width: 16px;
 }
-.quickTool[data-tone='slate'] { --qt-bg: #eaedf0; --qt-hover: #dde2e7; --qt-line: #d3d9df; --qt-ink: #44505b; }
-.quickTool[data-tone='stone'] { --qt-bg: #eee9e4; --qt-hover: #e3dcd4; --qt-line: #ddd4ca; --qt-ink: #5c5046; }
-.quickTool[data-tone='sand'] { --qt-bg: #f1ecdf; --qt-hover: #e7dfcb; --qt-line: #e0d6bd; --qt-ink: #5f5538; }
-.quickTool[data-tone='sage'] { --qt-bg: #e6ece4; --qt-hover: #d9e2d6; --qt-line: #cfdacb; --qt-ink: #475a4c; }
-.quickTool[data-tone='lilac'] { --qt-bg: #ebe9f6; --qt-hover: #dfdcf1; --qt-line: #d6d2ec; --qt-ink: #4f4878; }
 /* When the header is short on room: icons only (names show on hover) */
 @container workspace-header (max-width: 1080px) {
   .quickTool {
@@ -315,7 +313,7 @@
     display: none;
   }
   .quickTools {
-    gap: 5px;
+    gap: 4px;
   }
 }
 /* Very tight (both side panels open on a small screen): the tool rail on the left covers these */
@@ -394,8 +392,8 @@
 .viewTabs {
   display: flex;
   align-items: center;
-  gap: 22px;
-  height: 46px;
+  gap: 24px;
+  height: 44px;
   flex-shrink: 0;
   border-bottom: 1px solid #e7e7df;
   padding: 0 28px;
@@ -416,24 +414,11 @@
 .viewTabs button[aria-selected='true'] {
   color: #405b43;
   border-bottom-color: #405b43;
-  font-weight: 600;
+  font-weight: 500;
 }
 .viewTabs svg {
-  width: 15px;
-  height: 15px;
-}
-.viewTabs > span {
-  margin-left: auto;
-  font-size: 11px;
-  color: #989c90;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-}
-/* Keeps the panel toggle on the right when the tagline is hidden */
-.viewTabs > span + .showTaskSidebar {
-  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
 }
 .notesPanel {
   display: flex;
@@ -478,21 +463,19 @@
 .home {
   height: 100%;
   overflow: auto;
-  padding: 54px clamp(24px, 5vw, 76px) 24px;
+  padding: 56px clamp(24px, 5vw, 80px) 48px;
 }
 .eyebrow {
-  text-transform: uppercase;
-  font-size: 10.5px;
-  letter-spacing: 1.7px;
+  font-size: 12px;
   color: #747969;
-  font-weight: 600;
+  font-weight: 500;
 }
 .home h1 {
-  margin: 13px 0 10px;
+  margin: 8px 0 8px;
   font-family: Georgia, 'Times New Roman', serif;
-  font-size: clamp(28px, 3vw, 43px);
-  line-height: 1.18;
-  letter-spacing: -1.4px;
+  font-size: clamp(28px, 3vw, 40px);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
   font-weight: 400;
 }
 .home h1 > span {
@@ -505,8 +488,8 @@
 .quickActions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  margin: 32px 0 38px;
+  gap: 12px;
+  margin: 32px 0 40px;
 }
 .quickActions button {
   position: relative;
@@ -516,19 +499,13 @@
   text-align: left;
   background: #f3f4ed;
   border: 1px solid #e5e8dc;
-  border-radius: 10px;
+  border-radius: 12px;
   padding: 20px;
-  transition:
-    background 0.15s,
-    transform 0.15s;
-}
-.quickActions button:nth-child(2) {
-  background: #f6f2eb;
-  border-color: #e9e2d8;
+  transition: background-color 0.15s, border-color 0.15s;
 }
 .quickActions button:hover {
-  transform: translateY(-2px);
   background: #eaf0e2;
+  border-color: #d5dec9;
 }
 .actionIcon {
   display: flex;
@@ -538,7 +515,7 @@
   width: 32px;
   background: #e5eada;
   border-radius: 8px;
-  margin-bottom: 17px;
+  margin-bottom: 16px;
   color: #657c51;
 }
 .actionIcon svg {
@@ -547,55 +524,75 @@
 }
 .quickActions strong {
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
 }
 .quickActions button > span:not(.actionIcon) {
-  font-size: 12.5px;
+  font-size: 13px;
   color: #747969;
-  margin-top: 6px;
+  margin-top: 4px;
 }
 .quickActions button > svg {
   position: absolute;
-  right: 17px;
+  right: 16px;
   top: 24px;
-  height: 14px;
-  width: 14px;
+  height: 16px;
+  width: 16px;
   color: #879276;
 }
 .sectionHeading {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 15px;
+  gap: 12px;
+  margin-bottom: 12px;
 }
 .sectionHeading h2 {
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
   color: #49513f;
 }
 .sectionHeading span {
-  font-size: 11.5px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: #747969;
 }
 .recentList {
-  margin-bottom: 34px;
+  margin-bottom: 32px;
 }
 .recentList button {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 13px;
+  gap: 12px;
   width: 100%;
-  padding: 15px 2px;
+  padding: 12px 8px;
   text-align: left;
   border-bottom: 1px solid #eeeee6;
+  transition: background-color 0.15s;
+}
+/* Signature: the green ribbon marks the page you're about to open, same as in the page tree */
+.recentList button::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 2px;
+  border-radius: 2px;
+  background: #405b43;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.recentList button:hover::before,
+.recentList button:focus-visible::before {
+  opacity: 1;
 }
 .recentList button:hover {
   background: #f5f6ef;
 }
 .recentList svg {
-  width: 17px;
-  height: 17px;
+  width: 16px;
+  height: 16px;
   color: #919c81;
 }
 .recentList button > span {
@@ -604,7 +601,7 @@
 }
 .recentList strong {
   display: block;
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -612,12 +609,13 @@
 }
 .recentList small {
   display: block;
-  font-size: 11.5px;
-  margin-top: 5px;
+  font-size: 12px;
+  margin-top: 4px;
   color: #747969;
 }
 .recentList time {
-  font-size: 11.5px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: #747969;
 }
 .recentList button > svg:last-child {
@@ -631,32 +629,33 @@
 }
 .notebookGrid button {
   text-align: left;
-  padding: 19px;
+  padding: 20px;
   border: 1px solid #e7e8df;
-  border-radius: 9px;
+  border-radius: 12px;
   background: #fffefa;
+  transition: background-color 0.15s, border-color 0.15s;
 }
 .notebookGrid button:hover {
   background: #f1f4eb;
   border-color: #bdcbb0;
 }
 .notebookGrid svg {
-  width: 21px;
-  height: 21px;
+  width: 20px;
+  height: 20px;
   color: #829472;
-  margin-bottom: 17px;
+  margin-bottom: 16px;
 }
 .notebookGrid strong {
   display: block;
-  font-size: 13.5px;
-  font-weight: 550;
+  font-size: 14px;
+  font-weight: 500;
 }
 .notebookGrid span {
   display: flex;
   align-items: center;
-  gap: 7px;
-  margin-top: 9px;
-  font-size: 11.5px;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
   color: #747969;
 }
 .notebookGrid span svg {
@@ -664,34 +663,25 @@
   height: 11px;
   width: 11px;
 }
-.homeFooter {
-  margin-top: 40px;
-  padding: 20px 0 0;
-  border-top: 1px solid #edede5;
-  font-family: Georgia, serif;
-  font-style: italic;
-  text-align: center;
-  color: #a5aa99;
-  font-size: 12px;
-}
 .empty {
   padding: 24px;
   border: 1px dashed #d8decc;
-  border-radius: 9px;
+  border-radius: 12px;
   text-align: center;
-  margin-bottom: 30px;
+  margin-bottom: 32px;
 }
 .empty > svg {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   color: #8b9d7e;
   margin: 0 auto 12px;
 }
 .empty h3 {
   font-size: 14px;
+  font-weight: 500;
 }
 .empty p {
-  margin: 8px auto 17px;
+  margin: 8px auto 16px;
   max-width: 290px;
   font-size: 13px;
   line-height: 1.7;
@@ -715,10 +705,10 @@
     padding-inline: 20px;
   }
   .home {
-    padding: 34px 26px;
+    padding: 32px 24px;
   }
   .quickActions {
-    gap: 10px;
+    gap: 12px;
   }
   .quickActions button {
     padding: 16px;
@@ -749,9 +739,6 @@
     flex-shrink: 0;
     border-bottom: 1px solid #ddd;
   }
-  .viewTabs > span {
-    display: none;
-  }
 }
 @media (max-width: 600px) {
   .header {
@@ -770,7 +757,7 @@
   }
   .breadcrumb[data-deep='true'] .crumbBack {
     font-size: 13px;
-    font-weight: 600;
+    font-weight: 500;
     color: #50574b;
   }
   .crumbBack > svg {
@@ -780,7 +767,7 @@
   }
   .breadcrumb[data-deep='true'] > span {
     font-size: 13px;
-    font-weight: 600;
+    font-weight: 500;
     color: #50574b;
   }
   .headerActions {
@@ -794,8 +781,8 @@
     display: none;
   }
   .primaryButton {
-    padding: 9px 10px;
-    font-size: 11px;
+    padding: 0 12px;
+    font-size: 12px;
   }
   .viewTabs {
     padding-inline: 18px;
@@ -808,13 +795,13 @@
     margin-block: 24px;
   }
   .quickActions button {
-    padding: 16px 16px 16px 60px;
-    min-height: 77px;
+    padding: 16px 16px 16px 64px;
+    min-height: 76px;
   }
   .actionIcon {
     position: absolute;
     top: 20px;
-    left: 15px;
+    left: 16px;
   }
   .quickActions button > svg {
     display: none;
@@ -829,7 +816,7 @@
     display: none;
   }
   .sectionHeading span {
-    font-size: 9px;
+    font-size: 11px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -845,7 +832,7 @@
   background: #fffefa;
 }
 .taskPanel header h1 {
-  font-weight: 600;
+  font-weight: 500;
 }
 .taskPanel [class*='bg-green-500'] {
   background-color: #648158;
@@ -870,7 +857,7 @@
 .advancedTasks { display:flex; flex-direction:column; min-height:0; height:100%; }
 .advancedTasks > div { flex:1; min-height:0; }
 .backToTasks { padding:10px 20px; text-align:left; color:#52734a; background:#f2f5eb; font-size:12px; }
-.viewTabs .showTaskSidebar { height:30px; padding:0 11px; margin-left:0; border:1px solid #dfe3d6; border-radius:8px; border-bottom-width:1px; border-bottom-color:#dfe3d6; background:#fffefa; font-size:12px; font-weight:550; color:#56644d; white-space:nowrap; transition:background .15s, border-color .15s; }
+.viewTabs .showTaskSidebar { height:32px; padding:0 12px; margin-left:auto; border:1px solid #dfe3d6; border-radius:8px; border-bottom-width:1px; border-bottom-color:#dfe3d6; background:#fffefa; font-size:12px; font-weight:500; color:#56644d; white-space:nowrap; transition:background .15s, border-color .15s; }
 .viewTabs .showTaskSidebar:hover { background:#f1f4eb; border-color:#b9c4ae; }
 .viewTabs .showTaskSidebar[aria-pressed='true'] { background:#e6ece0; border-color:#cfdacb; color:#365238; }
 /* Minimizable notebook (left) and task (right) sidebars */
@@ -884,7 +871,7 @@
 .sidebarRail svg { width:18px; height:18px; }
 .sidebarRail .railBottom { margin-top:auto; }
 .taskRail { border-right:0; border-left:1px solid #e5e4dd; background:#f7f8f2; }
-.railBadge { position:absolute; top:-2px; right:-4px; min-width:17px; padding:1px 4px; border-radius:9px; background:#46674d; color:#fff; font-size:9px; font-weight:600; line-height:15px; text-align:center; }
+.railBadge { position:absolute; top:-2px; right:-4px; min-width:16px; padding:0 4px; border-radius:8px; background:#46674d; color:#fff; font-size:10px; font-weight:500; line-height:16px; font-variant-numeric:tabular-nums; text-align:center; }
 .taskSidebar { width:408px; flex-shrink:0; display:flex; flex-direction:column; min-height:0; overflow:hidden; border-left:1px solid #e5e4dd; background:#f7f8f2; }
 .taskSidebar > section { flex:1; min-height:0; }
 @media(max-width:1250px) and (min-width:901px) { .taskSidebar { width:348px; } }
@@ -898,9 +885,9 @@
 .notebookKindToggle select:hover { border-color:#b9c4ae; background:#f2f5eb; }
 /* Overview card banner: vendor/project has open linked tasks */
 .notebookGrid button { position:relative; overflow:hidden; }
-.taskBanner { position:absolute; top:0; left:0; right:0; display:flex; align-items:center; gap:5px; padding:4px 10px; background:#e2efd9; color:#2f5a2c; font-size:11px; font-style:normal; font-weight:650; letter-spacing:.2px; }
+.taskBanner { position:absolute; top:0; left:0; right:0; display:flex; align-items:center; gap:4px; padding:4px 12px; background:#e2efd9; color:#2f5a2c; font-size:11px; font-style:normal; font-weight:500; }
 .notebookGrid .taskBanner svg { width:12px; height:12px; margin:0; color:inherit; }
-.notebookGrid button:has(.taskBanner) { padding-top:34px; }
+.notebookGrid button:has(.taskBanner) { padding-top:36px; }
 
 /* Drag handle on the sections panel's right edge */
 .sectionResizer { position:absolute; top:0; right:0; bottom:0; z-index:5; width:7px; cursor:col-resize; touch-action:none; outline:none; }
@@ -909,4 +896,4 @@
 @media (max-width: 900px) { .sectionResizer { display:none; } }
 
 /* People notebook home: initials in place of the section icon */
-.personInitials { display:flex; align-items:center; justify-content:center; width:34px; height:34px; margin-bottom:12px; border-radius:50%; background:#e6ecdf; color:#365238; font-style:normal; font-size:12px; font-weight:650; letter-spacing:.4px; }
+.personInitials { display:flex; align-items:center; justify-content:center; width:32px; height:32px; margin-bottom:12px; border-radius:50%; background:#e6ecdf; color:#365238; font-style:normal; font-size:12px; font-weight:500; }

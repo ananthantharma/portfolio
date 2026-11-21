@@ -95,7 +95,7 @@ export function BadgeSkeleton() {
 // ─── Full notes layout skeleton (initial page load) ────────────────────────────
 export function NotesLayoutSkeleton() {
   return (
-    <div className="relative flex h-screen w-full overflow-hidden bg-gradient-to-br from-slate-100 via-slate-50 to-violet-50/20">
+    <div className="relative flex h-screen w-full overflow-hidden bg-[#fbfaf7]">
       {/* Background blobs */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
         <div className="absolute -top-[15%] -left-[10%] h-[55%] w-[55%] rounded-full bg-violet-200/20 blur-[140px]" />

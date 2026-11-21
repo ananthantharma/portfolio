@@ -239,7 +239,7 @@ const ContactListModal: React.FC<ContactListModalProps> = React.memo(({isOpen, o
         setEditingContact(null);
         setIsContactFormOpen(true);
       } else {
-        alert('Could not parse contact information. Please try again with more details.');
+        alert('Couldn’t parse contact information. Please try again with more details.');
       }
     } catch (err) {
       console.error('AI parse error:', err);

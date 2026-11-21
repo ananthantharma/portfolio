@@ -201,7 +201,7 @@ function ValueSyncPlugin({value, onChange}: {value: string; onChange: any}) {
 
 function CustomPlaceholder({placeholder, pageView}: {placeholder?: string; pageView: boolean}) {
   return (
-    <div className={`pointer-events-none absolute select-none text-slate-300 ${pageView ? 'left-5 top-6 sm:left-[72px] sm:top-[72px]' : 'left-4 top-5 sm:left-8 sm:top-10 md:left-16'}`} style={{fontSize: '17px'}}>
+    <div className={`pointer-events-none absolute select-none text-stone-300 ${pageView ? 'left-5 top-6 sm:left-[72px] sm:top-[72px]' : 'left-4 top-5 sm:left-8 sm:top-10 md:left-16'}`} style={{fontSize: '17px'}}>
       {placeholder || 'Start typing, or press “/” for headings, lists, tables…'}
     </div>
   );
@@ -231,15 +231,15 @@ function StatsPlugin() {
   }, [editor]);
   return (
     <div
-      className="pointer-events-none absolute bottom-2.5 right-5 z-[50] hidden select-none items-center gap-2.5 rounded-full border border-black/[0.05] bg-white/85 px-3 py-1 text-[11px] font-medium text-slate-500 shadow-sm backdrop-blur sm:flex"
+      className="pointer-events-none absolute bottom-2.5 right-5 z-[50] hidden select-none items-center gap-2.5 rounded-full border border-black/[0.05] bg-white/85 px-3 py-1 text-[11px] font-medium text-stone-500 shadow-sm backdrop-blur sm:flex"
       title={`${stats.words.toLocaleString()} words · ${stats.chars.toLocaleString()} characters`}>
-      <span><b className="font-semibold text-slate-700">{stats.words.toLocaleString()}</b> words</span>
+      <span><b className="font-semibold text-stone-700">{stats.words.toLocaleString()}</b> words</span>
       {!compact && (
         <>
-          <span className="h-3 w-px bg-slate-200" />
-          <span><b className="font-semibold text-slate-700">{stats.chars.toLocaleString()}</b> characters</span>
-          <span className="h-3 w-px bg-slate-200" />
-          <span><b className="font-semibold text-slate-700">{Math.max(1, Math.ceil(stats.words / 220))}</b> min read</span>
+          <span className="h-3 w-px bg-stone-200" />
+          <span><b className="font-semibold text-stone-700">{stats.chars.toLocaleString()}</b> characters</span>
+          <span className="h-3 w-px bg-stone-200" />
+          <span><b className="font-semibold text-stone-700">{Math.max(1, Math.ceil(stats.words / 220))}</b> min read</span>
         </>
       )}
     </div>
@@ -279,9 +279,9 @@ const RichTextEditor = React.memo(
       theme: {
         paragraph: 'mb-3',
         heading: {
-          h1: 'text-3xl font-bold mb-4 mt-2 tracking-tight text-gray-900',
-          h2: 'text-2xl font-semibold mb-3 mt-4 tracking-tight text-gray-800',
-          h3: 'text-xl font-semibold mb-2 mt-4 text-gray-700',
+          h1: 'text-3xl font-semibold mb-4 mt-2 tracking-[-0.02em] text-stone-900',
+          h2: 'text-2xl font-semibold mb-3 mt-4 tracking-[-0.01em] text-stone-800',
+          h3: 'text-xl font-semibold mb-2 mt-4 text-stone-700',
         },
         quote: 'lex-quote',
         code: 'lex-code-block',
@@ -296,11 +296,11 @@ const RichTextEditor = React.memo(
           nested: {listitem: 'lex-nested-item'},
         },
         text: {
-          bold: 'font-bold text-slate-900',
+          bold: 'font-bold text-stone-900',
           italic: 'italic',
-          underline: 'underline underline-offset-4 decoration-indigo-200/50',
-          strikethrough: 'line-through text-slate-400',
-          underlineStrikethrough: 'underline line-through underline-offset-4 decoration-indigo-200/50',
+          underline: 'underline underline-offset-4 decoration-[#cfdacb]/50',
+          strikethrough: 'line-through text-stone-400',
+          underlineStrikethrough: 'underline line-through underline-offset-4 decoration-[#cfdacb]/50',
           code: 'lex-inline-code',
           superscript: 'lex-sup',
           subscript: 'lex-sub',
@@ -393,23 +393,23 @@ const RichTextEditor = React.memo(
     );
 
     return (
-      <div className="relative flex h-full flex-col bg-white selection:bg-indigo-100/70">
+      <div className="relative flex h-full flex-col bg-white selection:bg-[#e0e7d9]/70">
         <LexicalComposer initialConfig={editorConfig}>
           <div className="relative flex h-full flex-col">
             {/* Sticky toolbar */}
-            <div className="sticky top-0 z-[100] w-full border-b border-slate-200/70 bg-white px-1.5 py-1 sm:bg-white/90 sm:px-3 sm:py-1 sm:backdrop-blur-md">
+            <div className="sticky top-0 z-[100] w-full border-b border-stone-200/70 bg-white px-1.5 py-1 sm:bg-white/90 sm:px-3 sm:py-1 sm:backdrop-blur-md">
               <EditorToolbar getHtml={getHtml} onTogglePageView={togglePageView} pageView={pageView} title={title} />
               {/* Phones: hint that the single-row toolbar scrolls sideways */}
               <span className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-white sm:hidden" />
             </div>
 
-            <div className={`relative flex-1 overflow-y-auto ${pageView ? 'bg-slate-100/80 px-2 py-3 sm:px-4 sm:py-8' : ''}`}>
+            <div className={`relative flex-1 overflow-y-auto ${pageView ? 'bg-stone-100/80 px-2 py-3 sm:px-4 sm:py-8' : ''}`}>
               <div className={pageView ? 'relative mx-auto min-h-[1056px] max-w-[816px] rounded-sm bg-white shadow-[0_1px_3px_rgba(15,23,42,0.08),0_8px_30px_-12px_rgba(15,23,42,0.18)]' : 'relative min-h-full'}>
                 <RichTextPlugin
                   ErrorBoundary={LexicalErrorBoundary}
                   contentEditable={
                     <ContentEditable
-                      className={`lex-content w-full font-sans text-[17px] leading-[1.8] text-slate-800 outline-none ${pageView ? 'min-h-[1056px] px-5 py-6 sm:px-[72px] sm:py-[72px]' : 'min-h-full px-4 pb-32 pt-5 sm:px-[clamp(1.25rem,7%,4rem)] sm:pt-[clamp(1.25rem,5%,2.5rem)]'}`}
+                      className={`lex-content w-full font-sans text-[17px] leading-[1.8] text-stone-800 outline-none ${pageView ? 'min-h-[1056px] px-5 py-6 sm:px-[72px] sm:py-[72px]' : 'min-h-full px-4 pb-32 pt-5 sm:px-[clamp(1.25rem,7%,4rem)] sm:pt-[clamp(1.25rem,5%,2.5rem)]'}`}
                       onBlur={onBlur}
                     />
                   }
