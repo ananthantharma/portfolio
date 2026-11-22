@@ -23,6 +23,7 @@ import {
   Inbox,
   Keyboard,
   Layers,
+  LayoutGrid,
   LayoutList,
   Menu,
   Moon,
@@ -108,13 +109,14 @@ import {
 import ShortcutsModal from './ShortcutsModal';
 import TaskBoardView from './TaskBoardView';
 import TaskCalendarView from './TaskCalendarView';
+import TaskCategoryView from './TaskCategoryView';
 import TaskInsightsView from './TaskInsightsView';
 import TaskListView from './TaskListView';
 import TaskMatrixView, {MatrixQuadrant} from './TaskMatrixView';
 
 const STORAGE = {
   theme: 'STANDALONE_TASKS_THEME',
-  viewMode: 'STANDALONE_TASKS_MODE',
+  viewMode: 'STANDALONE_TASKS_MODE_V2',
   catTab: 'STANDALONE_TASKS_CAT',
   sort: 'STANDALONE_TASKS_SORT',
   groupBy: 'STANDALONE_TASKS_GROUPBY',
@@ -129,11 +131,12 @@ const STORAGE = {
 const scopeId = (s: StandaloneScope) => `${s.kind}:${s.key}`;
 
 const VIEW_TABS: {key: StandaloneViewMode; label: string; Icon: typeof LayoutList; shortcut: string}[] = [
-  {key: 'list', label: 'List', Icon: LayoutList, shortcut: '1'},
-  {key: 'board', label: 'Board', Icon: Columns3, shortcut: '2'},
-  {key: 'calendar', label: 'Calendar', Icon: Calendar, shortcut: '3'},
-  {key: 'matrix', label: 'Matrix', Icon: Grid2x2, shortcut: '4'},
-  {key: 'insights', label: 'Insights', Icon: BarChart3, shortcut: '5'},
+  {key: 'category', label: 'Category', Icon: LayoutGrid, shortcut: '1'},
+  {key: 'list', label: 'List', Icon: LayoutList, shortcut: '2'},
+  {key: 'board', label: 'Board', Icon: Columns3, shortcut: '3'},
+  {key: 'calendar', label: 'Calendar', Icon: Calendar, shortcut: '4'},
+  {key: 'matrix', label: 'Matrix', Icon: Grid2x2, shortcut: '5'},
+  {key: 'insights', label: 'Insights', Icon: BarChart3, shortcut: '6'},
 ];
 
 const PRIORITY_ORDER: Task['priority'][] = ['None', 'Low', 'Medium', 'High'];
@@ -145,7 +148,7 @@ function StandaloneTasksInner() {
 
   // Persistent UI preferences
   const [dark, setDark] = useState(false);
-  const [viewMode, setViewModeState] = useState<StandaloneViewMode>('list');
+  const [viewMode, setViewModeState] = useState<StandaloneViewMode>('category');
   const [scope, setScopeState] = useState<StandaloneScope>({kind: 'smart', key: 'open'});
   const [catTab, setCatTabState] = useState<CategoryTab>('work');
   const [sort, setSortState] = useState<SortKey>('smart');
@@ -198,7 +201,7 @@ function StandaloneTasksInner() {
   // Hydrate persisted settings
   useEffect(() => {
     setDark(readStorage(STORAGE.theme, false));
-    setViewModeState(readStorage<StandaloneViewMode>(STORAGE.viewMode, 'list'));
+    setViewModeState(readStorage<StandaloneViewMode>(STORAGE.viewMode, 'category'));
     setCatTabState(readStorage<CategoryTab>(STORAGE.catTab, 'work'));
     setSortState(readStorage<SortKey>(STORAGE.sort, 'smart'));
     setGroupOverride(readStorage<Partial<Record<string, GroupBy>>>(STORAGE.groupBy, {}));
@@ -542,6 +545,36 @@ function StandaloneTasksInner() {
     () => (effectiveSplit ? lanesFor(groupBy, visible.filter(t => !!vendorIdOf(t)), false) : []),
     [lanesFor, groupBy, effectiveSplit, visible],
   );
+  const categoryLanes = useMemo(() => {
+    const base = lanesFor(groupBy, visible, false);
+    // Keep empty custom groups visible on the main open Category view so newly created groups show immediately
+    if (
+      groupBy === 'project' &&
+      scope.kind === 'smart' &&
+      scope.key === 'open' &&
+      !query.trim() &&
+      !activeFocus &&
+      !tagFilter &&
+      myGroups?.length
+    ) {
+      const existing = new Set(base.map(l => l.key));
+      const extras: Lane[] = myGroups
+        .filter(g => !existing.has(`g:${g._id}`))
+        .map(g => ({
+          key: `g:${g._id}`,
+          label: g.name,
+          kind: 'mine',
+          tone: TONES.mine,
+          Icon: Tag,
+          tasks: [],
+        }));
+      if (extras.length) {
+        const rank = (l: Lane) => (l.key === 'none' ? 99 : ({project: 0, vendor: 1, mine: 2}[l.kind] ?? 3));
+        return [...base, ...extras].sort((a, b) => rank(a) - rank(b) || a.label.localeCompare(b.label));
+      }
+    }
+    return base;
+  }, [lanesFor, groupBy, visible, scope, query, activeFocus, tagFilter, myGroups]);
 
   const boardLanes = useMemo(() => {
     const list =
@@ -940,12 +973,13 @@ function StandaloneTasksInner() {
       } else if (e.key.toLowerCase() === 'n') {
         e.preventDefault();
         quickRef.current?.focus();
-      } else if (e.key === '1') setViewMode('list');
-      else if (e.key === '2') setViewMode('board');
-      else if (e.key === '3') setViewMode('calendar');
-      else if (e.key === '4') setViewMode('matrix');
-      else if (e.key === '5') setViewMode('insights');
-      else if (viewMode === 'list' && visible.length > 0) {
+      } else if (e.key === '1') setViewMode('category');
+      else if (e.key === '2') setViewMode('list');
+      else if (e.key === '3') setViewMode('board');
+      else if (e.key === '4') setViewMode('calendar');
+      else if (e.key === '5') setViewMode('matrix');
+      else if (e.key === '6') setViewMode('insights');
+      else if ((viewMode === 'list' || viewMode === 'category') && visible.length > 0) {
         if (e.key.toLowerCase() === 'j') {
           e.preventDefault();
           setHighlightIndex(i => Math.min(visible.length - 1, i + 1));
@@ -1558,7 +1592,7 @@ function StandaloneTasksInner() {
             </div>
 
             {/* View-specific toolbar controls */}
-            {(viewMode === 'list' || viewMode === 'board') && (
+            {(viewMode === 'category' || viewMode === 'list' || viewMode === 'board') && (
               <div className="flex flex-wrap items-center gap-1.5">
                 <label className="relative flex items-center">
                   <SlidersHorizontal className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-400" />
@@ -1571,7 +1605,7 @@ function StandaloneTasksInner() {
                   </select>
                 </label>
 
-                {viewMode === 'list' ? (
+                {viewMode === 'list' || viewMode === 'category' ? (
                   <>
                     <select aria-label="Group tasks by" className={selectClass} onChange={e => setGroupBy(e.target.value as GroupBy)} value={groupBy}>
                       {GROUP_BY_OPTIONS.map(g => (
@@ -1580,7 +1614,7 @@ function StandaloneTasksInner() {
                         </option>
                       ))}
                     </select>
-                    {scope.kind !== 'group' && (
+                    {viewMode === 'list' && scope.kind !== 'group' && (
                       <button
                         aria-pressed={split}
                         className={`hidden items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[12px] font-semibold transition xl:inline-flex ${
@@ -1771,6 +1805,61 @@ function StandaloneTasksInner() {
                   <div className="h-14 animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800/70" key={i} />
                 ))}
               </div>
+            ) : viewMode === 'category' ? (
+              <TaskCategoryView
+                activeTaskId={highlightedTaskId}
+                aiPlanningId={aiPlanningId}
+                busyIds={busy}
+                canDropTasks={canDropOnSections}
+                catTab={catTab}
+                collapsed={collapsed}
+                compact={compact}
+                dark={dark}
+                drafts={drafts}
+                emptyText={emptyText}
+                expanded={expanded}
+                focusedTaskId={focusTimerTaskId}
+                groupBy={groupBy}
+                groupKeyOf={groupKeyOf}
+                groupMeta={groupMeta}
+                lanes={categoryLanes}
+                olderDone={olderDone}
+                onAiBreakdown={t => void runAiBreakdown(t)}
+                onCreateGroup={async name => {
+                  await execute('create-group-card', async () => {
+                    await taskGroupsApi.create(name);
+                    setNotice(`Group “${name}” created`);
+                  });
+                }}
+                onCyclePriority={cyclePriority}
+                onDeleteGroup={deleteCustomGroup}
+                onDropTaskOnLane={(lane, taskId) => dropOnLane(lane, taskId, groupBy)}
+                onLoadOlderDone={() => void execute('older-done', loadOlderDone)}
+                onOpenMenu={(task, x, y) => setMenu({task, x, y})}
+                onQuickAddInLane={(lane, title) => quickAddInLane(lane, title, groupBy)}
+                onRenameGroup={async (id, name) => {
+                  await execute('rename-group-card', async () => {
+                    await taskGroupsApi.rename(id, name);
+                    setNotice('Group renamed');
+                  });
+                }}
+                onRenameTask={renameTask}
+                onSelectTask={t => setOpenedTaskId(t._id)}
+                onSetDue={setTaskDue}
+                onSetManyCollapsed={setManyCollapsed}
+                onSetManyExpanded={setManyExpanded}
+                onSetStatus={setTaskStatus}
+                onStartFocus={t => setFocusTimerTaskId(t._id)}
+                onTagClick={tag => setTagFilter(cur => (cur === tag ? null : tag))}
+                onToggleBulkSelect={toggleBulkSelect}
+                onToggleCollapse={toggleCollapsed}
+                onToggleComplete={toggleComplete}
+                onToggleExpanded={toggleExpanded}
+                scope={scope}
+                selectedIds={selectedIds}
+                selectMode={selectMode}
+                visibleTasks={visible}
+              />
             ) : viewMode === 'list' ? (
               <TaskListView
                 activeTaskId={highlightedTaskId}

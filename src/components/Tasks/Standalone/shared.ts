@@ -11,7 +11,7 @@ import {
 
 import {daysUntil, PRIORITY_META, smartCompare, startOfDay, Status, statusOf, Task, TaskBucket} from '../types';
 
-export type StandaloneViewMode = 'list' | 'board' | 'calendar' | 'matrix' | 'insights';
+export type StandaloneViewMode = 'category' | 'list' | 'board' | 'calendar' | 'matrix' | 'insights';
 export type SmartScopeKey = 'myday' | 'open' | 'upcoming' | 'in-progress' | 'waiting' | 'done' | 'archive';
 export type StandaloneScope =
   | {kind: 'smart'; key: SmartScopeKey}

@@ -12,6 +12,7 @@ import {
   Flame,
   Grid2x2,
   Inbox,
+  LayoutGrid,
   LayoutList,
   Moon,
   Play,
@@ -52,7 +53,7 @@ interface QuickCommandPaletteProps {
   onToggleTheme: () => void;
   onExportCsv: () => void;
   onRescheduleOverdue: () => void;
-  onSetViewMode: (mode: 'list' | 'board' | 'calendar' | 'matrix' | 'insights') => void;
+  onSetViewMode: (mode: 'category' | 'list' | 'board' | 'calendar' | 'matrix' | 'insights') => void;
   onSetScope: (scope: 'myday' | 'open' | 'upcoming' | 'in-progress' | 'waiting' | 'done' | 'archive') => void;
 }
 
@@ -181,9 +182,20 @@ export default function QuickCommandPalette({
 
     const views: PaletteCommand[] = [
       {
+        id: 'view:category',
+        label: 'Category cards view',
+        hint: '1',
+        group: 'Views',
+        icon: <LayoutGrid className="h-4 w-4 text-indigo-500" />,
+        run: () => {
+          onSetViewMode('category');
+          onClose();
+        },
+      },
+      {
         id: 'view:list',
         label: 'List view',
-        hint: '1',
+        hint: '2',
         group: 'Views',
         icon: <LayoutList className="h-4 w-4 text-slate-500" />,
         run: () => {
@@ -194,7 +206,7 @@ export default function QuickCommandPalette({
       {
         id: 'view:board',
         label: 'Kanban Board view',
-        hint: '2',
+        hint: '3',
         group: 'Views',
         icon: <Columns3 className="h-4 w-4 text-slate-500" />,
         run: () => {
@@ -205,7 +217,7 @@ export default function QuickCommandPalette({
       {
         id: 'view:calendar',
         label: 'Calendar Planner view',
-        hint: '3',
+        hint: '4',
         group: 'Views',
         icon: <Calendar className="h-4 w-4 text-slate-500" />,
         run: () => {
@@ -216,7 +228,7 @@ export default function QuickCommandPalette({
       {
         id: 'view:matrix',
         label: 'Eisenhower Priority Matrix',
-        hint: '4',
+        hint: '5',
         group: 'Views',
         icon: <Grid2x2 className="h-4 w-4 text-slate-500" />,
         run: () => {
@@ -227,7 +239,7 @@ export default function QuickCommandPalette({
       {
         id: 'view:insights',
         label: 'Insights & Analytics dashboard',
-        hint: '5',
+        hint: '6',
         group: 'Views',
         icon: <BarChart3 className="h-4 w-4 text-slate-500" />,
         run: () => {
