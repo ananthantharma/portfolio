@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Columns3,
+  ExternalLink,
   FileText,
   Inbox,
   Layers,
@@ -35,12 +36,12 @@ import {api} from './api';
 import CaptureModal, {CaptureSeed} from './CaptureModal';
 import {saveTaskChanges} from './taskActions';
 import {AttachmentChip} from './TaskAttachments';
-import {ColorButton, tintStyle} from './TaskRow';
-import {CopySubjectButton, initialsOf, LinkVendorButton, linkIcon, useTaskGroups, useVendorOptions} from './TaskExtras';
 import TaskChecklist from './TaskChecklist';
+import {CopySubjectButton, initialsOf, linkIcon, LinkVendorButton, useTaskGroups, useVendorOptions} from './TaskExtras';
 import {NewTaskWindow, TaskPageView} from './TaskPage';
-import TaskQuickMenu, {CATEGORY_COLORS} from './TaskQuickMenu';
 import {useTaskCollection} from './TaskProvider';
+import TaskQuickMenu, {CATEGORY_COLORS} from './TaskQuickMenu';
+import {ColorButton, tintStyle} from './TaskRow';
 import {NoteContext} from './TaskWorkspace';
 import {
   bucketOf,
@@ -914,11 +915,19 @@ export default function TasksWindow({
               <Plus className="h-4 w-4" /> New task
             </button>
             {embedded ? (
-              onAdvanced && (
-                <button className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={onAdvanced} title="More tools: calendar, insights, templates" type="button">
-                  <Wrench className="h-4 w-4" />
-                </button>
-              )
+              <>
+                <a
+                  className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  href="/tasks"
+                  title="Open standalone Tasks workspace (/tasks)">
+                  <ExternalLink className="h-4 w-4" />
+                </a>
+                {onAdvanced && (
+                  <button className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={onAdvanced} title="More tools: calendar, insights, templates" type="button">
+                    <Wrench className="h-4 w-4" />
+                  </button>
+                )}
+              </>
             ) : (
               <>
                 <button className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={() => setMaximized(v => (write('TASKS_WINDOW_MAX', !v), !v))} title={maximized ? 'Restore size' : 'Fill the screen'} type="button">
