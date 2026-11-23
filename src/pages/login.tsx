@@ -71,7 +71,14 @@ export default function Login() {
         {mode === 'google' ? (
           <button
             className="flex w-full items-center justify-center rounded-xl bg-white px-4 py-3 font-semibold text-gray-900 transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-orange-500"
-            onClick={() => signIn('google')}>
+            onClick={() => {
+              const bridge = (window as unknown as {AndroidAuth?: {signInWithGoogle?: () => void}}).AndroidAuth;
+              if (bridge?.signInWithGoogle) {
+                bridge.signInWithGoogle();
+              } else {
+                void signIn('google');
+              }
+            }}>
             <img alt="Google" className="mr-2 h-5 w-5" src="https://www.svgrepo.com/show/475656/google-color.svg" />
             Sign in with Google
           </button>
