@@ -46,7 +46,12 @@ type Sort = 'newest' | 'oldest' | 'name';
 
 const sizeOf = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : n ? `${n} B` : '');
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
-const mainFile = (c: Capture) => c.files.find(f => f.mimeType === 'application/pdf') || c.files[0];
+const isPart = (f: CaptureFile) => / – part \d+\.[a-z]+$/i.test(f.name);
+/** The whole capture: the PDF named like the folder, else any PDF that isn't a part, else the newest part. */
+const mainFile = (c: Capture) =>
+  c.files.find(f => f.name.replace(/\.[^.]+$/, '') === c.name) ||
+  c.files.find(f => f.mimeType === 'application/pdf' && !isPart(f)) ||
+  [...c.files].sort((a, b) => b.name.localeCompare(a.name, undefined, {numeric: true}))[0];
 const folderLink = (c: Capture) => (c.kind === 'folder' ? c.webViewLink || `https://drive.google.com/drive/folders/${c.id}` : mainFile(c)?.webViewLink);
 const fileLink = (f?: CaptureFile) => (f ? f.webViewLink || `https://drive.google.com/file/d/${f.id}/view` : '');
 
@@ -186,7 +191,10 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
               name,
               files: x.files.map(f => {
                 const ext = f.name.match(/\.[^.]+$/)?.[0] || '';
-                return f.name.slice(0, f.name.length - ext.length) === c.name || x.kind === 'file' ? {...f, name: name + ext} : f;
+                const base = f.name.slice(0, f.name.length - ext.length);
+                if (base === c.name || x.kind === 'file') return {...f, name: name + ext};
+                if (base.startsWith(`${c.name} – part `)) return {...f, name: name + base.slice(c.name.length) + ext};
+                return f;
               }),
             },
       ),

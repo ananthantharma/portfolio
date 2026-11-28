@@ -110,7 +110,10 @@ export async function PATCH(req: Request) {
       // Files that carry the capture's name follow it ("old.pdf" → "new.pdf")
       for (const f of await listAll(drive, `'${id}' in parents and trashed = false`, 'name')) {
         const ext = f.name.match(/\.[^.]+$/)?.[0] || '';
-        if (f.name.slice(0, f.name.length - ext.length) === item.name) await drive.files.update({fileId: f.id, requestBody: {name: next + ext}});
+        const base = f.name.slice(0, f.name.length - ext.length);
+        // "old.pdf" → "new.pdf", and the parts saved along the way: "old – part 2.pdf" → "new – part 2.pdf"
+        if (base === item.name) await drive.files.update({fileId: f.id, requestBody: {name: next + ext}});
+        else if (base.startsWith(`${item.name} – part `)) await drive.files.update({fileId: f.id, requestBody: {name: next + base.slice(item.name.length) + ext}});
       }
     } else {
       const ext = item.name.match(/\.[^.]+$/)?.[0] || '';

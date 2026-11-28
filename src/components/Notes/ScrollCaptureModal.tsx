@@ -2,132 +2,48 @@
 'use client';
 
 // Scroll capture: share another window, mark the scrolling area, scroll it normally,
-// and get one clean PDF. The frames are stitched by finding how far the content moved
+// and get one clean PDF. Frames are stitched by finding how far the content moved
 // (src/lib/scrollStitch.ts). A small floating window (Document Picture-in-Picture) keeps
 // the controls on screen while you scroll the other app.
-import {ArrowDownToLine, CheckCircle2, CloudUpload, Crop, ExternalLink, FolderOpen, Loader2, MonitorUp, Pause, Play, RotateCcw, Square, X} from 'lucide-react';
-import {PDFDocument} from 'pdf-lib';
+//
+// Built for long sessions: the image is kept compressed, everything is saved in the browser
+// as it grows (so a crash can be recovered), and every 15 minutes a part is saved to Drive
+// while capturing carries on. At the end the whole capture is saved as one PDF.
+import {ArrowDownToLine, CheckCircle2, CloudUpload, Crop, ExternalLink, FolderOpen, History, Loader2, MonitorUp, Pause, Play, RotateCcw, Square, Trash2, X} from 'lucide-react';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 
 import {uploadToDrive} from '@/lib/driveTransfer';
-import {bestBreakRow, type Gray, matchFrames, toGray} from '@/lib/scrollStitch';
+import {buildPdf, canvasOf, captureDb, pagePlan, PAGES, type PageSize, type SessionMeta, Strip} from '@/lib/scrollCaptureStore';
+import {type Gray, matchFrames, toGray} from '@/lib/scrollStitch';
 
 const GREEN = '#405b43';
 const TICK_MS = 120;
-const TILE_H = 4000;
 const DRIVE_FOLDER = 'Scroll captures';
 const AUTO_KEY = 'SCROLL_CAPTURE_AUTO_DRIVE';
-/** Frames in a row that can't be read before the capture counts as broken (~2 s). */
-const MAX_FAILED_FRAMES = 16;
-/** How long the shared window may stay a different size before the capture stops (ms). */
-const RESIZE_GRACE = 5000;
+/** A part is saved to Drive this often while capturing continues. */
+const PART_MS = 15 * 60 * 1000;
+/** …or sooner, once this many rows are waiting. */
+const PART_MAX_ROWS = 60000;
+/** Retry a part that failed to save after this long. */
+const PART_RETRY_MS = 60 * 1000;
+/** The half-filled block is saved in the browser this often (crash recovery). */
+const CHECKPOINT_MS = 20 * 1000;
+/** A frame that takes longer than this is given up on. */
+const GRAB_TIMEOUT_MS = 3000;
+/** If no frame can be read for this long, the capture stops and saves. */
+const FAIL_LIMIT_MS = 45 * 1000;
+/** How long the shared window may stay a different size before the capture stops and saves. */
+const RESIZE_GRACE_MS = 15 * 1000;
+/** While lost, beep again this often. */
+const LOST_BEEP_MS = 10 * 1000;
 
 type Phase = 'intro' | 'select' | 'capturing' | 'paused' | 'done';
-type PageSize = 'letter' | 'a4' | 'long';
 interface Box {
   x: number;
   y: number;
   w: number;
   h: number;
-}
-
-// ── The stitched strip, kept as a stack of tiles (one canvas can't be taller than ~16k px) ──
-class TiledStrip {
-  tiles: {canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; used: number}[] = [];
-  total = 0;
-  constructor(public width: number) {}
-
-  append(src: CanvasImageSource, srcY: number, rows: number) {
-    let left = rows;
-    let y = srcY;
-    while (left > 0) {
-      let tile = this.tiles[this.tiles.length - 1];
-      if (!tile || tile.used >= TILE_H) {
-        const canvas = document.createElement('canvas');
-        canvas.width = this.width;
-        canvas.height = TILE_H;
-        tile = {canvas, ctx: canvas.getContext('2d', {willReadFrequently: true})!, used: 0};
-        this.tiles.push(tile);
-      }
-      const n = Math.min(left, TILE_H - tile.used);
-      tile.ctx.drawImage(src, 0, y, this.width, n, 0, tile.used, this.width, n);
-      tile.used += n;
-      this.total += n;
-      y += n;
-      left -= n;
-    }
-  }
-
-  /** Copy strip rows [y, y + rows) onto ctx at dy. */
-  draw(ctx: CanvasRenderingContext2D, y: number, rows: number, dy = 0, scale = 1) {
-    let start = 0;
-    for (const t of this.tiles) {
-      const end = start + t.used;
-      const a = Math.max(y, start);
-      const b = Math.min(y + rows, end);
-      if (b > a) ctx.drawImage(t.canvas, 0, a - start, this.width, b - a, 0, (dy + a - y) * scale, this.width * scale, (b - a) * scale);
-      start = end;
-      if (start >= y + rows) break;
-    }
-  }
-}
-
-// ── PDF building ──
-const PAGES: Record<PageSize, {w: number; h: number; label: string}> = {
-  letter: {w: 612, h: 792, label: 'Letter pages'},
-  a4: {w: 595.28, h: 841.89, label: 'A4 pages'},
-  long: {w: 612, h: 14400, label: 'One long page'},
-};
-const MARGIN = 24;
-
-function pagePlan(strip: TiledStrip, size: PageSize) {
-  const p = PAGES[size];
-  const contentW = p.w - MARGIN * 2;
-  const pxPerPt = strip.width / contentW;
-  return {p, contentW, pxPerPt, target: Math.floor((p.h - MARGIN * 2) * pxPerPt)};
-}
-
-function canvasOf(w: number, h: number) {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = Math.max(1, h);
-  return c;
-}
-
-async function buildPdf(strip: TiledStrip, size: PageSize, onProgress: (f: number) => void): Promise<Uint8Array> {
-  const pdf = await PDFDocument.create();
-  const {p, contentW, pxPerPt, target} = pagePlan(strip, size);
-  const ignoreRight = strip.width > 200 ? 24 : 0;
-  let cursor = 0;
-  while (cursor < strip.total) {
-    let rows = Math.min(target, strip.total - cursor);
-    // Not the last page: cut in the emptiest row near the bottom, so no line of text is split
-    if (cursor + rows < strip.total) {
-      const radius = Math.min(Math.floor(target * 0.15), 200);
-      const block = canvasOf(strip.width, radius);
-      const bctx = block.getContext('2d', {willReadFrequently: true})!;
-      strip.draw(bctx, cursor + rows - radius, radius);
-      const row = bestBreakRow(bctx.getImageData(0, 0, strip.width, radius).data, strip.width, radius, ignoreRight);
-      rows = rows - radius + Math.max(1, row);
-    }
-    const page = canvasOf(strip.width, rows);
-    const pctx = page.getContext('2d')!;
-    pctx.fillStyle = '#fff';
-    pctx.fillRect(0, 0, page.width, page.height);
-    strip.draw(pctx, cursor, rows);
-    // PNG keeps text sharp (JPEG blurs the edges of letters)
-    const blob: Blob = await new Promise((res, rej) => page.toBlob(b => (b ? res(b) : rej(new Error('Could not render a page'))), 'image/png'));
-    const img = await pdf.embedPng(await blob.arrayBuffer());
-    const drawH = rows / pxPerPt;
-    const pageH = size === 'long' ? drawH + MARGIN * 2 : p.h;
-    const pg = pdf.addPage([p.w, pageH]);
-    pg.drawImage(img, {x: MARGIN, y: pageH - MARGIN - drawH, width: contentW, height: drawH});
-    cursor += rows;
-    onProgress(cursor / strip.total);
-    await new Promise(r => setTimeout(r, 0));
-  }
-  return pdf.save();
 }
 
 function saveBlob(blob: Blob, name: string) {
@@ -144,15 +60,18 @@ const stamp = () => {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}`;
 };
+const clock = (t: number) => new Date(t).toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'});
+const safeName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '-').trim();
+const pagesFor = (rows: number, width: number, s: PageSize) => Math.max(1, Math.ceil(rows / pagePlan(width, s).target));
 
-// A timer in a worker keeps ticking at full speed while this tab sits behind the app you're scrolling
+// A timer in a worker keeps ticking at full speed while this tab sits behind the app you're scrolling.
+// It is also the clock for everything time-based here, since page timers get slowed down in the background.
 function makeTicker(onTick: () => void) {
   const url = URL.createObjectURL(new Blob(['let t=null;onmessage=e=>{clearInterval(t);if(e.data>0)t=setInterval(()=>postMessage(0),e.data)}'], {type: 'text/javascript'}));
   const w = new Worker(url);
   w.onmessage = onTick;
   return {
     start: (ms: number) => w.postMessage(ms),
-    stop: () => w.postMessage(0),
     end: () => (w.terminate(), URL.revokeObjectURL(url)),
   };
 }
@@ -161,38 +80,63 @@ interface ImageCaptureLike {
   grabFrame(): Promise<ImageBitmap>;
 }
 
+const api = {
+  async createFolder(name: string) {
+    const res = await fetch('/api/scroll-captures', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action: 'create', name})});
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.folder?.id) throw new Error(data.error || 'Could not make the capture folder');
+    return {id: data.folder.id as string, link: (data.folder.webViewLink as string) || `https://drive.google.com/drive/folders/${data.folder.id}`};
+  },
+  async rename(id: string, name: string) {
+    const res = await fetch('/api/scroll-captures', {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id, name})});
+    if (!res.ok) throw new Error('Could not rename');
+  },
+  trash: (id: string) => fetch(`/api/scroll-captures?id=${encodeURIComponent(id)}`, {method: 'DELETE'}).catch(() => undefined),
+};
+
 // ── Floating controls (Document Picture-in-Picture) ──
 interface Pip {
   win: Window;
+  root: HTMLElement;
   status: HTMLElement;
+  part: HTMLElement;
   warn: HTMLElement;
+  lost: HTMLElement;
+  lostText: HTMLElement;
+  lostCanvas: HTMLCanvasElement;
   pause: HTMLButtonElement;
 }
 async function openPip(onPause: () => void, onStop: () => void, onClosed: () => void): Promise<Pip | null> {
   const dpip = (window as unknown as {documentPictureInPicture?: {requestWindow(o: {width: number; height: number}): Promise<Window>}}).documentPictureInPicture;
   if (!dpip) return null;
   try {
-    const win = await dpip.requestWindow({width: 300, height: 136});
+    const win = await dpip.requestWindow({width: 320, height: 190});
     const d = win.document;
     d.title = 'Scroll capture';
     d.body.style.cssText = 'margin:0;font:13px/1.4 Inter,-apple-system,"Segoe UI",sans-serif;background:#fbfaf7;color:#292d29;';
     d.body.innerHTML = `
-      <div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px">
+      <div id="r" style="min-height:100vh;box-sizing:border-box;padding:12px 14px;display:flex;flex-direction:column;gap:6px;transition:background-color .2s">
         <div style="display:flex;align-items:center;gap:8px">
           <span style="width:8px;height:8px;border-radius:50%;background:#c2410c"></span>
           <strong id="s" style="font-weight:500;font-variant-numeric:tabular-nums">Capturing</strong>
         </div>
-        <div id="w" style="min-height:18px;font-size:12px;color:#a16207"></div>
-        <div style="display:flex;gap:8px">
+        <div id="pt" style="font-size:12px;color:#5f6a58;min-height:16px"></div>
+        <div id="w" style="min-height:16px;font-size:12px;color:#a16207"></div>
+        <div id="l" style="display:none;flex-direction:column;gap:4px">
+          <div id="lt" style="font-size:12px;font-weight:500;color:#fff"></div>
+          <canvas id="lc" width="292" height="56" style="width:100%;border-radius:6px;background:#fff"></canvas>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:auto">
           <button id="p" style="flex:1;height:32px;border:1px solid #dcdfd3;border-radius:8px;background:#fff;color:#292d29;font:inherit;cursor:pointer">Pause</button>
           <button id="x" style="flex:1.4;height:32px;border:0;border-radius:8px;background:${GREEN};color:#fff;font:inherit;font-weight:500;cursor:pointer">Stop and save</button>
         </div>
       </div>`;
-    const pause = d.getElementById('p') as HTMLButtonElement;
+    const $ = (id: string) => d.getElementById(id)!;
+    const pause = $('p') as HTMLButtonElement;
     pause.onclick = onPause;
-    (d.getElementById('x') as HTMLButtonElement).onclick = onStop;
+    ($('x') as HTMLButtonElement).onclick = onStop;
     win.addEventListener('pagehide', onClosed);
-    return {win, status: d.getElementById('s')!, warn: d.getElementById('w')!, pause};
+    return {win, root: $('r'), status: $('s'), part: $('pt'), warn: $('w'), lost: $('l'), lostText: $('lt'), lostCanvas: $('lc') as HTMLCanvasElement, pause};
   } catch {
     return null;
   }
@@ -203,50 +147,64 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
   const [phase, setPhase] = useState<Phase>('intro');
   const [error, setError] = useState('');
   const [warn, setWarn] = useState('');
+  const [lostFor, setLostFor] = useState(0); // seconds; 0 = not lost
   const [box, setBox] = useState<Box | null>(null); // fractions of the video frame
   const [drag, setDrag] = useState<{x: number; y: number} | null>(null);
   const [height, setHeight] = useState(0);
+  const [partNote, setPartNote] = useState('');
   const [pipOpen, setPipOpen] = useState(false);
   const [size, setSize] = useState<PageSize>('letter');
   const [name, setName] = useState('');
-  const [busy, setBusy] = useState<'' | 'pdf' | 'drive' | 'png'>('');
+  const [busy, setBusy] = useState<'' | 'pdf' | 'drive' | 'png' | 'recover'>('');
   const [progress, setProgress] = useState(0);
   const [driveLink, setDriveLink] = useState('');
-  // Save to Drive by itself when a capture ends, normally or because something went wrong
   const [autoDrive, setAutoDrive] = useState(true);
   const [autoStatus, setAutoStatus] = useState<'' | 'saving' | 'saved' | 'downloaded' | 'failed'>('');
   const [stopReason, setStopReason] = useState('');
+  const [recoverable, setRecoverable] = useState<SessionMeta[]>([]);
+  const [discarding, setDiscarding] = useState('');
+  const [doneUrls, setDoneUrls] = useState<string[]>([]);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const previewRef = useRef<HTMLCanvasElement>(null);
-  const doneRef = useRef<HTMLDivElement>(null);
+  const lostRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const trackRef = useRef<MediaStreamTrack | null>(null);
   const grabberRef = useRef<ImageCaptureLike | null>(null);
   const tickerRef = useRef<ReturnType<typeof makeTicker> | null>(null);
   const pipRef = useRef<Pip | null>(null);
-  const stripRef = useRef<TiledStrip | null>(null);
+  const stripRef = useRef<Strip | null>(null);
+  const sessionRef = useRef<SessionMeta | null>(null);
   const prevRef = useRef<Gray | null>(null);
-  const fracRef = useRef<Box>({x: 0, y: 0, w: 1, h: 1}); // the box, as fractions of the frame
-  const cropRef = useRef<Box | null>(null); // the box in the frame's own pixels, set from the first frame
+  const fracRef = useRef<Box>({x: 0, y: 0, w: 1, h: 1});
+  const cropRef = useRef<Box | null>(null);
   const frameSizeRef = useRef({w: 0, h: 0});
   const workRef = useRef<HTMLCanvasElement | null>(null);
-  const busyTickRef = useRef(false);
+  const lastLineRef = useRef<HTMLCanvasElement | null>(null);
+  const matchNoiseRef = useRef<number[]>([]); // how far off true matches usually are for this window // the bottom of the last kept frame, shown when lost
   const phaseRef = useRef<Phase>('intro');
+  const sizeRef = useRef<PageSize>('letter');
+  const autoDriveRef = useRef(true);
   const warnTimer = useRef<ReturnType<typeof setTimeout>>();
-  const failedFramesRef = useRef(0);
-  const resizedSinceRef = useRef(0);
+  const audioRef = useRef<AudioContext | null>(null);
   const autoRanRef = useRef(false);
+  const partJobRef = useRef<Promise<void> | null>(null); // the part being saved right now, if any
+  // Timing, all measured on the worker clock
+  const t = useRef({inflightSince: 0, gen: 0, failingSince: 0, resizedSince: 0, lostSince: 0, lastBeep: 0, lastPart: 0, lastCheckpoint: 0, partBusy: false, checkpointBusy: false});
 
   useEffect(() => {
     setMounted(true);
     try {
-      setAutoDrive(localStorage.getItem(AUTO_KEY) !== '0');
+      const on = localStorage.getItem(AUTO_KEY) !== '0';
+      setAutoDrive(on);
+      autoDriveRef.current = on;
     } catch {
       /* private mode: keep the default */
     }
   }, []);
   const changeAutoDrive = (on: boolean) => {
     setAutoDrive(on);
+    autoDriveRef.current = on;
     try {
       localStorage.setItem(AUTO_KEY, on ? '1' : '0');
     } catch {
@@ -256,14 +214,28 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
   useEffect(() => {
     phaseRef.current = phase;
   }, [phase]);
+  useEffect(() => {
+    sizeRef.current = size;
+  }, [size]);
 
   const supported = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
   const pipSupported = typeof window !== 'undefined' && 'documentPictureInPicture' in window;
 
+  // Unsaved captures from before (a crash, a closed tab)
+  const refreshRecoverable = useCallback(async () => {
+    try {
+      const list = await captureDb.sessions();
+      setRecoverable(list.filter(s => s.id !== sessionRef.current?.id && s.rows > 0));
+    } catch {
+      setRecoverable([]);
+    }
+  }, []);
+
   // ── Clean-up ──
   const stopStream = useCallback(() => {
-    streamRef.current?.getTracks().forEach(t => t.stop());
+    streamRef.current?.getTracks().forEach(tr => tr.stop());
     streamRef.current = null;
+    trackRef.current = null;
     grabberRef.current = null;
     if (videoRef.current) videoRef.current.srcObject = null;
   }, []);
@@ -286,36 +258,68 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
     stopTicker();
     closePip();
     stopStream();
+    stripRef.current?.dispose();
     stripRef.current = null;
+    sessionRef.current = null;
     prevRef.current = null;
+    void audioRef.current?.close().catch(() => undefined);
+    audioRef.current = null;
+    setDoneUrls(urls => (urls.forEach(u => URL.revokeObjectURL(u)), []));
     setBox(null);
     setHeight(0);
     setWarn('');
+    setLostFor(0);
+    setPartNote('');
     setError('');
     setDriveLink('');
     setProgress(0);
     setAutoStatus('');
     setStopReason('');
     autoRanRef.current = false;
-    failedFramesRef.current = 0;
-    resizedSinceRef.current = 0;
+    t.current = {inflightSince: 0, gen: t.current.gen + 1, failingSince: 0, resizedSince: 0, lostSince: 0, lastBeep: 0, lastPart: 0, lastCheckpoint: 0, partBusy: false, checkpointBusy: false};
     setPhase('intro');
-  }, [closePip, stopStream, stopTicker]);
+    phaseRef.current = 'intro';
+    void refreshRecoverable();
+  }, [closePip, refreshRecoverable, stopStream, stopTicker]);
 
   useEffect(() => {
-    if (!isOpen) resetAll();
-  }, [isOpen, resetAll]);
+    if (isOpen) void refreshRecoverable();
+    else resetAll();
+  }, [isOpen, refreshRecoverable, resetAll]);
   useEffect(() => () => resetAll(), [resetAll]);
 
-  const flashWarn = useCallback((text: string) => {
+  const flashWarn = useCallback((text: string, hold = false) => {
     setWarn(text);
     if (pipRef.current) pipRef.current.warn.textContent = text;
     clearTimeout(warnTimer.current);
-    if (text)
+    if (text && !hold)
       warnTimer.current = setTimeout(() => {
         setWarn('');
         if (pipRef.current) pipRef.current.warn.textContent = '';
-      }, 2500);
+      }, 3000);
+  }, []);
+
+  const notePart = useCallback((text: string) => {
+    setPartNote(text);
+    if (pipRef.current) pipRef.current.part.textContent = text;
+  }, []);
+
+  const beep = useCallback(() => {
+    const ctx = audioRef.current;
+    if (!ctx) return;
+    try {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = 880;
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.15, ctx.currentTime + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.25);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.3);
+    } catch {
+      /* no sound available */
+    }
   }, []);
 
   // ── Live preview of the newest part of the strip ──
@@ -326,9 +330,7 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
     const scale = c.width / strip.width;
     const rows = Math.min(strip.total, Math.floor(c.height / scale));
     const ctx = c.getContext('2d')!;
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, c.width, c.height);
-    strip.draw(ctx, strip.total - rows, rows, 0, scale);
+    void strip.draw(ctx, strip.total - rows, rows, 0, scale).catch(() => undefined);
   }, []);
 
   const updateStatus = useCallback(() => {
@@ -336,13 +338,141 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
     if (!strip) return;
     setHeight(strip.total);
     if (pipRef.current) {
-      const pages = Math.max(1, Math.ceil(strip.total / pagePlan(strip, 'letter').target));
+      const pages = pagesFor(strip.total, strip.width, 'letter');
       pipRef.current.status.textContent = `${strip.total.toLocaleString()} px · about ${pages} page${pages === 1 ? '' : 's'}`;
     }
     drawPreview();
   }, [drawPreview]);
 
-  // ── One frame: crop, compare with the last kept frame, keep only the new rows ──
+  // ── Lost place: red panel, a beep, and the last line we have so you can scroll back to it ──
+  const showLost = useCallback(
+    (now: number) => {
+      const s = t.current;
+      if (!s.lostSince) {
+        s.lostSince = now;
+        s.lastBeep = 0;
+      }
+      const secs = Math.max(1, Math.round((now - s.lostSince) / 1000));
+      setLostFor(secs);
+      if (now - s.lastBeep >= LOST_BEEP_MS) {
+        s.lastBeep = now;
+        beep();
+      }
+      const pip = pipRef.current;
+      const line = lastLineRef.current;
+      if (pip) {
+        pip.root.style.background = '#b42318';
+        pip.root.style.color = '#fff';
+        pip.warn.textContent = '';
+        pip.lost.style.display = 'flex';
+        pip.lostText.textContent = `Lost my place (${secs}s). Scroll back up to this line:`;
+        if (line) {
+          const ctx = pip.lostCanvas.getContext('2d')!;
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, pip.lostCanvas.width, pip.lostCanvas.height);
+          ctx.drawImage(line, 0, 0, pip.lostCanvas.width, pip.lostCanvas.height);
+        }
+      }
+      const c = lostRef.current;
+      if (c && line) c.getContext('2d')!.drawImage(line, 0, 0, c.width, c.height);
+    },
+    [beep],
+  );
+  const clearLost = useCallback(() => {
+    if (!t.current.lostSince) return;
+    t.current.lostSince = 0;
+    setLostFor(0);
+    const pip = pipRef.current;
+    if (pip) {
+      pip.root.style.background = '';
+      pip.root.style.color = '';
+      pip.lost.style.display = 'none';
+    }
+  }, []);
+
+  // ── Saving as we go ──
+  const persistSession = useCallback(() => {
+    const s = sessionRef.current;
+    if (s) void captureDb.saveSession(s).catch(() => undefined);
+  }, []);
+
+  const ensureFolder = useCallback(async () => {
+    const s = sessionRef.current!;
+    if (!s.folderId) {
+      const f = await api.createFolder(s.name);
+      s.folderId = f.id;
+      s.folderLink = f.link;
+      persistSession();
+    }
+    return s.folderId!;
+  }, [persistSession]);
+
+  /** Save the rows since the last part as "<name> – part N.pdf", while capturing carries on. */
+  const savePart = useCallback(async () => {
+    const strip = stripRef.current;
+    const s = sessionRef.current;
+    const timers = t.current;
+    if (!strip || !s || timers.partBusy) return;
+    timers.partBusy = true;
+    const n = s.parts.length + 1;
+    notePart(`Saving part ${n} to Drive…`);
+    try {
+      const end = await strip.cleanCut(strip.total);
+      if (end - s.savedThrough < 40) return;
+      const pdf = await buildPdf(strip, sizeRef.current, s.savedThrough, end);
+      const folderId = await ensureFolder();
+      const fileName = `${safeName(s.name)} – part ${n}.pdf`;
+      const meta = await uploadToDrive(new File([pdf], fileName, {type: 'application/pdf'}), {parentId: folderId});
+      s.parts.push({n, id: meta.id, name: fileName});
+      s.savedThrough = end;
+      persistSession();
+      notePart(`Part ${n} saved to Drive at ${clock(Date.now())}`);
+    } catch {
+      notePart(`Couldn’t save part ${n} to Drive. Trying again in a minute; nothing is lost.`);
+      timers.lastPart = Date.now() - PART_MS + PART_RETRY_MS;
+    } finally {
+      timers.partBusy = false;
+    }
+  }, [ensureFolder, notePart, persistSession]);
+
+  /** Save the half-filled block in the browser, so a crash loses at most a few seconds. */
+  const checkpoint = useCallback(async () => {
+    const strip = stripRef.current;
+    const s = sessionRef.current;
+    if (!strip || !s || t.current.checkpointBusy) return;
+    t.current.checkpointBusy = true;
+    try {
+      const snap = await strip.liveSnapshot();
+      if (snap) await captureDb.saveLive(s.id, snap);
+      s.rows = strip.total;
+      await captureDb.saveSession(s);
+    } catch {
+      /* browser storage unavailable: the capture still works, just without crash recovery */
+    } finally {
+      t.current.checkpointBusy = false;
+    }
+  }, []);
+
+  const background = useCallback(
+    (now: number) => {
+      const strip = stripRef.current;
+      const s = sessionRef.current;
+      if (!strip || !s) return;
+      const timers = t.current;
+      if (now - timers.lastCheckpoint >= CHECKPOINT_MS) {
+        timers.lastCheckpoint = now;
+        void checkpoint();
+      }
+      const waiting = strip.total - s.savedThrough;
+      if (autoDriveRef.current && !timers.partBusy && waiting > 400 && (now - timers.lastPart >= PART_MS || waiting >= PART_MAX_ROWS)) {
+        timers.lastPart = now;
+        partJobRef.current = savePart();
+      }
+    },
+    [checkpoint, savePart],
+  );
+
+  // ── One frame: crop it out of the shared window ──
   const grabCropped = useCallback(async () => {
     let source: CanvasImageSource | null = null;
     let bitmap: ImageBitmap | null = null;
@@ -376,6 +506,7 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
         cropRef.current = crop;
         frameSizeRef.current = {w, h};
         workRef.current = canvasOf(crop.w, crop.h);
+        lastLineRef.current = canvasOf(crop.w, Math.min(crop.h, Math.max(40, Math.round(crop.w * 0.19))));
       } else if (Math.abs(w - size.w) > 2 || Math.abs(h - size.h) > 2) return 'resized' as const;
       const crop = cropRef.current;
       const ctx = workRef.current!.getContext('2d', {willReadFrequently: true})!;
@@ -386,46 +517,13 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
     }
   }, []);
 
-  const tick = useCallback(async () => {
-    if (busyTickRef.current || phaseRef.current !== 'capturing') return;
-    busyTickRef.current = true;
-    try {
-      let img: Awaited<ReturnType<typeof grabCropped>> = null;
-      try {
-        img = await grabCropped();
-      } catch {
-        img = null;
-      }
-      const strip = stripRef.current;
-      const prev = prevRef.current;
-      if (!strip || !prev) return;
-      if (!img) {
-        // The shared window can't be read any more: stop and keep what we have
-        if (++failedFramesRef.current >= MAX_FAILED_FRAMES) finishRef.current({early: true, reason: 'The shared window stopped sending pictures.'});
-        return;
-      }
-      failedFramesRef.current = 0;
-      if (img === 'resized') {
-        const now = Date.now();
-        if (!resizedSinceRef.current) resizedSinceRef.current = now;
-        if (now - resizedSinceRef.current > RESIZE_GRACE) return finishRef.current({early: true, reason: 'The shared window changed size.'});
-        return flashWarn('The window changed size. Put it back within a few seconds, or the capture stops and saves.');
-      }
-      resizedSinceRef.current = 0;
-      const crop = cropRef.current!;
-      const gray = toGray(img.data, crop.w, crop.h, crop.w > 200 ? 24 : 0);
-      const m = matchFrames(prev, gray);
-      if (m.kind === 'down') {
-        strip.append(workRef.current!, crop.h - m.delta, m.delta);
-        prevRef.current = gray;
-        updateStatus();
-      } else if (m.kind === 'lost') flashWarn('Lost my place. Scroll back up a little, then go slower.');
-      else if (m.kind === 'up') flashWarn('Scrolling up. Nothing new to add.');
-      // 'same' and 'blank': wait; the last kept frame stays the reference
-    } finally {
-      busyTickRef.current = false;
-    }
-  }, [flashWarn, grabCropped, updateStatus]);
+  const keepLastLine = useCallback(() => {
+    const line = lastLineRef.current;
+    const work = workRef.current;
+    const crop = cropRef.current;
+    if (!line || !work || !crop) return;
+    line.getContext('2d')!.drawImage(work, 0, crop.h - line.height, crop.w, line.height, 0, 0, line.width, line.height);
+  }, []);
 
   // ── Steps ──
   const finish = useCallback(
@@ -435,15 +533,92 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
       stopTicker();
       closePip();
       stopStream();
+      clearLost();
+      setWarn('');
       setStopReason(how.reason || '');
-      // A fresh name per capture, so captures never share a file name in Drive
-      setName(`${stamp()}${how.early ? ' (stopped early)' : ''}`);
+      const s = sessionRef.current;
+      if (s && how.early) s.name = `${s.name} (stopped early)`;
+      setName(s?.name || stamp());
       setPhase('done');
     },
-    [closePip, stopStream, stopTicker],
+    [clearLost, closePip, stopStream, stopTicker],
   );
   const finishRef = useRef(finish);
   finishRef.current = finish;
+
+  const failing = useCallback(
+    (now: number, message: string) => {
+      const timers = t.current;
+      if (!timers.failingSince) timers.failingSince = now;
+      const left = Math.ceil((FAIL_LIMIT_MS - (now - timers.failingSince)) / 1000);
+      if (left <= 0) return finishRef.current({early: true, reason: 'The shared window stopped sending pictures.'});
+      flashWarn(`${message} The capture stops and saves in ${left}s if it doesn’t come back.`, true);
+    },
+    [flashWarn],
+  );
+
+  const tick = useCallback(async () => {
+    const now = Date.now();
+    const timers = t.current;
+    background(now);
+    if (phaseRef.current !== 'capturing') return;
+
+    // A frame that never comes back must not freeze the loop
+    if (timers.inflightSince) {
+      if (now - timers.inflightSince < GRAB_TIMEOUT_MS) return;
+      timers.gen++;
+      timers.inflightSince = 0;
+      return failing(now, 'The shared window isn’t answering.');
+    }
+    if (trackRef.current?.muted) return failing(now, 'The shared window is minimized or hidden. Bring it back.');
+
+    const gen = timers.gen;
+    timers.inflightSince = now;
+    let img: Awaited<ReturnType<typeof grabCropped>> = null;
+    try {
+      img = await grabCropped();
+    } catch {
+      img = null;
+    }
+    if (gen !== timers.gen) return; // given up on while waiting
+    timers.inflightSince = 0;
+    if (phaseRef.current !== 'capturing') return;
+
+    const strip = stripRef.current;
+    const prev = prevRef.current;
+    if (!strip || !prev) return;
+    if (!img) return failing(now, 'Can’t read the shared window.');
+    if (timers.failingSince) {
+      timers.failingSince = 0;
+      flashWarn('Back. Carrying on.');
+    }
+    if (img === 'resized') {
+      if (!timers.resizedSince) timers.resizedSince = now;
+      const left = Math.ceil((RESIZE_GRACE_MS - (now - timers.resizedSince)) / 1000);
+      if (left <= 0) return finishRef.current({early: true, reason: 'The shared window changed size.'});
+      return flashWarn(`The window changed size. Put it back, or the capture stops and saves in ${left}s.`, true);
+    }
+    if (timers.resizedSince) {
+      timers.resizedSince = 0;
+      flashWarn('');
+    }
+    const crop = cropRef.current!;
+    const gray = toGray(img.data, crop.w, crop.h, crop.w > 200 ? 24 : 0);
+    const seen = matchNoiseRef.current;
+    const noise = seen.length >= 5 ? [...seen].sort((a, b) => a - b)[Math.floor(seen.length / 2)] : undefined;
+    const m = matchFrames(prev, gray, noise);
+    if (m.kind === 'down') {
+      strip.append(workRef.current!, crop.h - m.delta, m.delta);
+      prevRef.current = gray;
+      seen.push(m.mad);
+      if (seen.length > 20) seen.shift();
+      keepLastLine();
+      clearLost();
+      updateStatus();
+    } else if (m.kind === 'lost') showLost(now);
+    else if (timers.lostSince) showLost(now); // still lost until new rows line up again
+    else if (m.kind === 'up') flashWarn('Scrolling up. Nothing new to add.');
+  }, [background, clearLost, failing, flashWarn, grabCropped, keepLastLine, showLost, updateStatus]);
 
   const chooseWindow = async () => {
     setError('');
@@ -456,7 +631,8 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
       } as DisplayMediaStreamOptions);
       streamRef.current = stream;
       const track = stream.getVideoTracks()[0];
-      const IC = (window as unknown as {ImageCapture?: new (t: MediaStreamTrack) => ImageCaptureLike}).ImageCapture;
+      trackRef.current = track;
+      const IC = (window as unknown as {ImageCapture?: new (tr: MediaStreamTrack) => ImageCaptureLike}).ImageCapture;
       grabberRef.current = IC ? new IC(track) : null;
       track.addEventListener('ended', () => {
         if (phaseRef.current === 'capturing' || phaseRef.current === 'paused') finishRef.current({reason: 'Screen sharing ended.'});
@@ -475,6 +651,12 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
     const b = box || {x: 0, y: 0, w: 1, h: 1};
     if (b.w * v.videoWidth < 60 || b.h * v.videoHeight < 80) return setError('Draw a bigger box around the part that scrolls.');
     setError('');
+    // Sound for the lost-place alarm has to be allowed from this click
+    try {
+      audioRef.current = new AudioContext();
+    } catch {
+      audioRef.current = null;
+    }
     // The floating window must open straight from the click
     const pip = await openPip(
       () => togglePauseRef.current(),
@@ -499,10 +681,23 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
       closePip();
       return setError('Could not read the shared window. Try choosing it again.');
     }
-    const strip = new TiledStrip(crop.w);
+    const strip = new Strip(crop.w);
+    const session: SessionMeta = {id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, name: stamp(), startedAt: Date.now(), updatedAt: Date.now(), width: crop.w, rows: 0, parts: [], savedThrough: 0};
+    sessionRef.current = session;
+    // Every full block goes into the browser's storage as soon as it is compressed
+    strip.onSealed = block => {
+      if (block.blob) void captureDb.saveBlock(session.id, {start: block.start, rows: block.rows, blob: block.blob}).catch(() => undefined);
+    };
     strip.append(workRef.current!, 0, crop.h);
     stripRef.current = strip;
     prevRef.current = toGray(first.data, crop.w, crop.h, crop.w > 200 ? 24 : 0);
+    matchNoiseRef.current = [];
+    keepLastLine();
+    persistSession();
+    const now = Date.now();
+    t.current = {...t.current, inflightSince: 0, failingSince: 0, resizedSince: 0, lostSince: 0, lastBeep: 0, lastPart: now, lastCheckpoint: now, partBusy: false, checkpointBusy: false};
+    // The Drive folder is made now, so parts saved along the way land in it
+    if (autoDriveRef.current) void ensureFolder().catch(() => undefined);
     setPhase('capturing');
     phaseRef.current = 'capturing';
     requestAnimationFrame(updateStatus);
@@ -514,6 +709,7 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
     const next = phaseRef.current === 'capturing' ? 'paused' : 'capturing';
     phaseRef.current = next;
     setPhase(next);
+    t.current.failingSince = 0;
     if (pipRef.current) pipRef.current.pause.textContent = next === 'paused' ? 'Resume' : 'Pause';
     if (next === 'capturing') flashWarn('');
   }, [flashWarn]);
@@ -550,39 +746,38 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
     setBox(b => (b && (b.w < 0.02 || b.h < 0.02) ? null : b));
   };
 
-  // ── Show the finished strip ──
+  // ── When a capture ends: close the last block, then show it from the compressed blocks ──
+  const [sealed, setSealed] = useState(false);
   useEffect(() => {
-    if (phase !== 'done' || !doneRef.current || !stripRef.current) return;
-    const host = doneRef.current;
-    host.innerHTML = '';
-    for (const t of stripRef.current.tiles) {
-      const c = canvasOf(t.canvas.width, t.used);
-      c.getContext('2d')!.drawImage(t.canvas, 0, 0);
-      c.style.cssText = 'display:block;width:100%;height:auto';
-      host.appendChild(c);
-    }
+    if (phase !== 'done') return setSealed(false);
+    const strip = stripRef.current;
+    if (!strip) return;
+    let gone = false;
+    void (async () => {
+      await strip.finish();
+      if (gone) return;
+      setDoneUrls(strip.blocks.filter(b => b.blob).map(b => URL.createObjectURL(b.blob!)));
+      setHeight(strip.total);
+      setSealed(true);
+    })();
+    return () => {
+      gone = true;
+    };
   }, [phase]);
 
-  // Each save gets a folder of its own inside "Scroll captures", named like the file (date and time until renamed)
-  const uploadCapture = async (pdf: Blob) => {
-    const base = fileName('pdf').replace(/\.pdf$/, '');
-    const res = await fetch('/api/scroll-captures', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action: 'create', name: base})});
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.folder?.id) throw new Error(data.error || 'Could not make the capture folder');
-    await uploadToDrive(new File([pdf], `${base}.pdf`, {type: 'application/pdf'}), {parentId: data.folder.id}, setProgress);
-    return (data.folder.webViewLink as string) || `https://drive.google.com/drive/folders/${data.folder.id}`;
+  const fileName = (ext: string) => `${safeName(name) || stamp()}.${ext}`;
+  const forget = () => {
+    const s = sessionRef.current;
+    if (s) void captureDb.remove(s.id).catch(() => undefined);
   };
-  const fileName = (ext: string) => `${(name.trim() || stamp()).replace(/[\\/:*?"<>|]+/g, '-')}.${ext}`;
-  const makePdf = async () => {
-    const strip = stripRef.current!;
-    const bytes = await buildPdf(strip, size, setProgress);
-    return new Blob([bytes], {type: 'application/pdf'});
-  };
+
   const downloadPdf = async () => {
     setBusy('pdf');
     setError('');
     try {
-      saveBlob(await makePdf(), fileName('pdf'));
+      const strip = stripRef.current!;
+      saveBlob(await buildPdf(strip, size, 0, strip.total, setProgress), fileName('pdf'));
+      forget();
     } catch {
       setError('Could not build the PDF.');
     } finally {
@@ -590,13 +785,31 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
       setProgress(0);
     }
   };
+
+  /** The whole capture as one PDF, into the capture's folder; then the part files go to the Drive trash. */
+  const saveWhole = async (pdf: Blob) => {
+    const s = sessionRef.current!;
+    const wanted = safeName(name) || s.name;
+    // A new name (typed in, or "stopped early") goes on the folder too
+    if (s.folderId && wanted !== s.name) {
+      await api.rename(s.folderId, wanted).catch(() => undefined);
+      s.name = wanted;
+    } else s.name = wanted;
+    const folderId = await ensureFolder();
+    setProgress(0);
+    await uploadToDrive(new File([pdf], `${wanted}.pdf`, {type: 'application/pdf'}), {parentId: folderId}, setProgress);
+    for (const p of s.parts) await api.trash(p.id);
+    s.parts = [];
+    setDriveLink(s.folderLink || `https://drive.google.com/drive/folders/${folderId}`);
+    forget();
+  };
+
   const saveToDrive = async () => {
     setBusy('drive');
     setError('');
     try {
-      const pdf = await makePdf();
-      setProgress(0);
-      setDriveLink(await uploadCapture(pdf));
+      const strip = stripRef.current!;
+      await saveWhole(await buildPdf(strip, size, 0, strip.total, setProgress));
       setAutoStatus('saved');
     } catch (e) {
       setError(e instanceof Error && e.message ? `Could not save to Google Drive: ${e.message}` : 'Could not save to Google Drive.');
@@ -605,31 +818,28 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
       setProgress(0);
     }
   };
+
   // Runs once when a capture ends: Drive first; if Drive can't be reached, the file lands on this computer instead
   const autoSave = async () => {
     const strip = stripRef.current;
     if (!strip || !strip.total) return;
     setBusy('drive');
     setAutoStatus('saving');
+    // Let a part that is still uploading finish first (it never throws)
+    await partJobRef.current;
     let pdf: Blob | null = null;
     try {
-      pdf = await makePdf();
-      setProgress(0);
-      setDriveLink(await uploadCapture(pdf));
+      pdf = await buildPdf(strip, sizeRef.current, 0, strip.total, setProgress);
+      await saveWhole(pdf);
       setAutoStatus('saved');
     } catch {
       try {
-        if (pdf) saveBlob(pdf, fileName('pdf'));
-        else {
-          const c = canvasOf(strip.width, Math.min(strip.total, 16000));
-          strip.draw(c.getContext('2d')!, 0, c.height);
-          const png: Blob | null = await new Promise(r => c.toBlob(r, 'image/png'));
-          if (!png) throw new Error('no image');
-          saveBlob(png, fileName('png'));
-        }
+        if (!pdf) throw new Error('no pdf');
+        saveBlob(pdf, fileName('pdf'));
+        forget();
         setAutoStatus('downloaded');
       } catch {
-        setAutoStatus('failed');
+        setAutoStatus('failed'); // the capture stays in the browser; "Recover" brings it back
       }
     } finally {
       setBusy('');
@@ -639,12 +849,55 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
   const autoSaveRef = useRef(autoSave);
   autoSaveRef.current = autoSave;
   useEffect(() => {
-    if (phase !== 'done' || !autoDrive || autoRanRef.current) return;
+    if (phase !== 'done' || !sealed || !autoDrive || autoRanRef.current) return;
     autoRanRef.current = true;
     void autoSaveRef.current();
-  }, [autoDrive, phase]);
+  }, [autoDrive, phase, sealed]);
 
-  // Leaving the page mid-capture (or mid-save) would lose the capture
+  const downloadPng = async () => {
+    const strip = stripRef.current!;
+    setBusy('png');
+    try {
+      const c = canvasOf(strip.width, strip.total);
+      await strip.draw(c.getContext('2d')!, 0, strip.total);
+      const blob: Blob | null = await new Promise(r => c.toBlob(r, 'image/png'));
+      if (blob) saveBlob(blob, fileName('png'));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  // ── Recover a capture that never got saved ──
+  const recover = async (s: SessionMeta) => {
+    setBusy('recover');
+    setError('');
+    try {
+      const blocks = await captureDb.load(s.id);
+      if (!blocks.length) throw new Error('empty');
+      stripRef.current?.dispose();
+      const strip = Strip.fromBlocks(s.width, blocks);
+      stripRef.current = strip;
+      sessionRef.current = {...s, rows: strip.total};
+      autoRanRef.current = false;
+      setRecoverable(list => list.filter(x => x.id !== s.id));
+      setStopReason(`Recovered a capture from ${new Date(s.startedAt).toLocaleString()} that was never saved.`);
+      setName(s.name);
+      phaseRef.current = 'done';
+      setPhase('done');
+    } catch {
+      setError('That capture couldn’t be read back.');
+    } finally {
+      setBusy('');
+    }
+  };
+  const discard = async (s: SessionMeta) => {
+    if (discarding !== s.id) return setDiscarding(s.id);
+    setDiscarding('');
+    await captureDb.remove(s.id).catch(() => undefined);
+    setRecoverable(list => list.filter(x => x.id !== s.id));
+  };
+
+  // Leaving the page mid-capture (or mid-save) would interrupt it
   useEffect(() => {
     if (!(phase === 'capturing' || phase === 'paused' || busy)) return;
     const warnLeave = (e: BeforeUnloadEvent) => {
@@ -654,19 +907,6 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
     window.addEventListener('beforeunload', warnLeave);
     return () => window.removeEventListener('beforeunload', warnLeave);
   }, [busy, phase]);
-
-  const downloadPng = async () => {
-    const strip = stripRef.current!;
-    setBusy('png');
-    try {
-      const c = canvasOf(strip.width, strip.total);
-      strip.draw(c.getContext('2d')!, 0, strip.total);
-      const blob: Blob | null = await new Promise(r => c.toBlob(r, 'image/png'));
-      if (blob) saveBlob(blob, fileName('png'));
-    } finally {
-      setBusy('');
-    }
-  };
 
   // Esc closes, but never in the middle of a capture
   useEffect(() => {
@@ -681,7 +921,7 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
   if (!mounted || !isOpen) return null;
 
   const strip = stripRef.current;
-  const pages = strip ? Math.max(1, Math.ceil(strip.total / pagePlan(strip, size).target)) : 0;
+  const pages = strip ? pagesFor(strip.total, strip.width, size) : 0;
   const steps = ['Choose window', 'Mark the area', 'Scroll', 'Save'];
   const stepIndex = phase === 'intro' ? 0 : phase === 'select' ? 1 : phase === 'done' ? 3 : 2;
   const live = phase === 'capturing' || phase === 'paused';
@@ -724,10 +964,27 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
           {/* 1 · Choose a window */}
           {phase === 'intro' && (
             <div className="mx-auto flex max-w-xl flex-col gap-6 px-6 py-12">
+              {recoverable.map(s => (
+                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3" key={s.id}>
+                  <History className="h-5 w-5 flex-shrink-0 text-amber-700" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13.5px] font-medium text-amber-900">Unsaved capture from {new Date(s.startedAt).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'})}</p>
+                    <p className="text-[12px] tabular-nums text-amber-800">
+                      {s.rows.toLocaleString()} px · about {pagesFor(s.rows, s.width, 'letter')} pages{s.parts.length ? ` · ${s.parts.length} part${s.parts.length === 1 ? '' : 's'} already in Drive` : ''}
+                    </p>
+                  </div>
+                  <button className={primary} disabled={!!busy} onClick={() => void recover(s)} type="button">
+                    {busy === 'recover' ? <Loader2 className="h-4 w-4 animate-spin" /> : <History className="h-4 w-4" />} Recover
+                  </button>
+                  <button className={`${btn} ${discarding === s.id ? 'bg-red-600 text-white hover:bg-red-700' : 'text-amber-900 hover:bg-amber-100'}`} onClick={() => void discard(s)} type="button">
+                    <Trash2 className="h-4 w-4" /> {discarding === s.id ? 'Discard for good?' : 'Discard'}
+                  </button>
+                </div>
+              ))}
               <div>
                 <h3 className="font-[Georgia,'Times_New_Roman',serif] text-[28px] leading-tight tracking-[-0.02em] text-stone-900">Turn a long scrolling window into one PDF</h3>
                 <p className="mt-2 text-[14px] leading-relaxed text-stone-500">
-                  For chat threads, reports and apps that won&rsquo;t print properly. Nothing to install. When a capture ends, or stops because of a problem, the PDF is saved to your Google Drive in &ldquo;{DRIVE_FOLDER}&rdquo;, each capture in a folder of its own.
+                  For chat threads, reports and apps that won&rsquo;t print properly. Nothing to install. Long captures are safe: a part is saved to Google Drive every 15 minutes while you keep scrolling, and if the page closes or crashes, you can recover it here.
                 </p>
               </div>
               <ol className="space-y-3 text-[13.5px] text-stone-600">
@@ -738,10 +995,10 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
                   <Crop className="mt-0.5 h-4 w-4 flex-shrink-0 text-stone-400" /> Draw a box around just the part that scrolls, leaving out toolbars and headers.
                 </li>
                 <li className="flex gap-3">
-                  <ArrowDownToLine className="mt-0.5 h-4 w-4 flex-shrink-0 text-stone-400" /> Scroll down in that window at a steady pace. A small floating panel shows progress.
+                  <ArrowDownToLine className="mt-0.5 h-4 w-4 flex-shrink-0 text-stone-400" /> Scroll down in that window at a steady pace. A small floating panel shows progress, and turns red with a beep if it loses its place.
                 </li>
                 <li className="flex gap-3">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0 text-stone-400" /> Stop, and save it as a PDF with page breaks between lines.
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0 text-stone-400" /> Stop, and it&rsquo;s saved to Drive as one PDF, in a folder of its own, with page breaks between lines.
                 </li>
               </ol>
               {supported ? (
@@ -766,7 +1023,7 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
 
           {/* 2 · Mark the area, 3 · Scroll */}
           {(phase === 'select' || live) && (
-            <div className="grid gap-6 p-6 lg:grid-cols-[minmax(0,1fr)_260px]">
+            <div className="grid gap-6 p-6 lg:grid-cols-[minmax(0,1fr)_280px]">
               <div className="min-w-0">
                 <div className="relative mx-auto w-fit max-w-full overflow-hidden rounded-xl bg-stone-900 ring-1 ring-black/10">
                   <video className="block max-h-[62vh] max-w-full" muted playsInline ref={videoRef} />
@@ -799,8 +1056,8 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
                     <label className="flex cursor-pointer items-start gap-2 text-[13px] text-stone-700">
                       <input checked={autoDrive} className="mt-0.5 h-4 w-4 accent-[#405b43]" onChange={e => changeAutoDrive(e.target.checked)} type="checkbox" />
                       <span>
-                        Save to Google Drive when it ends
-                        <span className="block text-[12px] text-stone-500">Also if the capture stops because of a problem. Folder: {DRIVE_FOLDER}</span>
+                        Save to Google Drive as I go
+                        <span className="block text-[12px] text-stone-500">A part every 15 minutes, and the whole capture when it ends, even if it stops because of a problem. Folder: {DRIVE_FOLDER}</span>
                       </span>
                     </label>
                     <button className={primary} disabled={!box} onClick={() => void startCapture()} type="button">
@@ -813,12 +1070,19 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
                 ) : (
                   <>
                     <div className="flex items-center gap-2">
-                      <span className={`h-2 w-2 rounded-full ${phase === 'capturing' ? 'bg-[#c2410c]' : 'bg-stone-300'}`} />
-                      <h3 className="text-[14px] font-medium text-stone-900">{phase === 'capturing' ? 'Capturing' : 'Paused'}</h3>
+                      <span className={`h-2 w-2 rounded-full ${lostFor ? 'bg-red-600' : phase === 'capturing' ? 'bg-[#c2410c]' : 'bg-stone-300'}`} />
+                      <h3 className="text-[14px] font-medium text-stone-900">{lostFor ? 'Lost my place' : phase === 'capturing' ? 'Capturing' : 'Paused'}</h3>
                     </div>
-                    <p className="text-[13px] leading-relaxed text-stone-500">
-                      {pipOpen ? 'Switch to the other window and scroll down. The floating panel has the same controls.' : 'Switch to the other window and scroll down, then come back here to stop.'}
-                    </p>
+                    {lostFor > 0 ? (
+                      <div className="rounded-lg bg-red-600 p-3 text-white">
+                        <p className="text-[13px] font-medium">Nothing has been added for {lostFor}s. Scroll back up until you see this line, then go a little slower:</p>
+                        <canvas className="mt-2 w-full rounded bg-white" height={56} ref={lostRef} width={292} />
+                      </div>
+                    ) : (
+                      <p className="text-[13px] leading-relaxed text-stone-500">
+                        {pipOpen ? 'Switch to the other window and scroll down. The floating panel has the same controls.' : 'Switch to the other window and scroll down, then come back here to stop.'}
+                      </p>
+                    )}
                     <dl className="grid grid-cols-2 gap-3 text-[12px]">
                       <div className="rounded-lg border border-stone-200 bg-white px-3 py-2">
                         <dt className="text-stone-500">Captured</dt>
@@ -829,6 +1093,7 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
                         <dd className="mt-1 text-[18px] tabular-nums text-stone-900">{pages}</dd>
                       </div>
                     </dl>
+                    {partNote && <p className="text-[12px] text-stone-600">{partNote}</p>}
                     <p className="min-h-[18px] text-[12px] text-amber-700">{warn}</p>
                     <canvas className="h-48 w-full rounded-lg border border-stone-200 bg-white" height={384} ref={previewRef} width={480} />
                     <div className="flex gap-2">
@@ -850,35 +1115,45 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
           {phase === 'done' && (
             <div className="grid gap-6 p-6 lg:grid-cols-[minmax(0,1fr)_280px]">
               <div className="min-w-0 rounded-xl border border-stone-200 bg-white p-4">
-                <div className="mx-auto max-w-[620px] overflow-hidden rounded-[4px] ring-1 ring-black/[0.06]" ref={doneRef} />
+                <div className="mx-auto max-w-[620px] overflow-hidden rounded-[4px] ring-1 ring-black/[0.06]">
+                  {!sealed ? (
+                    <p className="flex items-center justify-center gap-2 py-16 text-[13px] text-stone-500">
+                      <Loader2 className="h-4 w-4 animate-spin" /> Finishing up…
+                    </p>
+                  ) : (
+                    doneUrls.map(u => <img alt="" className="block h-auto w-full" key={u} loading="lazy" src={u} />)
+                  )}
+                </div>
               </div>
               <aside className="flex flex-col gap-4 lg:sticky lg:top-6 lg:self-start">
                 <div>
                   <h3 className="text-[14px] font-medium text-stone-900">Save the capture</h3>
                   <p className="mt-1 text-[13px] tabular-nums text-stone-500">
-                    {(strip?.total || 0).toLocaleString()} px tall · {pages} page{pages === 1 ? '' : 's'}
+                    {height.toLocaleString()} px tall · {pages} page{pages === 1 ? '' : 's'}
                   </p>
                 </div>
                 {stopReason && (
                   <p className="rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] leading-relaxed text-amber-800">
-                    {stopReason} The capture stopped and everything up to that point is kept.
+                    {stopReason} {stopReason.startsWith('Recovered') ? '' : 'Everything up to that point is kept.'}
                   </p>
                 )}
                 {autoStatus === 'saving' && (
                   <p className="flex items-center gap-2 text-[13px] text-stone-600">
-                    <Loader2 className="h-4 w-4 animate-spin" /> Saving to Google Drive…
+                    <Loader2 className="h-4 w-4 animate-spin" /> Saving to Google Drive… {progress > 0 ? `${Math.round(progress * 100)}%` : ''}
                   </p>
                 )}
                 {autoStatus === 'downloaded' && (
                   <p className="rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] leading-relaxed text-amber-800">
-                    Couldn&rsquo;t reach Google Drive, so the file was downloaded to this computer instead. Try &ldquo;Save PDF to Google Drive&rdquo; again below.
+                    Couldn&rsquo;t reach Google Drive, so the PDF was downloaded to this computer instead. Try &ldquo;Save PDF to Google Drive&rdquo; again below.
                   </p>
                 )}
                 {autoStatus === 'failed' && (
-                  <p className="rounded-lg bg-red-50 px-3 py-2 text-[12.5px] leading-relaxed text-red-700">Couldn&rsquo;t save the capture automatically. Use the buttons below.</p>
+                  <p className="rounded-lg bg-red-50 px-3 py-2 text-[12.5px] leading-relaxed text-red-700">
+                    Couldn&rsquo;t save it automatically. It&rsquo;s still kept in this browser: use the buttons below, or reopen Scroll capture later to recover it.
+                  </p>
                 )}
                 <label className="flex flex-col gap-1 text-[12px] text-stone-500">
-                  File name
+                  Name
                   <input className="h-9 rounded-lg border border-stone-200 bg-white px-3 text-[13px] text-stone-800 outline-none focus:border-[#7d9b70]" onChange={e => setName(e.target.value)} value={name} />
                 </label>
                 <label className="flex flex-col gap-1 text-[12px] text-stone-500">
@@ -891,13 +1166,13 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
                     ))}
                   </select>
                 </label>
-                <button className={primary} disabled={!!busy || !strip} onClick={() => void downloadPdf()} type="button">
+                <button className={primary} disabled={!!busy || !sealed} onClick={() => void downloadPdf()} type="button">
                   {busy === 'pdf' ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowDownToLine className="h-4 w-4" />} Download PDF
                 </button>
-                <button className={secondary} disabled={!!busy || !strip} onClick={() => void saveToDrive()} type="button">
+                <button className={secondary} disabled={!!busy || !sealed} onClick={() => void saveToDrive()} type="button">
                   {busy === 'drive' ? <Loader2 className="h-4 w-4 animate-spin" /> : <CloudUpload className="h-4 w-4" />} Save PDF to Google Drive
                 </button>
-                {strip && strip.total <= 16000 && (
+                {sealed && height <= 16000 && (
                   <button className={secondary} disabled={!!busy} onClick={() => void downloadPng()} type="button">
                     {busy === 'png' ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowDownToLine className="h-4 w-4" />} Download as one image
                   </button>
@@ -917,7 +1192,7 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
                     <FolderOpen className="h-4 w-4" /> All saved captures
                   </button>
                 )}
-                <button className="flex items-center gap-2 self-start text-[12px] text-stone-500 hover:text-stone-800" onClick={resetAll} type="button">
+                <button className="flex items-center gap-2 self-start text-[12px] text-stone-500 hover:text-stone-800" disabled={!!busy} onClick={resetAll} type="button">
                   <RotateCcw className="h-3.5 w-3.5" /> New capture
                 </button>
               </aside>

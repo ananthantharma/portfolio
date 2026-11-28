@@ -21,6 +21,8 @@ const MAX_MAD = 10;
 /** A band needs at least this much contrast (std dev of luma) to be worth matching. */
 const MIN_TEXTURE = 6;
 const GOOD_TEXTURE = 18;
+/** Bands that differ more than this are no contender for a match (lets the search skip them early). */
+const CONTENDER = 24;
 
 /** RGBA pixels to luma, dropping `ignoreRight` columns (a scrollbar moves against the content). */
 export function toGray(rgba: Uint8ClampedArray, width: number, height: number, ignoreRight = 0): Gray {
@@ -71,8 +73,10 @@ export function bandTexture(g: Gray, y: number, rows: number, step = 2): number 
   return Math.sqrt(Math.max(0, sq / n - mean * mean));
 }
 
-/** Where did the content of `prev` go in `curr`? Both frames must be the same size. */
-export function matchFrames(prev: Gray, curr: Gray): Match {
+/** Where did the content of `prev` go in `curr`? Both frames must be the same size.
+ *  `noise`: the usual difference of a true match for this window (about 0 for a normal, lossless screen capture).
+ *  When known, a match must come close to it, so a look-alike row elsewhere can never pass for the real one. */
+export function matchFrames(prev: Gray, curr: Gray, noise?: number): Match {
   const h = prev.h;
   if (curr.h !== h || curr.w !== prev.w) return {kind: 'lost', delta: 0, mad: Infinity};
 
@@ -99,19 +103,27 @@ export function matchFrames(prev: Gray, curr: Gray): Match {
     return {t, texture};
   };
 
-  // Best position of prev's band at `t` inside curr, over the rows `ys` (coarse pass, then refined)
+  // Best position of prev's band at `t` inside curr, over the rows `ys` (coarse pass, then refined).
+  // The best spot must also clearly beat every other spot: lists and chats repeat rows that differ only
+  // by a number or a name, and guessing between near-equal spots would silently skip or repeat content.
   const locate = (t: number, ys: Iterable<number>, limit: number) => {
+    const scores: [number, number][] = [];
     let bestY = -1;
     let best = Infinity;
     for (const y of ys) {
-      const m = bandMad(prev, t, curr, y, band, 3, best);
+      const m = bandMad(prev, t, curr, y, band, 3, CONTENDER);
+      scores.push([y, m]);
       if (m < best) {
         best = m;
         bestY = y;
-        if (best < 0.3) break;
       }
     }
-    if (bestY < 0) return {y: -1, mad: Infinity};
+    const cap = noise === undefined ? limit : Math.min(limit, Math.max(0.3, noise * 4 + 0.3));
+    if (bestY < 0 || best > cap) return {y: -1, mad: best};
+    let runnerUp = Infinity;
+    for (const [y, m] of scores) if (Math.abs(y - bestY) > 3 && m < runnerUp) runnerUp = m;
+    // Ambiguous: don’t guess. An exact match only needs any visible gap to the next best spot.
+    if (best < 0.15 ? runnerUp < 0.25 : runnerUp < best * 2.5 + 0.75) return {y: -1, mad: best};
     const coarse = bestY;
     best = Infinity;
     for (let y = Math.max(0, coarse - 3); y <= Math.min(h - band, coarse + 3); y++) {
@@ -124,12 +136,12 @@ export function matchFrames(prev: Gray, curr: Gray): Match {
     return best <= limit ? {y: bestY, mad: best} : {y: -1, mad: best};
   };
 
-  // The rows that both frames share must agree too, so repeating rows (tables, lists) can't fool the match
-  const overlapAgrees = (shift: number) => {
+  // The rows that both frames share must agree too (close to exactly, like the match itself)
+  const overlapAgrees = (shift: number, mad: number) => {
     const overlap = h - Math.abs(shift);
     if (overlap < 8) return true;
     const v = shift >= 0 ? bandMad(prev, shift, curr, 0, overlap, 3) : bandMad(prev, 0, curr, -shift, overlap, 3);
-    return v <= MAX_MAD;
+    return v <= Math.min(MAX_MAD, Math.max(2, mad * 3 + 1));
   };
 
   const rows = function* (from: number, to: number) {
@@ -145,14 +157,14 @@ export function matchFrames(prev: Gray, curr: Gray): Match {
   if (down.y >= 0) {
     const delta = low.t - down.y;
     if (delta < 2) return {kind: 'same', delta: 0, mad: down.mad};
-    if (overlapAgrees(delta)) return {kind: 'down', delta, mad: down.mad};
+    if (overlapAgrees(delta, down.mad)) return {kind: 'down', delta, mad: down.mad};
   }
 
   // Scrolling back up: a band near the top of prev shows up lower in curr. Nothing new to keep.
   const high = pickTemplate(margin, Math.floor(h * 0.6));
   if (high.t >= 0 && high.texture >= MIN_TEXTURE) {
     const up = locate(high.t, rows(high.t + 1, h - band), Math.min(MAX_MAD, Math.max(1.5, high.texture * 0.15)));
-    if (up.y >= 0 && overlapAgrees(high.t - up.y)) return {kind: 'up', delta: high.t - up.y, mad: up.mad};
+    if (up.y >= 0 && overlapAgrees(high.t - up.y, up.mad)) return {kind: 'up', delta: high.t - up.y, mad: up.mad};
   }
   return {kind: 'lost', delta: 0, mad: down.mad};
 }
