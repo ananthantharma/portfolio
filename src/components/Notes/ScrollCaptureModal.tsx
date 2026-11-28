@@ -35,8 +35,10 @@ const GRAB_TIMEOUT_MS = 3000;
 const FAIL_LIMIT_MS = 45 * 1000;
 /** How long the shared window may stay a different size before the capture stops and saves. */
 const RESIZE_GRACE_MS = 15 * 1000;
-/** While lost, beep again this often. */
-const LOST_BEEP_MS = 10 * 1000;
+/** If new frames still can't be lined up after this long, carry on from the current view (marked with a dashed line). */
+const JUMP_MS = 1500;
+/** Views kept to find our place again after a fast scroll: one every half a box height. */
+const HISTORY = 24;
 
 type Phase = 'intro' | 'select' | 'capturing' | 'paused' | 'done';
 interface Box {
@@ -101,9 +103,6 @@ interface Pip {
   status: HTMLElement;
   part: HTMLElement;
   warn: HTMLElement;
-  lost: HTMLElement;
-  lostText: HTMLElement;
-  lostCanvas: HTMLCanvasElement;
   pause: HTMLButtonElement;
 }
 async function openPip(onPause: () => void, onStop: () => void, onClosed: () => void): Promise<Pip | null> {
@@ -122,10 +121,6 @@ async function openPip(onPause: () => void, onStop: () => void, onClosed: () => 
         </div>
         <div id="pt" style="font-size:12px;color:#5f6a58;min-height:16px"></div>
         <div id="w" style="min-height:16px;font-size:12px;color:#a16207"></div>
-        <div id="l" style="display:none;flex-direction:column;gap:4px">
-          <div id="lt" style="font-size:12px;font-weight:500;color:#fff"></div>
-          <canvas id="lc" width="292" height="56" style="width:100%;border-radius:6px;background:#fff"></canvas>
-        </div>
         <div style="display:flex;gap:8px;margin-top:auto">
           <button id="p" style="flex:1;height:32px;border:1px solid #dcdfd3;border-radius:8px;background:#fff;color:#292d29;font:inherit;cursor:pointer">Pause</button>
           <button id="x" style="flex:1.4;height:32px;border:0;border-radius:8px;background:${GREEN};color:#fff;font:inherit;font-weight:500;cursor:pointer">Stop and save</button>
@@ -136,7 +131,7 @@ async function openPip(onPause: () => void, onStop: () => void, onClosed: () => 
     pause.onclick = onPause;
     ($('x') as HTMLButtonElement).onclick = onStop;
     win.addEventListener('pagehide', onClosed);
-    return {win, root: $('r'), status: $('s'), part: $('pt'), warn: $('w'), lost: $('l'), lostText: $('lt'), lostCanvas: $('lc') as HTMLCanvasElement, pause};
+    return {win, root: $('r'), status: $('s'), part: $('pt'), warn: $('w'), pause};
   } catch {
     return null;
   }
@@ -147,7 +142,7 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
   const [phase, setPhase] = useState<Phase>('intro');
   const [error, setError] = useState('');
   const [warn, setWarn] = useState('');
-  const [lostFor, setLostFor] = useState(0); // seconds; 0 = not lost
+  const [skips, setSkips] = useState(0); // times it had to carry on without lining up
   const [box, setBox] = useState<Box | null>(null); // fractions of the video frame
   const [drag, setDrag] = useState<{x: number; y: number} | null>(null);
   const [height, setHeight] = useState(0);
@@ -167,7 +162,6 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const previewRef = useRef<HTMLCanvasElement>(null);
-  const lostRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const trackRef = useRef<MediaStreamTrack | null>(null);
   const grabberRef = useRef<ImageCaptureLike | null>(null);
@@ -180,17 +174,18 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
   const cropRef = useRef<Box | null>(null);
   const frameSizeRef = useRef({w: 0, h: 0});
   const workRef = useRef<HTMLCanvasElement | null>(null);
-  const lastLineRef = useRef<HTMLCanvasElement | null>(null);
-  const matchNoiseRef = useRef<number[]>([]); // how far off true matches usually are for this window // the bottom of the last kept frame, shown when lost
+  const matchNoiseRef = useRef<number[]>([]); // how far off true matches usually are for this window
+  const historyRef = useRef<{gray: Gray; bottom: number}[]>([]); // earlier views, and the strip row their bottom edge is at
+  const skipsRef = useRef(0);
+  const oldViewRef = useRef<Gray | null>(null); // the last view found to be content we already have
   const phaseRef = useRef<Phase>('intro');
   const sizeRef = useRef<PageSize>('letter');
   const autoDriveRef = useRef(true);
   const warnTimer = useRef<ReturnType<typeof setTimeout>>();
-  const audioRef = useRef<AudioContext | null>(null);
   const autoRanRef = useRef(false);
   const partJobRef = useRef<Promise<void> | null>(null); // the part being saved right now, if any
   // Timing, all measured on the worker clock
-  const t = useRef({inflightSince: 0, gen: 0, failingSince: 0, resizedSince: 0, lostSince: 0, lastBeep: 0, lastPart: 0, lastCheckpoint: 0, partBusy: false, checkpointBusy: false});
+  const t = useRef({inflightSince: 0, gen: 0, failingSince: 0, resizedSince: 0, lostSince: 0, lastPart: 0, lastCheckpoint: 0, partBusy: false, checkpointBusy: false});
 
   useEffect(() => {
     setMounted(true);
@@ -262,13 +257,14 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
     stripRef.current = null;
     sessionRef.current = null;
     prevRef.current = null;
-    void audioRef.current?.close().catch(() => undefined);
-    audioRef.current = null;
+    historyRef.current = [];
+    oldViewRef.current = null;
+    skipsRef.current = 0;
+    setSkips(0);
     setDoneUrls(urls => (urls.forEach(u => URL.revokeObjectURL(u)), []));
     setBox(null);
     setHeight(0);
     setWarn('');
-    setLostFor(0);
     setPartNote('');
     setError('');
     setDriveLink('');
@@ -276,7 +272,7 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
     setAutoStatus('');
     setStopReason('');
     autoRanRef.current = false;
-    t.current = {inflightSince: 0, gen: t.current.gen + 1, failingSince: 0, resizedSince: 0, lostSince: 0, lastBeep: 0, lastPart: 0, lastCheckpoint: 0, partBusy: false, checkpointBusy: false};
+    t.current = {inflightSince: 0, gen: t.current.gen + 1, failingSince: 0, resizedSince: 0, lostSince: 0, lastPart: 0, lastCheckpoint: 0, partBusy: false, checkpointBusy: false};
     setPhase('intro');
     phaseRef.current = 'intro';
     void refreshRecoverable();
@@ -304,24 +300,6 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
     if (pipRef.current) pipRef.current.part.textContent = text;
   }, []);
 
-  const beep = useCallback(() => {
-    const ctx = audioRef.current;
-    if (!ctx) return;
-    try {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.frequency.value = 880;
-      gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.15, ctx.currentTime + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.25);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.3);
-    } catch {
-      /* no sound available */
-    }
-  }, []);
-
   // ── Live preview of the newest part of the strip ──
   const drawPreview = useCallback(() => {
     const strip = stripRef.current;
@@ -339,56 +317,11 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
     setHeight(strip.total);
     if (pipRef.current) {
       const pages = pagesFor(strip.total, strip.width, 'letter');
-      pipRef.current.status.textContent = `${strip.total.toLocaleString()} px · about ${pages} page${pages === 1 ? '' : 's'}`;
+      const n = skipsRef.current;
+      pipRef.current.status.textContent = `${strip.total.toLocaleString()} px · about ${pages} page${pages === 1 ? '' : 's'}${n ? ` · ${n} skip${n === 1 ? '' : 's'}` : ''}`;
     }
     drawPreview();
   }, [drawPreview]);
-
-  // ── Lost place: red panel, a beep, and the last line we have so you can scroll back to it ──
-  const showLost = useCallback(
-    (now: number) => {
-      const s = t.current;
-      if (!s.lostSince) {
-        s.lostSince = now;
-        s.lastBeep = 0;
-      }
-      const secs = Math.max(1, Math.round((now - s.lostSince) / 1000));
-      setLostFor(secs);
-      if (now - s.lastBeep >= LOST_BEEP_MS) {
-        s.lastBeep = now;
-        beep();
-      }
-      const pip = pipRef.current;
-      const line = lastLineRef.current;
-      if (pip) {
-        pip.root.style.background = '#b42318';
-        pip.root.style.color = '#fff';
-        pip.warn.textContent = '';
-        pip.lost.style.display = 'flex';
-        pip.lostText.textContent = `Lost my place (${secs}s). Scroll back up to this line:`;
-        if (line) {
-          const ctx = pip.lostCanvas.getContext('2d')!;
-          ctx.fillStyle = '#fff';
-          ctx.fillRect(0, 0, pip.lostCanvas.width, pip.lostCanvas.height);
-          ctx.drawImage(line, 0, 0, pip.lostCanvas.width, pip.lostCanvas.height);
-        }
-      }
-      const c = lostRef.current;
-      if (c && line) c.getContext('2d')!.drawImage(line, 0, 0, c.width, c.height);
-    },
-    [beep],
-  );
-  const clearLost = useCallback(() => {
-    if (!t.current.lostSince) return;
-    t.current.lostSince = 0;
-    setLostFor(0);
-    const pip = pipRef.current;
-    if (pip) {
-      pip.root.style.background = '';
-      pip.root.style.color = '';
-      pip.lost.style.display = 'none';
-    }
-  }, []);
 
   // ── Saving as we go ──
   const persistSession = useCallback(() => {
@@ -506,7 +439,6 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
         cropRef.current = crop;
         frameSizeRef.current = {w, h};
         workRef.current = canvasOf(crop.w, crop.h);
-        lastLineRef.current = canvasOf(crop.w, Math.min(crop.h, Math.max(40, Math.round(crop.w * 0.19))));
       } else if (Math.abs(w - size.w) > 2 || Math.abs(h - size.h) > 2) return 'resized' as const;
       const crop = cropRef.current;
       const ctx = workRef.current!.getContext('2d', {willReadFrequently: true})!;
@@ -517,12 +449,17 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
     }
   }, []);
 
-  const keepLastLine = useCallback(() => {
-    const line = lastLineRef.current;
-    const work = workRef.current;
-    const crop = cropRef.current;
-    if (!line || !work || !crop) return;
-    line.getContext('2d')!.drawImage(work, 0, crop.h - line.height, crop.w, line.height, 0, 0, line.width, line.height);
+  /** This view is now the newest part of the strip: match the next frame against it, and remember it for catching up. */
+  const keep = useCallback((gray: Gray) => {
+    prevRef.current = gray;
+    const strip = stripRef.current;
+    if (!strip) return;
+    const hist = historyRef.current;
+    const last = hist[hist.length - 1];
+    if (!last || strip.total - last.bottom >= gray.h / 2) {
+      hist.push({gray, bottom: strip.total});
+      if (hist.length > HISTORY) hist.shift();
+    }
   }, []);
 
   // ── Steps ──
@@ -533,7 +470,6 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
       stopTicker();
       closePip();
       stopStream();
-      clearLost();
       setWarn('');
       setStopReason(how.reason || '');
       const s = sessionRef.current;
@@ -541,7 +477,7 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
       setName(s?.name || stamp());
       setPhase('done');
     },
-    [clearLost, closePip, stopStream, stopTicker],
+    [closePip, stopStream, stopTicker],
   );
   const finishRef = useRef(finish);
   finishRef.current = finish;
@@ -607,18 +543,69 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
     const seen = matchNoiseRef.current;
     const noise = seen.length >= 5 ? [...seen].sort((a, b) => a - b)[Math.floor(seen.length / 2)] : undefined;
     const m = matchFrames(prev, gray, noise);
+    const work = workRef.current!;
     if (m.kind === 'down') {
-      strip.append(workRef.current!, crop.h - m.delta, m.delta);
-      prevRef.current = gray;
+      strip.append(work, crop.h - m.delta, m.delta);
       seen.push(m.mad);
       if (seen.length > 20) seen.shift();
-      keepLastLine();
-      clearLost();
-      updateStatus();
-    } else if (m.kind === 'lost') showLost(now);
-    else if (timers.lostSince) showLost(now); // still lost until new rows line up again
-    else if (m.kind === 'up') flashWarn('Scrolling up. Nothing new to add.');
-  }, [background, clearLost, failing, flashWarn, grabCropped, keepLastLine, showLost, updateStatus]);
+      keep(gray);
+      if (timers.lostSince) flashWarn('Back on track.');
+      timers.lostSince = 0;
+      return updateStatus();
+    }
+    if (m.kind !== 'lost' && !timers.lostSince) {
+      if (m.kind === 'up') flashWarn('Scrolling up. Nothing new to add.');
+      return;
+    }
+    if (m.kind === 'same' || m.kind === 'blank') return; // nothing changed since the last try
+
+    // Lost the last view (a fast scroll, or a jump). Look for this view among earlier ones.
+    const old = oldViewRef.current;
+    if (old && matchFrames(old, gray, noise, false).kind === 'same') return; // still parked higher up
+    oldViewRef.current = null;
+    const hist = historyRef.current;
+    for (let i = hist.length - 1; i >= 0; i--) {
+      const r = matchFrames(hist[i].gray, gray, noise, i >= hist.length - 2);
+      if (r.kind === 'lost' || r.kind === 'blank') continue;
+      const bottom = hist[i].bottom + (r.kind === 'same' ? 0 : r.delta); // an upward move comes back as a negative distance
+      if (bottom <= strip.total) {
+        // Content we already have: you scrolled back up. Wait for new lines.
+        timers.lostSince = 0;
+        oldViewRef.current = gray;
+        return flashWarn('Scrolled back up. Carry on down when ready.');
+      }
+      // Further down than the last view, but lined up with an earlier one: no gap
+      const add = Math.min(crop.h, bottom - strip.total);
+      strip.append(work, crop.h - add, add);
+      keep(gray);
+      timers.lostSince = 0;
+      flashWarn('Back on track.');
+      return updateStatus();
+    }
+
+    // Nothing lines up. Give it a moment, then carry on from here instead of stopping.
+    if (!timers.lostSince) timers.lostSince = now;
+    if (now - timers.lostSince < JUMP_MS) return flashWarn('Finding my place…', true);
+    const mark = canvasOf(crop.w, 16);
+    const mctx = mark.getContext('2d')!;
+    mctx.fillStyle = '#fff';
+    mctx.fillRect(0, 0, crop.w, 16);
+    mctx.strokeStyle = '#a8a29e';
+    mctx.setLineDash([8, 6]);
+    mctx.beginPath();
+    mctx.moveTo(0, 8.5);
+    mctx.lineTo(crop.w, 8.5);
+    mctx.stroke();
+    const at = strip.total;
+    strip.append(mark, 0, 16);
+    strip.append(work, 0, crop.h);
+    keep(gray);
+    timers.lostSince = 0;
+    skipsRef.current++;
+    setSkips(skipsRef.current);
+    flashWarn(`Scrolled too fast at ${at.toLocaleString()} px. Kept going; a few lines there may be missing (dashed line).`);
+    updateStatus();
+  }, [background, failing, flashWarn, grabCropped, keep, updateStatus]);
 
   const chooseWindow = async () => {
     setError('');
@@ -651,12 +638,6 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
     const b = box || {x: 0, y: 0, w: 1, h: 1};
     if (b.w * v.videoWidth < 60 || b.h * v.videoHeight < 80) return setError('Draw a bigger box around the part that scrolls.');
     setError('');
-    // Sound for the lost-place alarm has to be allowed from this click
-    try {
-      audioRef.current = new AudioContext();
-    } catch {
-      audioRef.current = null;
-    }
     // The floating window must open straight from the click
     const pip = await openPip(
       () => togglePauseRef.current(),
@@ -690,12 +671,15 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
     };
     strip.append(workRef.current!, 0, crop.h);
     stripRef.current = strip;
-    prevRef.current = toGray(first.data, crop.w, crop.h, crop.w > 200 ? 24 : 0);
     matchNoiseRef.current = [];
-    keepLastLine();
+    historyRef.current = [];
+    oldViewRef.current = null;
+    skipsRef.current = 0;
+    setSkips(0);
+    keep(toGray(first.data, crop.w, crop.h, crop.w > 200 ? 24 : 0));
     persistSession();
     const now = Date.now();
-    t.current = {...t.current, inflightSince: 0, failingSince: 0, resizedSince: 0, lostSince: 0, lastBeep: 0, lastPart: now, lastCheckpoint: now, partBusy: false, checkpointBusy: false};
+    t.current = {...t.current, inflightSince: 0, failingSince: 0, resizedSince: 0, lostSince: 0, lastPart: now, lastCheckpoint: now, partBusy: false, checkpointBusy: false};
     // The Drive folder is made now, so parts saved along the way land in it
     if (autoDriveRef.current) void ensureFolder().catch(() => undefined);
     setPhase('capturing');
@@ -995,7 +979,7 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
                   <Crop className="mt-0.5 h-4 w-4 flex-shrink-0 text-stone-400" /> Draw a box around just the part that scrolls, leaving out toolbars and headers.
                 </li>
                 <li className="flex gap-3">
-                  <ArrowDownToLine className="mt-0.5 h-4 w-4 flex-shrink-0 text-stone-400" /> Scroll down in that window at a steady pace. A small floating panel shows progress, and turns red with a beep if it loses its place.
+                  <ArrowDownToLine className="mt-0.5 h-4 w-4 flex-shrink-0 text-stone-400" /> Scroll down in that window at a steady pace. A small floating panel shows progress. If you scroll too fast it catches up by itself, and it never stops.
                 </li>
                 <li className="flex gap-3">
                   <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0 text-stone-400" /> Stop, and it&rsquo;s saved to Drive as one PDF, in a folder of its own, with page breaks between lines.
@@ -1070,19 +1054,12 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
                 ) : (
                   <>
                     <div className="flex items-center gap-2">
-                      <span className={`h-2 w-2 rounded-full ${lostFor ? 'bg-red-600' : phase === 'capturing' ? 'bg-[#c2410c]' : 'bg-stone-300'}`} />
-                      <h3 className="text-[14px] font-medium text-stone-900">{lostFor ? 'Lost my place' : phase === 'capturing' ? 'Capturing' : 'Paused'}</h3>
+                      <span className={`h-2 w-2 rounded-full ${phase === 'capturing' ? 'bg-[#c2410c]' : 'bg-stone-300'}`} />
+                      <h3 className="text-[14px] font-medium text-stone-900">{phase === 'capturing' ? 'Capturing' : 'Paused'}</h3>
                     </div>
-                    {lostFor > 0 ? (
-                      <div className="rounded-lg bg-red-600 p-3 text-white">
-                        <p className="text-[13px] font-medium">Nothing has been added for {lostFor}s. Scroll back up until you see this line, then go a little slower:</p>
-                        <canvas className="mt-2 w-full rounded bg-white" height={56} ref={lostRef} width={292} />
-                      </div>
-                    ) : (
-                      <p className="text-[13px] leading-relaxed text-stone-500">
-                        {pipOpen ? 'Switch to the other window and scroll down. The floating panel has the same controls.' : 'Switch to the other window and scroll down, then come back here to stop.'}
-                      </p>
-                    )}
+                    <p className="text-[13px] leading-relaxed text-stone-500">
+                      {pipOpen ? 'Switch to the other window and scroll down. The floating panel has the same controls.' : 'Switch to the other window and scroll down, then come back here to stop.'}
+                    </p>
                     <dl className="grid grid-cols-2 gap-3 text-[12px]">
                       <div className="rounded-lg border border-stone-200 bg-white px-3 py-2">
                         <dt className="text-stone-500">Captured</dt>
@@ -1094,6 +1071,11 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
                       </div>
                     </dl>
                     {partNote && <p className="text-[12px] text-stone-600">{partNote}</p>}
+                    {skips > 0 && (
+                      <p className="text-[12px] text-stone-500">
+                        Skipped ahead {skips} time{skips === 1 ? '' : 's'} after a fast scroll. Dashed lines in the PDF mark where.
+                      </p>
+                    )}
                     <p className="min-h-[18px] text-[12px] text-amber-700">{warn}</p>
                     <canvas className="h-48 w-full rounded-lg border border-stone-200 bg-white" height={384} ref={previewRef} width={480} />
                     <div className="flex gap-2">

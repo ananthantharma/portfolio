@@ -73,10 +73,61 @@ export function bandTexture(g: Gray, y: number, rows: number, step = 2): number 
   return Math.sqrt(Math.max(0, sq / n - mean * mean));
 }
 
+/** Rows of a frame with real detail (text, rules, pictures), every other row. Blank rows match anything, so they prove nothing. */
+function detailRows(g: Gray): number[] {
+  const out: number[] = [];
+  for (let y = 0; y < g.h; y += 2) if (bandTexture(g, y, 1, 4) >= MIN_TEXTURE) out.push(y);
+  return out;
+}
+
+/** A row this close (mean difference) is the same line. Loose enough for text redrawn a little differently. */
+const ROW_OK = 8;
+/** Share of rows allowed to disagree: a header that stays put, a row lit up under the pointer, a caret, an animation. */
+const MAX_BAD = 0.35;
+
+/** The sturdier search for a downward scroll, for when the quick one finds nothing. At every possible scroll distance
+ *  it compares all the detailed rows the two frames would share, and lets some of them disagree.
+ *  Returns the distance (0 or 1 = nothing moved), or -1 when no distance fits, or more than one does. */
+export function matchOverlap(prev: Gray, curr: Gray): {delta: number; mad: number} {
+  const h = prev.h;
+  const none = {delta: -1, mad: Infinity};
+  if (curr.h !== h || curr.w !== prev.w) return none;
+  const rowsP = detailRows(prev);
+  const fits: {d: number; score: number; mad: number}[] = [];
+  let first = 0;
+  for (let d = 0; d < h - 16; d++) {
+    while (first < rowsP.length && rowsP[first] < d) first++;
+    const n = rowsP.length - first;
+    if (n < 10) break; // too little left in common to be sure of anything
+    const differs = (i: number) => bandMad(prev, rowsP[i], curr, rowsP[i] - d, 1, 4) > ROW_OK;
+    // A quick look at 16 rows spread over the overlap rules out almost every wrong distance
+    let probeBad = 0;
+    for (let j = 0; j < 16; j++) if (differs(first + Math.floor((j * n) / 16))) probeBad++;
+    if (probeBad > 8) continue;
+    const allowed = Math.floor(n * MAX_BAD);
+    let bad = 0;
+    let sum = 0;
+    for (let i = first; i < rowsP.length && bad <= allowed; i++) {
+      const m = bandMad(prev, rowsP[i], curr, rowsP[i] - d, 1, 4);
+      if (m > ROW_OK) bad++;
+      else sum += m;
+    }
+    if (bad > allowed) continue;
+    const mad = sum / (n - bad);
+    fits.push({d, score: (bad / n) * 10 + mad, mad});
+  }
+  if (!fits.length) return none;
+  const best = fits.reduce((a, b) => (b.score < a.score ? b : a));
+  // Two different distances that both fit: repeating content, and a guess could skip or repeat lines
+  if (fits.some(f => Math.abs(f.d - best.d) > 3 && f.score < best.score + 1)) return none;
+  return {delta: best.d, mad: best.mad};
+}
+
 /** Where did the content of `prev` go in `curr`? Both frames must be the same size.
  *  `noise`: the usual difference of a true match for this window (about 0 for a normal, lossless screen capture).
- *  When known, a match must come close to it, so a look-alike row elsewhere can never pass for the real one. */
-export function matchFrames(prev: Gray, curr: Gray, noise?: number): Match {
+ *  When known, a match must come close to it, so a look-alike row elsewhere can never pass for the real one.
+ *  `thorough`: when the quick search finds nothing, try the slower, sturdier one before giving up. */
+export function matchFrames(prev: Gray, curr: Gray, noise?: number, thorough = true): Match {
   const h = prev.h;
   if (curr.h !== h || curr.w !== prev.w) return {kind: 'lost', delta: 0, mad: Infinity};
 
@@ -165,6 +216,10 @@ export function matchFrames(prev: Gray, curr: Gray, noise?: number): Match {
   if (high.t >= 0 && high.texture >= MIN_TEXTURE) {
     const up = locate(high.t, rows(high.t + 1, h - band), Math.min(MAX_MAD, Math.max(1.5, high.texture * 0.15)));
     if (up.y >= 0 && overlapAgrees(high.t - up.y, up.mad)) return {kind: 'up', delta: high.t - up.y, mad: up.mad};
+  }
+  if (thorough) {
+    const o = matchOverlap(prev, curr);
+    if (o.delta >= 0) return o.delta < 2 ? {kind: 'same', delta: 0, mad: o.mad} : {kind: 'down', delta: o.delta, mad: o.mad};
   }
   return {kind: 'lost', delta: 0, mad: down.mad};
 }
