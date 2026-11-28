@@ -15,7 +15,7 @@ import {createPortal} from 'react-dom';
 
 import {uploadToDrive} from '@/lib/driveTransfer';
 import {buildPdf, canvasOf, captureDb, pagePlan, PAGES, type PageSize, type SessionMeta, Strip} from '@/lib/scrollCaptureStore';
-import {firstDetailRow, type Gray, hasDetail, matchFrames, toGray} from '@/lib/scrollStitch';
+import {firstDetailRow, fixedEdges, type Gray, hasDetail, innerView, lastDetailRow, matchFrames, toGray} from '@/lib/scrollStitch';
 
 const GREEN = '#405b43';
 const TICK_MS = 120;
@@ -175,7 +175,10 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
   const frameSizeRef = useRef({w: 0, h: 0});
   const workRef = useRef<HTMLCanvasElement | null>(null);
   const matchNoiseRef = useRef<number[]>([]); // how far off true matches usually are for this window
-  const historyRef = useRef<{gray: Gray; bottom: number}[]>([]); // earlier views, and the strip row their bottom edge is at
+  const historyRef = useRef<{gray: Gray; top: number}[]>([]); // earlier views, and the strip row their top edge stands for
+  // Rows at the edges of the box that belong to the window (they stay put while the document scrolls). The capture
+  // never includes them: `cut` is how many bottom rows of the last kept view are left out of the strip.
+  const edgesRef = useRef({top: 0, bottom: 0, cut: 0, seen: [] as number[], seenTop: [] as number[]});
   const skipsRef = useRef(0);
   const oldViewRef = useRef<Gray | null>(null); // the last view found to be content we already have
   const sawBlankRef = useRef(false); // only blank paper went by since the last kept view (the space between pages)
@@ -458,10 +461,21 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
     if (!strip) return;
     const hist = historyRef.current;
     const last = hist[hist.length - 1];
-    if (!last || strip.total - last.bottom >= gray.h / 2) {
-      hist.push({gray, bottom: strip.total});
+    const top = strip.total - (gray.h - edgesRef.current.cut);
+    if (!last || top - last.top >= gray.h / 2) {
+      hist.push({gray, top});
       if (hist.length > HISTORY) hist.shift();
     }
+  }, []);
+
+  /** Add rows [from, h - fixed bottom) of the view just grabbed, so the strip now ends where the window's edge begins. */
+  const addView = useCallback((from: number) => {
+    const strip = stripRef.current!;
+    const crop = cropRef.current!;
+    const e = edgesRef.current;
+    const end = crop.h - e.bottom;
+    if (end > from) strip.append(workRef.current!, from, end - from);
+    e.cut = e.bottom;
   }, []);
 
   // ── Steps ──
@@ -544,10 +558,27 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
     const gray = toGray(img.data, crop.w, crop.h, crop.w > 200 ? 24 : 0);
     const seen = matchNoiseRef.current;
     const noise = seen.length >= 5 ? [...seen].sort((a, b) => a - b)[Math.floor(seen.length / 2)] : undefined;
-    const m = matchFrames(prev, gray, noise);
-    const work = workRef.current!;
+    // Match on the document only, leaving out the window's own edges once they're known
+    const edges = edgesRef.current;
+    const inside = (g: Gray) => innerView(g, edges.top, edges.bottom);
+    const inner = inside(gray);
+    const m = matchFrames(inside(prev), inner, noise);
     if (m.kind === 'down') {
-      strip.append(work, crop.h - m.delta, m.delta);
+      // Learn which edge rows stay put (median of the last few looks, so one odd frame can't change it)
+      const e = edgesRef.current;
+      if (m.delta >= 4) {
+        const f = fixedEdges(prev, gray, m.delta);
+        const median = (a: number[]) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
+        e.seen.push(f.bottom);
+        e.seenTop.push(f.top);
+        if (e.seen.length > 5) e.seen.shift();
+        if (e.seenTop.length > 5) e.seenTop.shift();
+        e.bottom = median(e.seen);
+        e.top = median(e.seenTop);
+      }
+      // Window edge found under rows already kept (the first view went in whole): take those rows back out
+      if (e.bottom > e.cut && strip.trimEnd(e.bottom - e.cut, sessionRef.current?.savedThrough || 0)) e.cut = e.bottom;
+      addView(crop.h - e.cut - m.delta);
       seen.push(m.mad);
       if (seen.length > 20) seen.shift();
       keep(gray);
@@ -556,7 +587,8 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
       return updateStatus();
     }
     // Blank paper (the end of a page, the gap between pages): nothing to add or measure. Wait for the next lines.
-    if (!hasDetail(gray)) {
+    // Only the document counts here, not the window's own edges (a status bar would never look blank).
+    if (!hasDetail(inner)) {
       sawBlankRef.current = true;
       return;
     }
@@ -566,13 +598,18 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
       return;
     }
     if (m.kind === 'same') return; // nothing changed since the last try
+    // A fast scroll from the blank end of one page to the blank top of the next: the last view ends in blank paper and
+    // this one starts with it, so the rows in between were blank paper too
+    if (m.kind === 'lost') {
+      const p = inside(prev);
+      if (p.h - 1 - lastDetailRow(p) >= p.h / 4 && firstDetailRow(inner) >= inner.h / 4) sawBlankRef.current = true;
+    }
 
     // New lines after blank paper: only blank space went by, so carry straight on, nothing missed.
     // The blank top of this view is more of the same paper (some of it already kept), so start just above the new lines.
     // Earlier views aren't consulted here: every page has the same page bar and footer, which would look like old content.
     if (sawBlankRef.current) {
-      const from = Math.max(0, firstDetailRow(gray) - 32);
-      strip.append(work, from, crop.h - from);
+      addView(Math.max(edges.top, edges.top + firstDetailRow(inner) - 32));
       keep(gray);
       oldViewRef.current = null;
       timers.lostSince = 0;
@@ -582,22 +619,22 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
 
     // Lost the last view (a fast scroll, or a jump). Look for this view among earlier ones.
     const old = oldViewRef.current;
-    if (old && matchFrames(old, gray, noise, false).kind === 'same') return; // still parked higher up
+    if (old && matchFrames(inside(old), inner, noise, false).kind === 'same') return; // still parked higher up
     oldViewRef.current = null;
     const hist = historyRef.current;
     for (let i = hist.length - 1; i >= 0; i--) {
-      const r = matchFrames(hist[i].gray, gray, noise, i >= hist.length - 2);
+      const r = matchFrames(inside(hist[i].gray), inner, noise, i >= hist.length - 2);
       if (r.kind === 'lost' || r.kind === 'blank') continue;
-      const bottom = hist[i].bottom + (r.kind === 'same' ? 0 : r.delta); // an upward move comes back as a negative distance
-      if (bottom <= strip.total) {
+      // Row y of this view is row y + delta of the earlier one (an upward move comes back as a negative distance)
+      const endRow = strip.total - hist[i].top - (r.kind === 'same' ? 0 : r.delta); // where the strip ends, in this view
+      if (endRow >= crop.h - edgesRef.current.bottom) {
         // Content we already have: you scrolled back up. Wait for new lines.
         timers.lostSince = 0;
         oldViewRef.current = gray;
         return flashWarn('Scrolled back up. Carry on down when ready.');
       }
       // Further down than the last view, but lined up with an earlier one: no gap
-      const add = Math.min(crop.h, bottom - strip.total);
-      strip.append(work, crop.h - add, add);
+      addView(Math.max(0, endRow));
       keep(gray);
       timers.lostSince = 0;
       flashWarn('Back on track.');
@@ -619,14 +656,14 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
     mctx.stroke();
     const at = strip.total;
     strip.append(mark, 0, 16);
-    strip.append(work, 0, crop.h);
+    addView(edgesRef.current.top);
     keep(gray);
     timers.lostSince = 0;
     skipsRef.current++;
     setSkips(skipsRef.current);
     flashWarn(`Scrolled too fast at ${at.toLocaleString()} px. Kept going; a few lines there may be missing (dashed line).`);
     updateStatus();
-  }, [background, failing, flashWarn, grabCropped, keep, updateStatus]);
+  }, [addView, background, failing, flashWarn, grabCropped, keep, updateStatus]);
 
   const chooseWindow = async () => {
     setError('');
@@ -695,6 +732,7 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
     matchNoiseRef.current = [];
     historyRef.current = [];
     oldViewRef.current = null;
+    edgesRef.current = {top: 0, bottom: 0, cut: 0, seen: [], seenTop: []};
     skipsRef.current = 0;
     setSkips(0);
     keep(toGray(first.data, crop.w, crop.h, crop.w > 200 ? 24 : 0));

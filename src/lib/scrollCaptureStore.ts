@@ -89,6 +89,15 @@ export class Strip {
     }
   }
 
+  /** Take back the last `rows` rows, if they're still in the block being filled and not below `keep`. */
+  trimEnd(rows: number, keep = 0) {
+    if (rows <= 0) return true;
+    if (rows > this.live.used || this.total - rows < keep) return false;
+    this.live.used -= rows;
+    this.total -= rows;
+    return true;
+  }
+
   private seal(canvas: HTMLCanvasElement, start: number, rows: number) {
     const block: Block = {start, rows, blob: null, canvas};
     this.blocks.push(block);

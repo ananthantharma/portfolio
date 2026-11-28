@@ -90,10 +90,49 @@ export function hasDetail(g: Gray, need = 3): boolean {
   return false;
 }
 
+/** Rows at the top and bottom of the view that stay put while the content scrolls by `delta` rows: a window edge,
+ *  a status bar, a toolbar or a fixed header inside the box. They belong to the window, not the document, so they
+ *  must never be added to the capture. */
+export function fixedEdges(prev: Gray, curr: Gray, delta: number): {top: number; bottom: number} {
+  const h = prev.h;
+  const max = Math.min(Math.floor(h * 0.25), 200);
+  // A row is fixed if it's the same in place, and the content that scrolled past it looks different. Blank rows say
+  // nothing either way, so they're passed over. The scan stops at the first row that changed: the document itself.
+  const scan = (row: (k: number) => number, moved: (y: number) => number) => {
+    let fixed = 0;
+    for (let k = 0; k < max; k++) {
+      const y = row(k);
+      if (bandMad(prev, y, curr, y, 1, 2) > 2) break;
+      const m = moved(y);
+      if (m < 0) break;
+      if (m > 4) fixed = k + 1;
+    }
+    return fixed;
+  };
+  return {
+    // Scrolling down: what prev had at row y is at row y - delta in curr
+    bottom: scan(k => h - 1 - k, y => (y - delta >= 0 ? bandMad(prev, y, curr, y - delta, 1, 2) : -1)),
+    // ...and what curr shows at row y came from row y + delta of prev
+    top: scan(k => k, y => (y + delta < h ? bandMad(prev, y + delta, curr, y, 1, 2) : -1)),
+  };
+}
+
 /** The first row with anything on it (-1 for blank paper). */
 export function firstDetailRow(g: Gray): number {
   for (let y = 0; y < g.h; y++) if (bandTexture(g, y, 1, 2) >= MIN_TEXTURE / 2) return y;
   return -1;
+}
+
+/** The last row with anything on it (-1 for blank paper). */
+export function lastDetailRow(g: Gray): number {
+  for (let y = g.h - 1; y >= 0; y--) if (bandTexture(g, y, 1, 2) >= MIN_TEXTURE / 2) return y;
+  return -1;
+}
+
+/** The view without `top` rows above and `bottom` rows below (no copy). */
+export function innerView(g: Gray, top: number, bottom: number): Gray {
+  if (!top && !bottom) return g;
+  return {w: g.w, h: g.h - top - bottom, data: g.data.subarray(top * g.w, (g.h - bottom) * g.w)};
 }
 /** Share of rows allowed to disagree: a header that stays put, a row lit up under the pointer, a caret, an animation. */
 const MAX_BAD = 0.35;
@@ -217,6 +256,7 @@ export function matchFrames(prev: Gray, curr: Gray, noise?: number, thorough = t
   // (A band with only a line or two of small print is too faint here; the sturdier search below handles it.)
   const low = pickTemplate(h - margin - band, 0);
   let downMad = Infinity;
+  let still = false; // the band didn't move; but it may be part of the window (a status bar), not the document
   if (low.t >= 0 && low.texture >= MIN_TEXTURE) {
     // Screen captures are lossless, so a real match is close to exact
     const limit = Math.min(MAX_MAD, Math.max(1.5, low.texture * 0.15));
@@ -224,8 +264,8 @@ export function matchFrames(prev: Gray, curr: Gray, noise?: number, thorough = t
     downMad = down.mad;
     if (down.y >= 0) {
       const delta = low.t - down.y;
-      if (delta < 2) return {kind: 'same', delta: 0, mad: down.mad};
-      if (overlapAgrees(delta, down.mad)) return {kind: 'down', delta, mad: down.mad};
+      if (delta < 2) still = true;
+      else if (overlapAgrees(delta, down.mad)) return {kind: 'down', delta, mad: down.mad};
     }
   }
 
@@ -239,6 +279,7 @@ export function matchFrames(prev: Gray, curr: Gray, noise?: number, thorough = t
     const o = matchOverlap(prev, curr);
     if (o.delta >= 0) return o.delta < 2 ? {kind: 'same', delta: 0, mad: o.mad} : {kind: 'down', delta: o.delta, mad: o.mad};
   }
+  if (still) return {kind: 'same', delta: 0, mad: downMad};
   if (!hasDetail(prev)) return {kind: 'blank', delta: 0, mad: Infinity}; // prev is blank paper: nothing to measure by
   return {kind: 'lost', delta: 0, mad: downMad};
 }
