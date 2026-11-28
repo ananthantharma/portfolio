@@ -5,6 +5,8 @@
 // its files), a preview on the right. Every capture is a folder in Google Drive
 // ("Scroll captures/<name>/<name>.pdf"). Download, rename, open in Drive, copy links and delete
 // (to the Drive trash) work on a whole folder or on a single file.
+// A second tab shows the captures saved to a folder on this computer, laid out the same way
+// ("<chosen folder>/Scroll captures/<name>/<name>.pdf"); deleting there is permanent.
 import {
   ArrowDown,
   ArrowDownToLine,
@@ -18,6 +20,7 @@ import {
   FileText,
   Folder,
   FolderOpen,
+  HardDrive,
   Loader2,
   MoreHorizontal,
   Pencil,
@@ -31,6 +34,7 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 
 import {downloadFromDrive} from '@/lib/driveTransfer';
+import {capturesRoot, chooseFolder, folderAccess, folderSupported, listLocal, loadFolder, localFile, removeLocal, renameLocal, type SaveFolder} from '@/lib/localSaveFolder';
 
 interface CaptureFile {
   id: string;
@@ -55,6 +59,8 @@ type SortKey = 'date' | 'name' | 'size';
 type Node = {key: string; type: 'folder'; c: Capture} | {key: string; type: 'file'; c: Capture; f: CaptureFile; nested: boolean};
 
 const PANE_KEY = 'SCROLL_CAPTURES_PANE';
+const SOURCE_KEY = 'SCROLL_CAPTURES_SOURCE';
+type Source = 'drive' | 'local';
 const sizeOf = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : n ? `${n} B` : '—');
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
 const shortWhen = (iso: string) => {
@@ -108,6 +114,19 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const [toast, setToast] = useState<{text: string; error?: boolean} | null>(null);
   const [paneW, setPaneW] = useState(520);
+  // Opens on the tab used last (this window only ever renders in the browser)
+  const [source, setSource] = useState<Source>(() => {
+    try {
+      return localStorage.getItem(SOURCE_KEY) === 'local' && folderSupported() ? 'local' : 'drive';
+    } catch {
+      return 'drive';
+    }
+  });
+  const [folder, setFolder] = useState<SaveFolder | null>(null);
+  const [folderLoaded, setFolderLoaded] = useState(false);
+  const [needsOk, setNeedsOk] = useState(false); // the browser needs an OK to read the folder again
+  const [localUrl, setLocalUrl] = useState(''); // the selected local file, for the preview
+  const isLocal = source === 'local';
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>();
@@ -120,7 +139,26 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
     } catch {
       /* ignore */
     }
+    void loadFolder().then(dir => {
+      setFolder(dir);
+      setFolderLoaded(true);
+    });
   }, []);
+
+  const switchSource = (s: Source) => {
+    if (s === source) return;
+    setSource(s);
+    setItems([]);
+    setSelected(null);
+    setExpanded(new Set());
+    setChecked(new Set());
+    setLoadError('');
+    try {
+      localStorage.setItem(SOURCE_KEY, s);
+    } catch {
+      /* ignore */
+    }
+  };
 
   const flash = useCallback((text: string, error = false) => {
     setToast({text, error});
@@ -128,21 +166,62 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
     toastTimer.current = setTimeout(() => setToast(null), 2600);
   }, []);
 
+  const loadGen = useRef(0); // a slow Drive answer must not land on the computer tab (or the other way round)
   const load = useCallback(async () => {
+    const gen = ++loadGen.current;
     setLoading(true);
     setLoadError('');
     try {
-      const list = await api.list();
+      let list: Capture[];
+      if (source === 'local') {
+        if (!folderLoaded) return;
+        if (!folder) return setItems([]);
+        if ((await folderAccess(folder)) !== 'granted') {
+          if (gen !== loadGen.current) return;
+          setNeedsOk(true);
+          return setItems([]);
+        }
+        setNeedsOk(false);
+        list = await listLocal(await capturesRoot(folder));
+      } else list = await api.list();
+      if (gen !== loadGen.current) return;
       setItems(list);
       setSelected(s => s || (list[0] ? `c:${list[0].id}` : null));
       // Open the newest folder so its files show straight away
       setExpanded(e => (e.size || !list[0] ? e : new Set([list[0].id])));
     } catch (e) {
-      setLoadError(e instanceof Error ? e.message : 'Could not load your captures');
+      if (gen !== loadGen.current) return;
+      setLoadError(source === 'local' ? `Could not read ${folder?.name || 'the folder'}. It may have been moved or renamed.` : e instanceof Error ? e.message : 'Could not load your captures');
     } finally {
-      setLoading(false);
+      if (gen === loadGen.current) setLoading(false);
     }
-  }, []);
+  }, [folder, folderLoaded, source]);
+
+  const pickFolder = async () => {
+    const dir = await chooseFolder();
+    if (dir) setFolder(dir);
+  };
+  const allowFolder = async () => {
+    if (folder && (await folderAccess(folder, true)) === 'granted') void load();
+  };
+  // A file from the folder on this computer, as a link the browser can show
+  const localLink = useCallback(async (f: CaptureFile) => URL.createObjectURL(await localFile(await capturesRoot(folder!), f.id)), [folder]);
+  /** Open a file in a new tab: from Drive, or straight from this computer. */
+  const openFile = (f?: CaptureFile) => {
+    if (!f) return;
+    if (!isLocal) return void window.open(fileLink(f), '_blank', 'noopener');
+    const w = window.open('', '_blank'); // opened now, while it still counts as a click, then pointed at the file
+    localLink(f).then(
+      url => {
+        if (w) w.location.href = url;
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      },
+      () => {
+        w?.close();
+        flash('Could not open it', true);
+      },
+    );
+  };
 
   useEffect(() => {
     if (!isOpen) return;
@@ -201,6 +280,24 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
   );
 
   const sel = nodeOf(selected);
+  // The preview of a file on this computer: read it and hand the browser a link to it
+  const localPick = isLocal && sel ? fileOf(sel) : undefined;
+  const localPickId = localPick?.id;
+  useEffect(() => {
+    setLocalUrl('');
+    if (!localPick || !folder) return;
+    let url = '';
+    let gone = false;
+    localLink(localPick).then(
+      u => (gone ? URL.revokeObjectURL(u) : (setLocalUrl(u), (url = u))),
+      () => undefined,
+    );
+    return () => {
+      gone = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- follows the file's id, not the object (rebuilt every render)
+  }, [localPickId, folder, localLink]);
   const totalSize = useMemo(() => items.reduce((s, c) => s + c.size, 0), [items]);
   const fileCount = useMemo(() => items.reduce((s, c) => s + c.files.length, 0), [items]);
 
@@ -218,9 +315,21 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
     if (!files.length) return flash('This folder is empty', true);
     setBusy(b => ({...b, [n.key]: true}));
     try {
-      for (const f of files) await downloadFromDrive({id: f.id, name: f.name, mimeType: f.mimeType});
+      for (const f of files) {
+        if (!isLocal) {
+          await downloadFromDrive({id: f.id, name: f.name, mimeType: f.mimeType});
+          continue;
+        }
+        // Already on this computer: this saves another copy (to Downloads)
+        const url = await localLink(f);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = f.name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }
     } catch {
-      flash('Could not download it. Try Open in Drive.', true);
+      flash(isLocal ? 'Could not read the file.' : 'Could not download it. Try Open in Drive.', true);
     } finally {
       setBusy(b => {
         const next = {...b};
@@ -264,7 +373,13 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
       setItems(list => list.map(c => (c.id !== n.c.id ? c : {...c, name: c.kind === 'file' ? baseOf(name) : c.name, files: c.files.map(f => (f.id === n.f.id ? {...f, name} : f))})));
     }
     try {
-      await api.rename(n.type === 'folder' ? n.c.id : n.f.id, value);
+      if (isLocal) {
+        // Paths are the ids here, so they change: read the folder again and keep the same item selected
+        const id = await renameLocal(await capturesRoot(folder!), n.type === 'folder' ? n.c.id : n.f.id, value);
+        await load();
+        setSelected(`${n.type === 'folder' ? 'c' : 'f'}:${id}`);
+        if (n.type === 'folder') setExpanded(e => (e.has(n.c.id) ? new Set([...e].filter(x => x !== n.c.id).concat(id)) : e));
+      } else await api.rename(n.type === 'folder' ? n.c.id : n.f.id, value);
       flash('Renamed');
     } catch (e) {
       setItems(before);
@@ -289,7 +404,8 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
       // A file inside a folder that is going anyway doesn't need its own call
       if (n.type === 'file' && n.nested && goneFolders.has(n.c.id)) continue;
       try {
-        await api.remove(n.type === 'folder' ? n.c.id : n.f.id);
+        if (isLocal) await removeLocal(await capturesRoot(folder!), n.type === 'folder' ? n.c.id : n.f.id);
+        else await api.remove(n.type === 'folder' ? n.c.id : n.f.id);
       } catch {
         failed++;
       }
@@ -297,7 +413,8 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
     if (failed) {
       setItems(before);
       flash(`Could not delete ${failed === 1 ? 'one item' : `${failed} items`}. Refresh to check.`, true);
-    } else flash(nodes.length === 1 ? 'Moved to the Drive trash' : `${nodes.length} items moved to the Drive trash`);
+    } else if (isLocal) flash(nodes.length === 1 ? 'Deleted' : `${nodes.length} items deleted`);
+    else flash(nodes.length === 1 ? 'Moved to the Drive trash' : `${nodes.length} items moved to the Drive trash`);
   };
 
   const copyLink = (n: Node) => {
@@ -356,7 +473,7 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
         else if (cur.nested) pick(`c:${cur.c.id}`);
       } else if (e.key === 'Enter' && cur) {
         if (cur.type === 'folder' && !e.ctrlKey && !e.metaKey) toggleFolder(cur.c.id);
-        else window.open(fileLink(fileOf(cur)), '_blank', 'noopener');
+        else openFile(fileOf(cur));
       } else if (e.key === 'F2' && cur) {
         e.preventDefault();
         setRenaming({key: cur.key, value: cur.type === 'folder' ? cur.c.name : baseOf(cur.f.name)});
@@ -367,7 +484,8 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [checked, confirm, expanded, isOpen, menu, onClose, query, renaming, rows, selected]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- openFile only reads the source and folder
+  }, [checked, confirm, expanded, isOpen, menu, onClose, query, renaming, rows, selected, isLocal, folder]);
 
   // ── Dragging the divider ──
   const startResize = (e: React.PointerEvent) => {
@@ -430,7 +548,7 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
           setSelected(n.key);
           setMenu({key: n.key, x: Math.min(e.clientX, window.innerWidth - 230), y: Math.min(e.clientY, window.innerHeight - 300)});
         }}
-        onDoubleClick={() => (n.type === 'folder' ? toggleFolder(n.c.id) : window.open(fileLink(n.f), '_blank', 'noopener'))}>
+        onDoubleClick={() => (n.type === 'folder' ? toggleFolder(n.c.id) : openFile(n.f))}>
         {active && <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-full bg-[#405b43]" />}
         <div className={`flex min-w-0 items-center gap-1.5 ${n.type === 'file' && n.nested ? 'ml-[26px] h-full border-l border-stone-200 pl-3' : 'pl-1.5'}`}>
           <button
@@ -491,18 +609,32 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
         {/* Quick actions float over the date and size on hover, so names keep their room */}
         <span
           className={`absolute right-1 top-1/2 -translate-y-1/2 items-center rounded-md pl-2 ${active ? 'bg-[#e6eedf]' : 'bg-[#f2f1ec]'} ${busy[n.key] ? 'flex' : 'hidden group-hover:flex'}`}>
-            <button
-              aria-label="Download"
-              className="flex h-7 w-7 items-center justify-center rounded-md text-stone-500 hover:bg-white hover:text-stone-900"
-              disabled={busy[n.key]}
-              onClick={e => {
-                e.stopPropagation();
-                void download(n);
-              }}
-              title={n.type === 'folder' ? 'Download every file in this folder' : 'Download'}
-              type="button">
-              {busy[n.key] ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowDownToLine className="h-3.5 w-3.5" />}
-            </button>
+            {isLocal ? (
+              <button
+                aria-label="Open"
+                className="flex h-7 w-7 items-center justify-center rounded-md text-stone-500 hover:bg-white hover:text-stone-900"
+                onClick={e => {
+                  e.stopPropagation();
+                  openFile(fileOf(n));
+                }}
+                title="Open"
+                type="button">
+                <ExternalLink className="h-3.5 w-3.5" />
+              </button>
+            ) : (
+              <button
+                aria-label="Download"
+                className="flex h-7 w-7 items-center justify-center rounded-md text-stone-500 hover:bg-white hover:text-stone-900"
+                disabled={busy[n.key]}
+                onClick={e => {
+                  e.stopPropagation();
+                  void download(n);
+                }}
+                title={n.type === 'folder' ? 'Download every file in this folder' : 'Download'}
+                type="button">
+                {busy[n.key] ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowDownToLine className="h-3.5 w-3.5" />}
+              </button>
+            )}
             <button
               aria-label="More"
               className="flex h-7 w-7 items-center justify-center rounded-md text-stone-500 hover:bg-white hover:text-stone-900"
@@ -524,6 +656,7 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
   const confirmNodes = (confirm || []).map(nodeOf).filter((n): n is Node => !!n);
   const confirmName = (n: Node) => (n.type === 'folder' ? n.c.name : n.f.name);
   const preview = sel ? fileOf(sel) : undefined;
+  const where = folder ? `${folder.name === 'Scroll captures' ? '' : `${folder.name} / `}Scroll captures` : '';
 
   return createPortal(
     <div aria-label="Scroll captures" aria-modal="true" className="fixed inset-0 z-[100] flex items-center justify-center sm:p-3" role="dialog">
@@ -536,9 +669,29 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
           <div className="mr-auto min-w-0">
             <h2 className="text-[16px] font-medium text-stone-900">Scroll captures</h2>
             <p className="text-[12px] tabular-nums text-stone-500">
-              {items.filter(c => c.kind === 'folder').length} folders · {fileCount} files{totalSize ? ` · ${sizeOf(totalSize)}` : ''} · in Google Drive
+              {items.filter(c => c.kind === 'folder').length} folders · {fileCount} files{totalSize ? ` · ${sizeOf(totalSize)}` : ''} · {isLocal ? (folder ? `on this computer, in ${where}` : 'on this computer') : 'in Google Drive'}
             </p>
           </div>
+          {folderSupported() && (
+            <div className="flex rounded-lg border border-stone-200 bg-white p-0.5 text-[12.5px]" role="tablist">
+              {(
+                [
+                  ['drive', 'Google Drive', FolderOpen],
+                  ['local', 'This computer', HardDrive],
+                ] as const
+              ).map(([s, label, Icon]) => (
+                <button
+                  aria-selected={source === s}
+                  className={`flex h-8 items-center gap-1.5 rounded-md px-3 font-medium transition-colors ${source === s ? 'bg-[#e6eedf] text-[#2e4731]' : 'text-stone-500 hover:text-stone-800'}`}
+                  key={s}
+                  onClick={() => switchSource(s)}
+                  role="tab"
+                  type="button">
+                  <Icon className="h-3.5 w-3.5" /> {label}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="relative order-last w-full sm:order-none sm:w-72">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
             <input
@@ -592,7 +745,14 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
           {/* Explorer: folders, and the files inside them */}
           <div className="flex w-full min-w-0 flex-col md:w-[var(--pane)] md:flex-none" style={{['--pane' as string]: `${paneW}px`}}>
             <div className="flex flex-shrink-0 items-center gap-1 border-b border-stone-200/80 px-3 py-1.5">
-              <span className="mr-auto pl-1 text-[12px] text-stone-500">Scroll captures</span>
+              <span className="mr-auto truncate pl-1 text-[12px] text-stone-500" title={isLocal ? where : undefined}>
+                {isLocal && folder ? where : 'Scroll captures'}
+              </span>
+              {isLocal && folder && (
+                <button className="mr-1 flex-shrink-0 rounded px-1.5 py-0.5 text-[12px] text-[#405b43] hover:bg-stone-100" onClick={() => void pickFolder()} type="button">
+                  Change folder
+                </button>
+              )}
               <button aria-label="Open all folders" className={icon} onClick={() => setExpanded(new Set(items.filter(c => c.kind === 'folder').map(c => c.id)))} title="Open all folders" type="button">
                 <ChevronsUpDown className="h-4 w-4" />
               </button>
@@ -606,7 +766,25 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
               <span className="flex justify-end">{sortHead('size', 'Size')}</span>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-2 py-1.5" ref={listRef}>
-              {loading && !items.length ? (
+              {isLocal && folderLoaded && !folder ? (
+                <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
+                  <HardDrive className="h-7 w-7 text-stone-300" />
+                  <p className="text-[14px] font-medium text-stone-800">No folder chosen yet</p>
+                  <p className="max-w-xs text-[13px] text-stone-500">Pick the folder on this computer to save captures in. It&rsquo;s the same one Scroll capture uses for &ldquo;Save to a folder on this computer&rdquo;.</p>
+                  <button className={primary} onClick={() => void pickFolder()} type="button">
+                    <FolderOpen className="h-4 w-4" /> Choose a folder
+                  </button>
+                </div>
+              ) : isLocal && needsOk && folder ? (
+                <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
+                  <HardDrive className="h-7 w-7 text-stone-300" />
+                  <p className="text-[14px] font-medium text-stone-800">Allow access to {folder.name}</p>
+                  <p className="max-w-xs text-[13px] text-stone-500">The browser asks once more after a restart. Choose &ldquo;Allow on every visit&rdquo; if it offers it.</p>
+                  <button className={primary} onClick={() => void allowFolder()} type="button">
+                    Allow access
+                  </button>
+                </div>
+              ) : loading && !items.length ? (
                 <div className="space-y-1.5 p-2">
                   {[0, 1, 2, 3, 4, 5].map(i => (
                     <div className="h-8 rounded-md bg-stone-200/50" key={i} />
@@ -623,7 +801,11 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
                 <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
                   <Folder className="h-7 w-7 text-stone-300" />
                   <p className="text-[14px] font-medium text-stone-800">{query ? 'Nothing matches that' : 'No captures yet'}</p>
-                  {!query && <p className="max-w-xs text-[13px] text-stone-500">Each finished scroll capture is saved here in a folder of its own.</p>}
+                  {!query && (
+                    <p className="max-w-xs text-[13px] text-stone-500">
+                      {isLocal ? `Captures saved to ${folder?.name || 'your folder'} show up here, each in a folder of its own.` : 'Each finished scroll capture is saved here in a folder of its own.'}
+                    </p>
+                  )}
                   {!query && onNewCapture && (
                     <button className={primary} onClick={onNewCapture} type="button">
                       <Plus className="h-4 w-4" /> New capture
@@ -654,7 +836,7 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
               <>
                 <div className="flex flex-shrink-0 flex-col gap-1 border-b border-stone-200/80 px-6 py-4">
                   <nav className="flex min-w-0 items-center gap-1 text-[12px] text-stone-500">
-                    <span>Scroll captures</span>
+                    <span className="truncate">{isLocal ? where : 'Scroll captures'}</span>
                     {sel.c.kind === 'folder' && (
                       <>
                         <ChevronRight className="h-3 w-3 flex-shrink-0" />
@@ -685,6 +867,17 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
                   </p>
                 </div>
                 <div className="flex flex-shrink-0 flex-wrap items-center gap-2 border-b border-stone-200/80 px-6 py-3">
+                  {isLocal ? (
+                    <>
+                      <button className={primary} disabled={!preview} onClick={() => openFile(preview)} type="button">
+                        <ExternalLink className="h-4 w-4" /> Open
+                      </button>
+                      <button className={secondary} disabled={!!busy[sel.key] || (sel.type === 'folder' && !sel.c.files.length)} onClick={() => void download(sel)} title="Save another copy to your Downloads folder" type="button">
+                        {busy[sel.key] ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowDownToLine className="h-4 w-4" />} Save a copy
+                      </button>
+                    </>
+                  ) : (
+                    <>
                   <button className={primary} disabled={!!busy[sel.key] || (sel.type === 'folder' && !sel.c.files.length)} onClick={() => void download(sel)} type="button">
                     {busy[sel.key] ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowDownToLine className="h-4 w-4" />}
                     {sel.type === 'folder' && sel.c.files.length > 1 ? `Download all ${sel.c.files.length}` : 'Download'}
@@ -700,6 +893,8 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
                   <button className={secondary} onClick={() => copyLink(sel)} type="button">
                     <Copy className="h-4 w-4" /> Copy link
                   </button>
+                    </>
+                  )}
                   <span className="flex-1" />
                   <button className={icon} onClick={() => setConfirm([sel.key])} title="Delete" type="button">
                     <Trash2 className="h-4 w-4" />
@@ -707,7 +902,17 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
                 </div>
                 <div className="min-h-0 flex-1 bg-stone-100/60 p-4">
                   {preview ? (
-                    <iframe className="h-full w-full rounded-lg border border-stone-200 bg-white" key={preview.id} src={`https://drive.google.com/file/d/${preview.id}/preview`} title={`Preview of ${preview.name}`} />
+                    isLocal ? (
+                      localUrl ? (
+                        <iframe className="h-full w-full rounded-lg border border-stone-200 bg-white" key={localUrl} src={localUrl} title={`Preview of ${preview.name}`} />
+                      ) : (
+                        <p className="flex items-center justify-center gap-2 pt-16 text-[13px] text-stone-500">
+                          <Loader2 className="h-4 w-4 animate-spin" /> Opening…
+                        </p>
+                      )
+                    ) : (
+                      <iframe className="h-full w-full rounded-lg border border-stone-200 bg-white" key={preview.id} src={`https://drive.google.com/file/d/${preview.id}/preview`} title={`Preview of ${preview.name}`} />
+                    )
                   ) : (
                     <p className="pt-16 text-center text-[13px] text-stone-500">This folder is empty.</p>
                   )}
@@ -739,7 +944,7 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
             <kbd className="font-medium text-stone-600">F2</kbd> rename
           </span>
           <span>
-            <kbd className="font-medium text-stone-600">Delete</kbd> move to trash
+            <kbd className="font-medium text-stone-600">Delete</kbd> {isLocal ? 'delete' : 'move to trash'}
           </span>
           <span className="flex-1" />
           <span>Double-click a file to open it · right-click for more</span>
@@ -755,10 +960,14 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
               ...(menuNode.type === 'folder'
                 ? [{label: expanded.has(menuNode.c.id) ? 'Close folder' : 'Open folder', Icon: FolderOpen, run: () => toggleFolder(menuNode.c.id)}]
                 : []),
-              {label: menuNode.type === 'folder' && menuNode.c.files.length > 1 ? 'Download all files' : 'Download', Icon: ArrowDownToLine, run: () => void download(menuNode)},
-              {label: menuNode.type === 'folder' ? 'Open the capture' : 'Open', Icon: ExternalLink, run: () => window.open(fileLink(fileOf(menuNode)), '_blank', 'noopener')},
-              {label: 'Show in Google Drive', Icon: FolderOpen, run: () => window.open(folderLink(menuNode.c), '_blank', 'noopener')},
-              {label: 'Copy link', Icon: Copy, run: () => copyLink(menuNode)},
+              {label: isLocal ? 'Save a copy to Downloads' : menuNode.type === 'folder' && menuNode.c.files.length > 1 ? 'Download all files' : 'Download', Icon: ArrowDownToLine, run: () => void download(menuNode)},
+              {label: menuNode.type === 'folder' ? 'Open the capture' : 'Open', Icon: ExternalLink, run: () => openFile(fileOf(menuNode))},
+              ...(isLocal
+                ? []
+                : [
+                    {label: 'Show in Google Drive', Icon: FolderOpen, run: () => window.open(folderLink(menuNode.c), '_blank', 'noopener')},
+                    {label: 'Copy link', Icon: Copy, run: () => copyLink(menuNode)},
+                  ]),
               {label: 'Rename', Icon: Pencil, run: () => setRenaming({key: menuNode.key, value: menuNode.type === 'folder' ? menuNode.c.name : baseOf(menuNode.f.name)})},
               {label: checked.has(menuNode.key) ? 'Unselect' : 'Select', Icon: Check, run: () => toggleCheck(menuNode.key)},
             ].map(({label, Icon, run}) => (
@@ -795,7 +1004,9 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
               </h3>
               <p className="mt-2 text-[13px] leading-relaxed text-stone-500">
                 {confirmNodes.some(n => n.type === 'folder') ? 'Folders go with everything in them. ' : ''}
-                {confirmNodes.length === 1 ? 'It moves' : 'They move'} to the trash in Google Drive, where you can restore {confirmNodes.length === 1 ? 'it' : 'them'} for 30 days.
+                {isLocal
+                  ? `${confirmNodes.length === 1 ? 'It’s' : 'They’re'} deleted from this computer for good. Browsers can’t use the Recycle Bin, so this can’t be undone.`
+                  : `${confirmNodes.length === 1 ? 'It moves' : 'They move'} to the trash in Google Drive, where you can restore ${confirmNodes.length === 1 ? 'it' : 'them'} for 30 days.`}
               </p>
               <div className="mt-5 flex justify-end gap-2">
                 <button autoFocus className={secondary} onClick={() => setConfirm(null)} type="button">

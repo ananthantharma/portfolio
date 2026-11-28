@@ -14,7 +14,7 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 
 import {uploadToDrive} from '@/lib/driveTransfer';
-import {chooseFolder, folderAccess, folderSupported, forgetFolder, loadFolder, removeFile, type SaveFolder, writeFile} from '@/lib/localSaveFolder';
+import {captureFolder, capturesRoot, chooseFolder, folderAccess, folderSupported, forgetFolder, loadFolder, removeFile, removeIfEmpty, type SaveFolder, writeFile} from '@/lib/localSaveFolder';
 import {buildPdf, canvasOf, captureDb, pagePlan, PAGES, type PageSize, type SessionMeta, Strip} from '@/lib/scrollCaptureStore';
 import {firstDetailRow, fixedEdges, type Gray, hasDetail, innerView, lastDetailRow, matchFrames, toGray} from '@/lib/scrollStitch';
 
@@ -389,7 +389,7 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
     if (!strip || !s || timers.partBusy) return;
     timers.partBusy = true;
     const dir = folderRef.current;
-    const n = Math.max(s.parts.length, s.localParts?.length || 0) + 1;
+    const n = Math.max(s.parts.length, s.localParts?.files.length || 0) + 1;
     notePart(`Saving part ${n}…`);
     try {
       const end = await strip.cleanCut(strip.total);
@@ -399,7 +399,11 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
       const where: string[] = [];
       if (dir) {
         try {
-          s.localParts = [...(s.localParts || []), await writeFile(dir, fileName, pdf)];
+          // Like Drive: Scroll captures/<capture>/<capture> – part N.pdf
+          const root = await capturesRoot(dir);
+          const sub = s.localParts ? await root.getDirectoryHandle(s.localParts.dir, {create: true}) : await captureFolder(root, safeName(s.name));
+          const used = await writeFile(sub, fileName, pdf);
+          s.localParts = {dir: sub.name, files: [...(s.localParts?.files || []), used]};
           where.push(`“${dir.name}”`);
         } catch {
           /* no permission for the folder right now */
@@ -917,14 +921,22 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
     }
   };
 
-  /** The whole capture as one PDF into the folder on this computer; then the part files there are removed. */
+  /** The whole capture as one PDF into its folder on this computer (like Drive); then the part files are removed. */
   const saveLocal = async (pdf: Blob) => {
     const dir = folderRef.current!;
     const s = sessionRef.current!;
-    const used = await writeFile(dir, `${safeName(name) || s.name}.pdf`, pdf);
-    for (const p of s.localParts || []) await removeFile(dir, p);
-    s.localParts = [];
-    setLocalSaved(used);
+    const wanted = safeName(name) || s.name;
+    const root = await capturesRoot(dir);
+    const parts = s.localParts;
+    const sub = await captureFolder(root, wanted, parts?.dir);
+    const used = await writeFile(sub, `${wanted}.pdf`, pdf);
+    if (parts) {
+      const old = await root.getDirectoryHandle(parts.dir).catch(() => null);
+      if (old) for (const p of parts.files) await removeFile(old, p);
+      if (parts.dir !== sub.name) await removeIfEmpty(root, parts.dir);
+    }
+    s.localParts = undefined;
+    setLocalSaved(`${root.name === dir.name ? '' : `${root.name} / `}${sub.name} / ${used}`);
     setLocalFailed(false);
     forget();
   };
