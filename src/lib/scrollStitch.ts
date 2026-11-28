@@ -1,0 +1,188 @@
+// Pure pixel logic for the scroll capture tool: finding how far the content scrolled
+// between two frames, and where a page can be cut without slicing through text.
+// No DOM here, so it can be tested on its own.
+
+export interface Gray {
+  data: Uint8Array;
+  w: number;
+  h: number;
+}
+
+export type MatchKind = 'same' | 'down' | 'up' | 'lost' | 'blank';
+export interface Match {
+  kind: MatchKind;
+  /** Rows of new content revealed at the bottom (only for 'down'). */
+  delta: number;
+  mad: number;
+}
+
+/** Above this mean difference (0–255) two bands are not the same content. */
+const MAX_MAD = 10;
+/** A band needs at least this much contrast (std dev of luma) to be worth matching. */
+const MIN_TEXTURE = 6;
+const GOOD_TEXTURE = 18;
+
+/** RGBA pixels to luma, dropping `ignoreRight` columns (a scrollbar moves against the content). */
+export function toGray(rgba: Uint8ClampedArray, width: number, height: number, ignoreRight = 0): Gray {
+  const w = Math.max(8, width - Math.max(0, ignoreRight));
+  const data = new Uint8Array(w * height);
+  for (let y = 0; y < height; y++) {
+    let s = y * width * 4;
+    const d = y * w;
+    for (let x = 0; x < w; x++, s += 4) data[d + x] = (rgba[s] * 77 + rgba[s + 1] * 150 + rgba[s + 2] * 29) >> 8;
+  }
+  return {data, w, h: height};
+}
+
+/** Mean absolute difference between `rows` rows of `a` at `ay` and of `b` at `by`, sampled every `step` px.
+ *  Gives up (Infinity) as soon as it can no longer beat `limit`. */
+export function bandMad(a: Gray, ay: number, b: Gray, by: number, rows: number, step: number, limit = Infinity): number {
+  const w = a.w;
+  const samples = Math.ceil(rows / step) * Math.ceil(w / step);
+  const cap = limit * samples;
+  let sum = 0;
+  for (let r = 0; r < rows; r += step) {
+    const pa = (ay + r) * w;
+    const pb = (by + r) * w;
+    for (let x = 0; x < w; x += step) {
+      const d = a.data[pa + x] - b.data[pb + x];
+      sum += d < 0 ? -d : d;
+    }
+    if (sum > cap) return Infinity;
+  }
+  return sum / samples;
+}
+
+/** How much detail a band has (std dev of luma). Blank paper ≈ 0, a line of text ≫ 10. */
+export function bandTexture(g: Gray, y: number, rows: number, step = 2): number {
+  let sum = 0;
+  let sq = 0;
+  let n = 0;
+  for (let r = 0; r < rows; r += step) {
+    const p = (y + r) * g.w;
+    for (let x = 0; x < g.w; x += step) {
+      const v = g.data[p + x];
+      sum += v;
+      sq += v * v;
+      n++;
+    }
+  }
+  const mean = sum / n;
+  return Math.sqrt(Math.max(0, sq / n - mean * mean));
+}
+
+/** Where did the content of `prev` go in `curr`? Both frames must be the same size. */
+export function matchFrames(prev: Gray, curr: Gray): Match {
+  const h = prev.h;
+  if (curr.h !== h || curr.w !== prev.w) return {kind: 'lost', delta: 0, mad: Infinity};
+
+  // Nothing moved (or only a caret blinked)
+  const whole = bandMad(prev, 0, curr, 0, h, 4);
+  if (whole < 0.8) return {kind: 'same', delta: 0, mad: whole};
+
+  const band = Math.max(12, Math.min(64, Math.round(h * 0.12)));
+  const margin = Math.min(16, Math.floor(h * 0.04));
+
+  // Find the band of prev with real detail nearest to `from`, walking towards `to`. A blank band would match anywhere.
+  const pickTemplate = (from: number, to: number) => {
+    let t = -1;
+    let texture = 0;
+    const dir = to >= from ? 4 : -4;
+    for (let y = from; dir > 0 ? y <= to : y >= to; y += dir) {
+      const tx = bandTexture(prev, y, band);
+      if (tx > texture) {
+        texture = tx;
+        t = y;
+      }
+      if (texture >= GOOD_TEXTURE) break;
+    }
+    return {t, texture};
+  };
+
+  // Best position of prev's band at `t` inside curr, over the rows `ys` (coarse pass, then refined)
+  const locate = (t: number, ys: Iterable<number>, limit: number) => {
+    let bestY = -1;
+    let best = Infinity;
+    for (const y of ys) {
+      const m = bandMad(prev, t, curr, y, band, 3, best);
+      if (m < best) {
+        best = m;
+        bestY = y;
+        if (best < 0.3) break;
+      }
+    }
+    if (bestY < 0) return {y: -1, mad: Infinity};
+    const coarse = bestY;
+    best = Infinity;
+    for (let y = Math.max(0, coarse - 3); y <= Math.min(h - band, coarse + 3); y++) {
+      const m = bandMad(prev, t, curr, y, band, 1, best);
+      if (m < best) {
+        best = m;
+        bestY = y;
+      }
+    }
+    return best <= limit ? {y: bestY, mad: best} : {y: -1, mad: best};
+  };
+
+  // The rows that both frames share must agree too, so repeating rows (tables, lists) can't fool the match
+  const overlapAgrees = (shift: number) => {
+    const overlap = h - Math.abs(shift);
+    if (overlap < 8) return true;
+    const v = shift >= 0 ? bandMad(prev, shift, curr, 0, overlap, 3) : bandMad(prev, 0, curr, -shift, overlap, 3);
+    return v <= MAX_MAD;
+  };
+
+  const rows = function* (from: number, to: number) {
+    for (let y = from; from >= to ? y >= to : y <= to; y += from >= to ? -1 : 1) yield y;
+  };
+
+  // Scrolling down (the usual case): a band near the bottom of prev shows up higher in curr
+  const low = pickTemplate(h - margin - band, Math.floor(h * 0.3));
+  if (low.t < 0 || low.texture < MIN_TEXTURE) return {kind: 'blank', delta: 0, mad: Infinity};
+  // Screen captures are lossless, so a real match is close to exact
+  const limit = Math.min(MAX_MAD, Math.max(1.5, low.texture * 0.15));
+  const down = locate(low.t, rows(low.t, 0), limit);
+  if (down.y >= 0) {
+    const delta = low.t - down.y;
+    if (delta < 2) return {kind: 'same', delta: 0, mad: down.mad};
+    if (overlapAgrees(delta)) return {kind: 'down', delta, mad: down.mad};
+  }
+
+  // Scrolling back up: a band near the top of prev shows up lower in curr. Nothing new to keep.
+  const high = pickTemplate(margin, Math.floor(h * 0.6));
+  if (high.t >= 0 && high.texture >= MIN_TEXTURE) {
+    const up = locate(high.t, rows(high.t + 1, h - band), Math.min(MAX_MAD, Math.max(1.5, high.texture * 0.15)));
+    if (up.y >= 0 && overlapAgrees(high.t - up.y)) return {kind: 'up', delta: high.t - up.y, mad: up.mad};
+  }
+  return {kind: 'lost', delta: 0, mad: down.mad};
+}
+
+/** Which row of an RGBA block is the best place to cut a page: the emptiest row, as close to the bottom as possible.
+ *  Returns a row index within the block. */
+export function bestBreakRow(rgba: Uint8ClampedArray, width: number, rows: number, ignoreRight = 0): number {
+  const w = Math.max(8, width - ignoreRight);
+  let bestRow = rows - 1;
+  let bestScore = Infinity;
+  for (let r = rows - 1; r >= 0; r--) {
+    const base = r * width * 4;
+    let sum = 0;
+    let sq = 0;
+    let n = 0;
+    for (let x = 0; x < w; x += 2) {
+      const i = base + x * 4;
+      const v = (rgba[i] * 77 + rgba[i + 1] * 150 + rgba[i + 2] * 29) >> 8;
+      sum += v;
+      sq += v * v;
+      n++;
+    }
+    const mean = sum / n;
+    const score = sq / n - mean * mean;
+    // Strictly lower only, so ties keep the lower (later) row and pages stay as full as possible
+    if (score < bestScore - 0.5) {
+      bestScore = score;
+      bestRow = r;
+      if (score < 0.5) break;
+    }
+  }
+  return bestRow;
+}
