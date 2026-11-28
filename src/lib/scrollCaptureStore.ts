@@ -227,6 +227,8 @@ export interface SessionMeta {
   folderLink?: string;
   /** Part files already in Drive, and how many rows they cover. */
   parts: {n: number; id: string; name: string}[];
+  /** Part files already in the folder on this computer. */
+  localParts?: string[];
   savedThrough: number;
 }
 

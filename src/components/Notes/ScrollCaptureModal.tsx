@@ -9,11 +9,12 @@
 // Built for long sessions: the image is kept compressed, everything is saved in the browser
 // as it grows (so a crash can be recovered), and every 15 minutes a part is saved to Drive
 // while capturing carries on. At the end the whole capture is saved as one PDF.
-import {ArrowDownToLine, CheckCircle2, CloudUpload, Crop, ExternalLink, FolderOpen, History, Loader2, MonitorUp, Pause, Play, RotateCcw, Square, Trash2, X} from 'lucide-react';
+import {ArrowDownToLine, CheckCircle2, CloudUpload, Crop, ExternalLink, FolderOpen, HardDrive, History, Loader2, MonitorUp, Pause, Play, RotateCcw, Square, Trash2, X} from 'lucide-react';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 
 import {uploadToDrive} from '@/lib/driveTransfer';
+import {chooseFolder, folderAccess, folderSupported, forgetFolder, loadFolder, removeFile, type SaveFolder, writeFile} from '@/lib/localSaveFolder';
 import {buildPdf, canvasOf, captureDb, pagePlan, PAGES, type PageSize, type SessionMeta, Strip} from '@/lib/scrollCaptureStore';
 import {firstDetailRow, fixedEdges, type Gray, hasDetail, innerView, lastDetailRow, matchFrames, toGray} from '@/lib/scrollStitch';
 
@@ -150,11 +151,17 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
   const [pipOpen, setPipOpen] = useState(false);
   const [size, setSize] = useState<PageSize>('letter');
   const [name, setName] = useState('');
-  const [busy, setBusy] = useState<'' | 'pdf' | 'drive' | 'png' | 'recover'>('');
+  const [busy, setBusy] = useState<'' | 'pdf' | 'drive' | 'local' | 'png' | 'recover'>('');
   const [progress, setProgress] = useState(0);
   const [driveLink, setDriveLink] = useState('');
   const [autoDrive, setAutoDrive] = useState(true);
-  const [autoStatus, setAutoStatus] = useState<'' | 'saving' | 'saved' | 'downloaded' | 'failed'>('');
+  const [autoStatus, setAutoStatus] = useState<'' | 'saving' | 'saved' | 'driveFailed' | 'downloaded' | 'failed'>('');
+  // The folder on this computer captures are saved into (remembered until it's turned off), and whether the browser
+  // may write there right now (after a reload it can need one more OK)
+  const [folder, setFolder] = useState<SaveFolder | null>(null);
+  const [folderOk, setFolderOk] = useState(false);
+  const [localSaved, setLocalSaved] = useState(''); // the file name it was saved as
+  const [localFailed, setLocalFailed] = useState(false);
   const [stopReason, setStopReason] = useState('');
   const [recoverable, setRecoverable] = useState<SessionMeta[]>([]);
   const [discarding, setDiscarding] = useState('');
@@ -185,6 +192,7 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
   const phaseRef = useRef<Phase>('intro');
   const sizeRef = useRef<PageSize>('letter');
   const autoDriveRef = useRef(true);
+  const folderRef = useRef<SaveFolder | null>(null);
   const warnTimer = useRef<ReturnType<typeof setTimeout>>();
   const autoRanRef = useRef(false);
   const partJobRef = useRef<Promise<void> | null>(null); // the part being saved right now, if any
@@ -201,6 +209,33 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
       /* private mode: keep the default */
     }
   }, []);
+  useEffect(() => {
+    void loadFolder().then(async dir => {
+      if (!dir) return;
+      folderRef.current = dir;
+      setFolder(dir);
+      setFolderOk((await folderAccess(dir)) === 'granted');
+    });
+  }, []);
+  /** Ask where to save on this computer; that folder stays the default until the box is unchecked. */
+  const pickFolder = async () => {
+    const dir = await chooseFolder();
+    if (!dir) return;
+    folderRef.current = dir;
+    setFolder(dir);
+    setFolderOk(true);
+  };
+  const changeLocal = async (on: boolean) => {
+    if (on) return pickFolder();
+    folderRef.current = null;
+    setFolder(null);
+    setFolderOk(false);
+    await forgetFolder();
+  };
+  const allowFolder = async () => {
+    const dir = folderRef.current;
+    if (dir) setFolderOk((await folderAccess(dir, true)) === 'granted');
+  };
   const changeAutoDrive = (on: boolean) => {
     setAutoDrive(on);
     autoDriveRef.current = on;
@@ -274,6 +309,8 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
     setDriveLink('');
     setProgress(0);
     setAutoStatus('');
+    setLocalSaved('');
+    setLocalFailed(false);
     setStopReason('');
     autoRanRef.current = false;
     t.current = {inflightSince: 0, gen: t.current.gen + 1, failingSince: 0, resizedSince: 0, lostSince: 0, lastPart: 0, lastCheckpoint: 0, partBusy: false, checkpointBusy: false};
@@ -351,21 +388,39 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
     const timers = t.current;
     if (!strip || !s || timers.partBusy) return;
     timers.partBusy = true;
-    const n = s.parts.length + 1;
-    notePart(`Saving part ${n} to Drive…`);
+    const dir = folderRef.current;
+    const n = Math.max(s.parts.length, s.localParts?.length || 0) + 1;
+    notePart(`Saving part ${n}…`);
     try {
       const end = await strip.cleanCut(strip.total);
       if (end - s.savedThrough < 40) return;
       const pdf = await buildPdf(strip, sizeRef.current, s.savedThrough, end);
-      const folderId = await ensureFolder();
       const fileName = `${safeName(s.name)} – part ${n}.pdf`;
-      const meta = await uploadToDrive(new File([pdf], fileName, {type: 'application/pdf'}), {parentId: folderId});
-      s.parts.push({n, id: meta.id, name: fileName});
+      const where: string[] = [];
+      if (dir) {
+        try {
+          s.localParts = [...(s.localParts || []), await writeFile(dir, fileName, pdf)];
+          where.push(`“${dir.name}”`);
+        } catch {
+          /* no permission for the folder right now */
+        }
+      }
+      if (autoDriveRef.current) {
+        try {
+          const folderId = await ensureFolder();
+          const meta = await uploadToDrive(new File([pdf], fileName, {type: 'application/pdf'}), {parentId: folderId});
+          s.parts.push({n, id: meta.id, name: fileName});
+          where.push('Drive');
+        } catch {
+          /* offline: the folder copy (if any) still counts */
+        }
+      }
+      if (!where.length) throw new Error('not saved');
       s.savedThrough = end;
       persistSession();
-      notePart(`Part ${n} saved to Drive at ${clock(Date.now())}`);
+      notePart(`Part ${n} saved to ${where.join(' and ')} at ${clock(Date.now())}`);
     } catch {
-      notePart(`Couldn’t save part ${n} to Drive. Trying again in a minute; nothing is lost.`);
+      notePart(`Couldn’t save part ${n}. Trying again in a minute; nothing is lost.`);
       timers.lastPart = Date.now() - PART_MS + PART_RETRY_MS;
     } finally {
       timers.partBusy = false;
@@ -401,7 +456,7 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
         void checkpoint();
       }
       const waiting = strip.total - s.savedThrough;
-      if (autoDriveRef.current && !timers.partBusy && waiting > 400 && (now - timers.lastPart >= PART_MS || waiting >= PART_MAX_ROWS)) {
+      if ((autoDriveRef.current || folderRef.current) && !timers.partBusy && waiting > 400 && (now - timers.lastPart >= PART_MS || waiting >= PART_MAX_ROWS)) {
         timers.lastPart = now;
         partJobRef.current = savePart();
       }
@@ -862,19 +917,69 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
     }
   };
 
-  // Runs once when a capture ends: Drive first; if Drive can't be reached, the file lands on this computer instead
+  /** The whole capture as one PDF into the folder on this computer; then the part files there are removed. */
+  const saveLocal = async (pdf: Blob) => {
+    const dir = folderRef.current!;
+    const s = sessionRef.current!;
+    const used = await writeFile(dir, `${safeName(name) || s.name}.pdf`, pdf);
+    for (const p of s.localParts || []) await removeFile(dir, p);
+    s.localParts = [];
+    setLocalSaved(used);
+    setLocalFailed(false);
+    forget();
+  };
+
+  const saveToFolder = async () => {
+    const dir = folderRef.current;
+    if (!dir) return;
+    setBusy('local');
+    setError('');
+    try {
+      // Asked first, while this still counts as a click (building the PDF can take a while)
+      if ((await folderAccess(dir, true)) !== 'granted') throw new Error('the browser wasn’t allowed to save there');
+      setFolderOk(true);
+      const strip = stripRef.current!;
+      await saveLocal(await buildPdf(strip, size, 0, strip.total, setProgress));
+    } catch (e) {
+      setError(`Could not save to “${dir.name}”${e instanceof Error && e.message ? `: ${e.message}` : '.'}`);
+    } finally {
+      setBusy('');
+      setProgress(0);
+    }
+  };
+
+  // Runs once when a capture ends: into the folder on this computer and/or Drive. If neither works, it's downloaded.
   const autoSave = async () => {
     const strip = stripRef.current;
     if (!strip || !strip.total) return;
-    setBusy('drive');
+    setBusy(folderRef.current ? 'local' : 'drive');
     setAutoStatus('saving');
     // Let a part that is still uploading finish first (it never throws)
     await partJobRef.current;
     let pdf: Blob | null = null;
     try {
       pdf = await buildPdf(strip, sizeRef.current, 0, strip.total, setProgress);
-      await saveWhole(pdf);
-      setAutoStatus('saved');
+      let kept = false;
+      if (folderRef.current) {
+        try {
+          await saveLocal(pdf);
+          kept = true;
+        } catch {
+          setLocalFailed(true); // most likely the browser needs an OK for the folder again: the button below asks
+        }
+      }
+      if (autoDriveRef.current) {
+        setBusy('drive');
+        try {
+          await saveWhole(pdf);
+          kept = true;
+          setAutoStatus('saved');
+        } catch (e) {
+          if (!kept) throw e;
+          setAutoStatus('driveFailed');
+        }
+      } else if (kept) setAutoStatus('saved');
+      else throw new Error('not saved');
     } catch {
       try {
         if (!pdf) throw new Error('no pdf');
@@ -892,10 +997,10 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
   const autoSaveRef = useRef(autoSave);
   autoSaveRef.current = autoSave;
   useEffect(() => {
-    if (phase !== 'done' || !sealed || !autoDrive || autoRanRef.current) return;
+    if (phase !== 'done' || !sealed || (!autoDrive && !folder) || autoRanRef.current) return;
     autoRanRef.current = true;
     void autoSaveRef.current();
-  }, [autoDrive, phase, sealed]);
+  }, [autoDrive, folder, phase, sealed]);
 
   const downloadPng = async () => {
     const strip = stripRef.current!;
@@ -1103,6 +1208,31 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
                         <span className="block text-[12px] text-stone-500">A part every 15 minutes, and the whole capture when it ends, even if it stops because of a problem. Folder: {DRIVE_FOLDER}</span>
                       </span>
                     </label>
+                    {folderSupported() && (
+                      <div className="flex flex-col gap-1.5">
+                        <label className="flex cursor-pointer items-start gap-2 text-[13px] text-stone-700">
+                          <input checked={!!folder} className="mt-0.5 h-4 w-4 accent-[#405b43]" onChange={e => void changeLocal(e.target.checked)} type="checkbox" />
+                          <span>
+                            Save to a folder on this computer
+                            <span className="block text-[12px] text-stone-500">
+                              {folder ? `Folder: ${folder.name}. Used for every capture until you uncheck this.` : 'You pick the folder once; it stays the default until you uncheck this.'}
+                            </span>
+                          </span>
+                        </label>
+                        {folder && (
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pl-6 text-[12px]">
+                            <button className="text-[#405b43] hover:underline" onClick={() => void pickFolder()} type="button">
+                              Change folder
+                            </button>
+                            {!folderOk && (
+                              <button className="text-amber-700 hover:underline" onClick={() => void allowFolder()} type="button">
+                                Allow saving to {folder.name}
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
                     <button className={primary} disabled={!box} onClick={() => void startCapture()} type="button">
                       <Play className="h-4 w-4" /> Start capturing
                     </button>
@@ -1180,12 +1310,30 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
                 )}
                 {autoStatus === 'saving' && (
                   <p className="flex items-center gap-2 text-[13px] text-stone-600">
-                    <Loader2 className="h-4 w-4 animate-spin" /> Saving to Google Drive… {progress > 0 ? `${Math.round(progress * 100)}%` : ''}
+                    <Loader2 className="h-4 w-4 animate-spin" /> {busy === 'local' && folder ? `Saving to ${folder.name}…` : 'Saving to Google Drive…'} {progress > 0 ? `${Math.round(progress * 100)}%` : ''}
+                  </p>
+                )}
+                {localSaved && folder && (
+                  <p className="flex items-start gap-2 text-[13px] text-stone-600">
+                    <HardDrive className="mt-0.5 h-4 w-4 flex-shrink-0 text-[#405b43]" />
+                    <span>
+                      Saved on this computer: {folder.name} / {localSaved}
+                    </span>
+                  </p>
+                )}
+                {localFailed && folder && (
+                  <p className="rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] leading-relaxed text-amber-800">
+                    The browser needs your OK to save in {folder.name}. Click &ldquo;Save PDF to {folder.name}&rdquo; below.
+                  </p>
+                )}
+                {autoStatus === 'driveFailed' && (
+                  <p className="rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] leading-relaxed text-amber-800">
+                    Couldn&rsquo;t reach Google Drive. The PDF is in your folder; try &ldquo;Save PDF to Google Drive&rdquo; again below.
                   </p>
                 )}
                 {autoStatus === 'downloaded' && (
                   <p className="rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] leading-relaxed text-amber-800">
-                    Couldn&rsquo;t reach Google Drive, so the PDF was downloaded to this computer instead. Try &ldquo;Save PDF to Google Drive&rdquo; again below.
+                    Couldn&rsquo;t save it {autoDrive ? 'to Google Drive' : `to ${folder?.name || 'your folder'}`}, so the PDF was downloaded to this computer instead (your Downloads folder).
                   </p>
                 )}
                 {autoStatus === 'failed' && (
@@ -1210,6 +1358,11 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
                 <button className={primary} disabled={!!busy || !sealed} onClick={() => void downloadPdf()} type="button">
                   {busy === 'pdf' ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowDownToLine className="h-4 w-4" />} Download PDF
                 </button>
+                {folder && (
+                  <button className={secondary} disabled={!!busy || !sealed} onClick={() => void saveToFolder()} type="button">
+                    {busy === 'local' ? <Loader2 className="h-4 w-4 animate-spin" /> : <HardDrive className="h-4 w-4" />} Save PDF to {folder.name}
+                  </button>
+                )}
                 <button className={secondary} disabled={!!busy || !sealed} onClick={() => void saveToDrive()} type="button">
                   {busy === 'drive' ? <Loader2 className="h-4 w-4 animate-spin" /> : <CloudUpload className="h-4 w-4" />} Save PDF to Google Drive
                 </button>
