@@ -8,11 +8,13 @@ export type DriveFileMeta = {id: string; name: string; mimeType?: string; webVie
  * Upload a file to a folder in the signed-in user's Google Drive.
  * Goes through /api/drive/files in 2 MB pieces so each request stays under the hosting body limit.
  */
-export async function uploadToDrive(file: File, folderName: string, onProgress?: (fraction: number) => void): Promise<DriveFileMeta> {
+export async function uploadToDrive(file: File, folder: string | {parentId: string}, onProgress?: (fraction: number) => void): Promise<DriveFileMeta> {
+  // A folder name (made at the top of Drive if missing), or the id of an existing folder
+  const target = typeof folder === 'string' ? {folderName: folder} : {parentId: folder.parentId};
   const initRes = await fetch('/api/drive/files', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({action: 'initiate', name: file.name, type: file.type, folderName, size: file.size}),
+    body: JSON.stringify({action: 'initiate', name: file.name, type: file.type, ...target, size: file.size}),
   });
   const initData = await initRes.json().catch(() => ({}));
   if (!initRes.ok) throw new Error(initData.error || 'Could not start the upload to Google Drive');

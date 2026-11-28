@@ -49,6 +49,7 @@ import {
   DocumentMagnifyingGlassIcon,
   UserPlusIcon,
   ViewfinderCircleIcon,
+  RectangleStackIcon,
 } from '@heroicons/react/24/outline';
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
@@ -96,6 +97,7 @@ const BookmarkListModal = dynamic(() => import('./BookmarkListModal'), {ssr: fal
 const PromptLibraryModal = dynamic(() => import('../PromptLibrary/PromptLibraryModal'), {ssr: false});
 const AudioRecorderModal = dynamic(() => import('./AudioRecorderModal'), {ssr: false});
 const ScrollCaptureModal = dynamic(() => import('./ScrollCaptureModal'), {ssr: false});
+const ScrollCaptureLibrary = dynamic(() => import('./ScrollCaptureLibrary'), {ssr: false});
 const GoogleDriveModal = dynamic(() => import('./GoogleDriveModal'), {ssr: false});
 const CameraModal = dynamic(() => import('./CameraModal'), {ssr: false});
 const AssignWorkWindow = dynamic(() => import('./AssignWorkWindow'), {ssr: false});
@@ -200,6 +202,7 @@ const NotesLayout: React.FC = React.memo(() => {
   const [isDriveOpen, setIsDriveOpen] = useState(false);
   const [isAudioRecorderOpen, setIsAudioRecorderOpen] = useState(false);
   const [isScrollCaptureOpen, setIsScrollCaptureOpen] = useState(false);
+  const [isCaptureLibraryOpen, setIsCaptureLibraryOpen] = useState(false);
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [isAssignWorkOpen, setIsAssignWorkOpen] = useState(false);
   const [isTasksWindowOpen, setIsTasksWindowOpen] = useState(false);
@@ -1393,6 +1396,7 @@ const NotesLayout: React.FC = React.memo(() => {
       {label: 'Note reminders', Icon: BellAlertIcon, action: handleOpenToDoList},
       {label: 'Record audio', Icon: MicrophoneIcon, action: () => setIsAudioRecorderOpen(true)},
       {label: 'Scroll capture', Icon: ViewfinderCircleIcon, action: () => setIsScrollCaptureOpen(true)},
+      {label: 'Saved captures', Icon: RectangleStackIcon, action: () => setIsCaptureLibraryOpen(true)},
       {label: 'Rewrite', Icon: PencilSquareIcon, action: handleOpenRewrite},
       {label: 'Image extraction', Icon: PhotoIcon, action: handleOpenImageExtract},
       {label: 'Assessment', Icon: ClipboardDocumentCheckIcon, action: handleOpenAssessment},
@@ -1688,6 +1692,7 @@ const NotesLayout: React.FC = React.memo(() => {
                   {label: 'Bookmarks', Icon: BookmarkIcon, action: () => setIsBookmarksOpen(true)},
                   {label: 'Contacts', Icon: UserGroupIcon, action: handleOpenContactList},
                   {label: 'Scroll capture', Icon: ViewfinderCircleIcon, action: () => setIsScrollCaptureOpen(true)},
+                  {label: 'Captures', Icon: RectangleStackIcon, action: () => setIsCaptureLibraryOpen(true)},
                 ].map(({label, Icon, action}) => (
                   <button className={styles.quickTool} key={label} onClick={action} title={label === 'Prompt library' ? 'Prompt library (Alt+P)' : label}>
                     <Icon />
@@ -2209,7 +2214,26 @@ const NotesLayout: React.FC = React.memo(() => {
         {executiveMounted && <ExecutiveModal isOpen={isExecutiveModalOpen} onClose={() => setIsExecutiveModalOpen(false)} />}
         {calendarMounted && <GoogleCalendarModal isOpen={isCalendarOpen} onClose={() => setIsCalendarOpen(false)} />}
         {driveMounted && <GoogleDriveModal isOpen={isDriveOpen} onClose={() => setIsDriveOpen(false)} />}
-        {isScrollCaptureOpen && <ScrollCaptureModal isOpen onClose={() => setIsScrollCaptureOpen(false)} />}
+        {isScrollCaptureOpen && (
+          <ScrollCaptureModal
+            isOpen
+            onClose={() => setIsScrollCaptureOpen(false)}
+            onOpenLibrary={() => {
+              setIsScrollCaptureOpen(false);
+              setIsCaptureLibraryOpen(true);
+            }}
+          />
+        )}
+        {isCaptureLibraryOpen && (
+          <ScrollCaptureLibrary
+            isOpen
+            onClose={() => setIsCaptureLibraryOpen(false)}
+            onNewCapture={() => {
+              setIsCaptureLibraryOpen(false);
+              setIsScrollCaptureOpen(true);
+            }}
+          />
+        )}
         <AudioRecorderModal
           isOpen={isAudioRecorderOpen}
           onClose={() => setIsAudioRecorderOpen(false)}

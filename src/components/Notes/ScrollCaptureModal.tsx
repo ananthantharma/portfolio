@@ -5,7 +5,7 @@
 // and get one clean PDF. The frames are stitched by finding how far the content moved
 // (src/lib/scrollStitch.ts). A small floating window (Document Picture-in-Picture) keeps
 // the controls on screen while you scroll the other app.
-import {ArrowDownToLine, CheckCircle2, CloudUpload, Crop, ExternalLink, Loader2, MonitorUp, Pause, Play, RotateCcw, Square, X} from 'lucide-react';
+import {ArrowDownToLine, CheckCircle2, CloudUpload, Crop, ExternalLink, FolderOpen, Loader2, MonitorUp, Pause, Play, RotateCcw, Square, X} from 'lucide-react';
 import {PDFDocument} from 'pdf-lib';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -17,6 +17,11 @@ const GREEN = '#405b43';
 const TICK_MS = 120;
 const TILE_H = 4000;
 const DRIVE_FOLDER = 'Scroll captures';
+const AUTO_KEY = 'SCROLL_CAPTURE_AUTO_DRIVE';
+/** Frames in a row that can't be read before the capture counts as broken (~2 s). */
+const MAX_FAILED_FRAMES = 16;
+/** How long the shared window may stay a different size before the capture stops (ms). */
+const RESIZE_GRACE = 5000;
 
 type Phase = 'intro' | 'select' | 'capturing' | 'paused' | 'done';
 type PageSize = 'letter' | 'a4' | 'long';
@@ -137,7 +142,7 @@ function saveBlob(blob: Blob, name: string) {
 const stamp = () => {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}`;
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}`;
 };
 
 // A timer in a worker keeps ticking at full speed while this tab sits behind the app you're scrolling
@@ -193,7 +198,7 @@ async function openPip(onPause: () => void, onStop: () => void, onClosed: () => 
   }
 }
 
-export default function ScrollCaptureModal({isOpen, onClose}: {isOpen: boolean; onClose: () => void}) {
+export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {isOpen: boolean; onClose: () => void; onOpenLibrary?: () => void}) {
   const [mounted, setMounted] = useState(false);
   const [phase, setPhase] = useState<Phase>('intro');
   const [error, setError] = useState('');
@@ -207,6 +212,10 @@ export default function ScrollCaptureModal({isOpen, onClose}: {isOpen: boolean; 
   const [busy, setBusy] = useState<'' | 'pdf' | 'drive' | 'png'>('');
   const [progress, setProgress] = useState(0);
   const [driveLink, setDriveLink] = useState('');
+  // Save to Drive by itself when a capture ends, normally or because something went wrong
+  const [autoDrive, setAutoDrive] = useState(true);
+  const [autoStatus, setAutoStatus] = useState<'' | 'saving' | 'saved' | 'downloaded' | 'failed'>('');
+  const [stopReason, setStopReason] = useState('');
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const previewRef = useRef<HTMLCanvasElement>(null);
@@ -224,8 +233,26 @@ export default function ScrollCaptureModal({isOpen, onClose}: {isOpen: boolean; 
   const busyTickRef = useRef(false);
   const phaseRef = useRef<Phase>('intro');
   const warnTimer = useRef<ReturnType<typeof setTimeout>>();
+  const failedFramesRef = useRef(0);
+  const resizedSinceRef = useRef(0);
+  const autoRanRef = useRef(false);
 
-  useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    setMounted(true);
+    try {
+      setAutoDrive(localStorage.getItem(AUTO_KEY) !== '0');
+    } catch {
+      /* private mode: keep the default */
+    }
+  }, []);
+  const changeAutoDrive = (on: boolean) => {
+    setAutoDrive(on);
+    try {
+      localStorage.setItem(AUTO_KEY, on ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+  };
   useEffect(() => {
     phaseRef.current = phase;
   }, [phase]);
@@ -267,6 +294,11 @@ export default function ScrollCaptureModal({isOpen, onClose}: {isOpen: boolean; 
     setError('');
     setDriveLink('');
     setProgress(0);
+    setAutoStatus('');
+    setStopReason('');
+    autoRanRef.current = false;
+    failedFramesRef.current = 0;
+    resizedSinceRef.current = 0;
     setPhase('intro');
   }, [closePip, stopStream, stopTicker]);
 
@@ -358,11 +390,28 @@ export default function ScrollCaptureModal({isOpen, onClose}: {isOpen: boolean; 
     if (busyTickRef.current || phaseRef.current !== 'capturing') return;
     busyTickRef.current = true;
     try {
-      const img = await grabCropped();
+      let img: Awaited<ReturnType<typeof grabCropped>> = null;
+      try {
+        img = await grabCropped();
+      } catch {
+        img = null;
+      }
       const strip = stripRef.current;
       const prev = prevRef.current;
-      if (!img || !strip || !prev) return;
-      if (img === 'resized') return flashWarn('The window changed size. Put it back, or stop and start again.');
+      if (!strip || !prev) return;
+      if (!img) {
+        // The shared window can't be read any more: stop and keep what we have
+        if (++failedFramesRef.current >= MAX_FAILED_FRAMES) finishRef.current({early: true, reason: 'The shared window stopped sending pictures.'});
+        return;
+      }
+      failedFramesRef.current = 0;
+      if (img === 'resized') {
+        const now = Date.now();
+        if (!resizedSinceRef.current) resizedSinceRef.current = now;
+        if (now - resizedSinceRef.current > RESIZE_GRACE) return finishRef.current({early: true, reason: 'The shared window changed size.'});
+        return flashWarn('The window changed size. Put it back within a few seconds, or the capture stops and saves.');
+      }
+      resizedSinceRef.current = 0;
       const crop = cropRef.current!;
       const gray = toGray(img.data, crop.w, crop.h, crop.w > 200 ? 24 : 0);
       const m = matchFrames(prev, gray);
@@ -379,14 +428,22 @@ export default function ScrollCaptureModal({isOpen, onClose}: {isOpen: boolean; 
   }, [flashWarn, grabCropped, updateStatus]);
 
   // ── Steps ──
-  const finish = useCallback(() => {
-    if (phaseRef.current !== 'capturing' && phaseRef.current !== 'paused') return;
-    stopTicker();
-    closePip();
-    stopStream();
-    setName(n => n || `Scroll capture ${stamp()}`);
-    setPhase('done');
-  }, [closePip, stopStream, stopTicker]);
+  const finish = useCallback(
+    (how: {early?: boolean; reason?: string} = {}) => {
+      if (phaseRef.current !== 'capturing' && phaseRef.current !== 'paused') return;
+      phaseRef.current = 'done';
+      stopTicker();
+      closePip();
+      stopStream();
+      setStopReason(how.reason || '');
+      // A fresh name per capture, so captures never share a file name in Drive
+      setName(`${stamp()}${how.early ? ' (stopped early)' : ''}`);
+      setPhase('done');
+    },
+    [closePip, stopStream, stopTicker],
+  );
+  const finishRef = useRef(finish);
+  finishRef.current = finish;
 
   const chooseWindow = async () => {
     setError('');
@@ -402,7 +459,7 @@ export default function ScrollCaptureModal({isOpen, onClose}: {isOpen: boolean; 
       const IC = (window as unknown as {ImageCapture?: new (t: MediaStreamTrack) => ImageCaptureLike}).ImageCapture;
       grabberRef.current = IC ? new IC(track) : null;
       track.addEventListener('ended', () => {
-        if (phaseRef.current === 'capturing' || phaseRef.current === 'paused') finish();
+        if (phaseRef.current === 'capturing' || phaseRef.current === 'paused') finishRef.current({reason: 'Screen sharing ended.'});
         else if (phaseRef.current === 'select') resetAll();
       });
       setBox(null);
@@ -421,12 +478,12 @@ export default function ScrollCaptureModal({isOpen, onClose}: {isOpen: boolean; 
     // The floating window must open straight from the click
     const pip = await openPip(
       () => togglePauseRef.current(),
-      () => finish(),
+      () => finishRef.current(),
       () => {
         if (pipRef.current) {
           pipRef.current = null;
           setPipOpen(false);
-          finish();
+          finishRef.current();
         }
       },
     );
@@ -506,7 +563,16 @@ export default function ScrollCaptureModal({isOpen, onClose}: {isOpen: boolean; 
     }
   }, [phase]);
 
-  const fileName = (ext: string) => `${(name.trim() || `Scroll capture ${stamp()}`).replace(/[\\/:*?"<>|]+/g, '-')}.${ext}`;
+  // Each save gets a folder of its own inside "Scroll captures", named like the file (date and time until renamed)
+  const uploadCapture = async (pdf: Blob) => {
+    const base = fileName('pdf').replace(/\.pdf$/, '');
+    const res = await fetch('/api/scroll-captures', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action: 'create', name: base})});
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.folder?.id) throw new Error(data.error || 'Could not make the capture folder');
+    await uploadToDrive(new File([pdf], `${base}.pdf`, {type: 'application/pdf'}), {parentId: data.folder.id}, setProgress);
+    return (data.folder.webViewLink as string) || `https://drive.google.com/drive/folders/${data.folder.id}`;
+  };
+  const fileName = (ext: string) => `${(name.trim() || stamp()).replace(/[\\/:*?"<>|]+/g, '-')}.${ext}`;
   const makePdf = async () => {
     const strip = stripRef.current!;
     const bytes = await buildPdf(strip, size, setProgress);
@@ -530,8 +596,8 @@ export default function ScrollCaptureModal({isOpen, onClose}: {isOpen: boolean; 
     try {
       const pdf = await makePdf();
       setProgress(0);
-      const meta = await uploadToDrive(new File([pdf], fileName('pdf'), {type: 'application/pdf'}), DRIVE_FOLDER, setProgress);
-      setDriveLink(meta.webViewLink || `https://drive.google.com/file/d/${meta.id}/view`);
+      setDriveLink(await uploadCapture(pdf));
+      setAutoStatus('saved');
     } catch (e) {
       setError(e instanceof Error && e.message ? `Could not save to Google Drive: ${e.message}` : 'Could not save to Google Drive.');
     } finally {
@@ -539,6 +605,56 @@ export default function ScrollCaptureModal({isOpen, onClose}: {isOpen: boolean; 
       setProgress(0);
     }
   };
+  // Runs once when a capture ends: Drive first; if Drive can't be reached, the file lands on this computer instead
+  const autoSave = async () => {
+    const strip = stripRef.current;
+    if (!strip || !strip.total) return;
+    setBusy('drive');
+    setAutoStatus('saving');
+    let pdf: Blob | null = null;
+    try {
+      pdf = await makePdf();
+      setProgress(0);
+      setDriveLink(await uploadCapture(pdf));
+      setAutoStatus('saved');
+    } catch {
+      try {
+        if (pdf) saveBlob(pdf, fileName('pdf'));
+        else {
+          const c = canvasOf(strip.width, Math.min(strip.total, 16000));
+          strip.draw(c.getContext('2d')!, 0, c.height);
+          const png: Blob | null = await new Promise(r => c.toBlob(r, 'image/png'));
+          if (!png) throw new Error('no image');
+          saveBlob(png, fileName('png'));
+        }
+        setAutoStatus('downloaded');
+      } catch {
+        setAutoStatus('failed');
+      }
+    } finally {
+      setBusy('');
+      setProgress(0);
+    }
+  };
+  const autoSaveRef = useRef(autoSave);
+  autoSaveRef.current = autoSave;
+  useEffect(() => {
+    if (phase !== 'done' || !autoDrive || autoRanRef.current) return;
+    autoRanRef.current = true;
+    void autoSaveRef.current();
+  }, [autoDrive, phase]);
+
+  // Leaving the page mid-capture (or mid-save) would lose the capture
+  useEffect(() => {
+    if (!(phase === 'capturing' || phase === 'paused' || busy)) return;
+    const warnLeave = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warnLeave);
+    return () => window.removeEventListener('beforeunload', warnLeave);
+  }, [busy, phase]);
+
   const downloadPng = async () => {
     const strip = stripRef.current!;
     setBusy('png');
@@ -596,9 +712,9 @@ export default function ScrollCaptureModal({isOpen, onClose}: {isOpen: boolean; 
           <button
             aria-label="Close"
             className="flex h-9 w-9 items-center justify-center rounded-lg text-stone-400 hover:bg-stone-100 hover:text-stone-700 disabled:opacity-40"
-            disabled={live}
+            disabled={live || !!busy}
             onClick={onClose}
-            title={live ? 'Stop the capture first' : 'Close'}
+            title={live ? 'Stop the capture first' : busy ? 'Saving…' : 'Close'}
             type="button">
             <X className="h-5 w-5" />
           </button>
@@ -611,7 +727,7 @@ export default function ScrollCaptureModal({isOpen, onClose}: {isOpen: boolean; 
               <div>
                 <h3 className="font-[Georgia,'Times_New_Roman',serif] text-[28px] leading-tight tracking-[-0.02em] text-stone-900">Turn a long scrolling window into one PDF</h3>
                 <p className="mt-2 text-[14px] leading-relaxed text-stone-500">
-                  For chat threads, reports and apps that won&rsquo;t print properly. Nothing is installed and nothing leaves your computer until you choose to save it.
+                  For chat threads, reports and apps that won&rsquo;t print properly. Nothing to install. When a capture ends, or stops because of a problem, the PDF is saved to your Google Drive in &ldquo;{DRIVE_FOLDER}&rdquo;, each capture in a folder of its own.
                 </p>
               </div>
               <ol className="space-y-3 text-[13.5px] text-stone-600">
@@ -629,9 +745,16 @@ export default function ScrollCaptureModal({isOpen, onClose}: {isOpen: boolean; 
                 </li>
               </ol>
               {supported ? (
-                <button className={`${primary} self-start`} onClick={() => void chooseWindow()} type="button">
-                  <MonitorUp className="h-4 w-4" /> Choose a window
-                </button>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button className={primary} onClick={() => void chooseWindow()} type="button">
+                    <MonitorUp className="h-4 w-4" /> Choose a window
+                  </button>
+                  {onOpenLibrary && (
+                    <button className={secondary} onClick={onOpenLibrary} type="button">
+                      <FolderOpen className="h-4 w-4" /> Saved captures
+                    </button>
+                  )}
+                </div>
               ) : (
                 <p className="rounded-lg bg-amber-50 px-3 py-2 text-[13px] text-amber-800">This browser can&rsquo;t share other windows. Use Chrome or Edge on a computer.</p>
               )}
@@ -673,6 +796,13 @@ export default function ScrollCaptureModal({isOpen, onClose}: {isOpen: boolean; 
                     <button className={secondary} onClick={() => setBox({x: 0, y: 0, w: 1, h: 1})} type="button">
                       Use the whole window
                     </button>
+                    <label className="flex cursor-pointer items-start gap-2 text-[13px] text-stone-700">
+                      <input checked={autoDrive} className="mt-0.5 h-4 w-4 accent-[#405b43]" onChange={e => changeAutoDrive(e.target.checked)} type="checkbox" />
+                      <span>
+                        Save to Google Drive when it ends
+                        <span className="block text-[12px] text-stone-500">Also if the capture stops because of a problem. Folder: {DRIVE_FOLDER}</span>
+                      </span>
+                    </label>
                     <button className={primary} disabled={!box} onClick={() => void startCapture()} type="button">
                       <Play className="h-4 w-4" /> Start capturing
                     </button>
@@ -706,7 +836,7 @@ export default function ScrollCaptureModal({isOpen, onClose}: {isOpen: boolean; 
                         {phase === 'paused' ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
                         {phase === 'paused' ? 'Resume' : 'Pause'}
                       </button>
-                      <button className={`${primary} flex-[1.4]`} onClick={finish} type="button">
+                      <button className={`${primary} flex-[1.4]`} onClick={() => finish()} type="button">
                         <Square className="h-3.5 w-3.5" /> Stop and save
                       </button>
                     </div>
@@ -729,6 +859,24 @@ export default function ScrollCaptureModal({isOpen, onClose}: {isOpen: boolean; 
                     {(strip?.total || 0).toLocaleString()} px tall · {pages} page{pages === 1 ? '' : 's'}
                   </p>
                 </div>
+                {stopReason && (
+                  <p className="rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] leading-relaxed text-amber-800">
+                    {stopReason} The capture stopped and everything up to that point is kept.
+                  </p>
+                )}
+                {autoStatus === 'saving' && (
+                  <p className="flex items-center gap-2 text-[13px] text-stone-600">
+                    <Loader2 className="h-4 w-4 animate-spin" /> Saving to Google Drive…
+                  </p>
+                )}
+                {autoStatus === 'downloaded' && (
+                  <p className="rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] leading-relaxed text-amber-800">
+                    Couldn&rsquo;t reach Google Drive, so the file was downloaded to this computer instead. Try &ldquo;Save PDF to Google Drive&rdquo; again below.
+                  </p>
+                )}
+                {autoStatus === 'failed' && (
+                  <p className="rounded-lg bg-red-50 px-3 py-2 text-[12.5px] leading-relaxed text-red-700">Couldn&rsquo;t save the capture automatically. Use the buttons below.</p>
+                )}
                 <label className="flex flex-col gap-1 text-[12px] text-stone-500">
                   File name
                   <input className="h-9 rounded-lg border border-stone-200 bg-white px-3 text-[13px] text-stone-800 outline-none focus:border-[#7d9b70]" onChange={e => setName(e.target.value)} value={name} />
@@ -761,8 +909,13 @@ export default function ScrollCaptureModal({isOpen, onClose}: {isOpen: boolean; 
                 )}
                 {driveLink && (
                   <a className="flex items-center gap-2 text-[13px] text-[#405b43] hover:underline" href={driveLink} rel="noopener noreferrer" target="_blank">
-                    <ExternalLink className="h-4 w-4" /> Saved in Drive, in {DRIVE_FOLDER}
+                    <ExternalLink className="h-4 w-4" /> Saved in Drive, in its own folder
                   </a>
+                )}
+                {onOpenLibrary && (
+                  <button className="flex items-center gap-2 self-start text-[13px] text-stone-600 hover:text-stone-900" disabled={!!busy} onClick={onOpenLibrary} type="button">
+                    <FolderOpen className="h-4 w-4" /> All saved captures
+                  </button>
                 )}
                 <button className="flex items-center gap-2 self-start text-[12px] text-stone-500 hover:text-stone-800" onClick={resetAll} type="button">
                   <RotateCcw className="h-3.5 w-3.5" /> New capture
