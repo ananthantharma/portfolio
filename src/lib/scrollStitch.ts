@@ -73,6 +73,9 @@ export function bandTexture(g: Gray, y: number, rows: number, step = 2): number 
   return Math.sqrt(Math.max(0, sq / n - mean * mean));
 }
 
+/** A row this close (mean difference) is the same line. Loose enough for text redrawn a little differently. */
+const ROW_OK = 8;
+
 /** Rows of a frame with real detail (text, rules, pictures), every other row. Blank rows match anything, so they prove nothing. */
 function detailRows(g: Gray): number[] {
   const out: number[] = [];
@@ -80,8 +83,18 @@ function detailRows(g: Gray): number[] {
   return out;
 }
 
-/** A row this close (mean difference) is the same line. Loose enough for text redrawn a little differently. */
-const ROW_OK = 8;
+/** Does this view show anything at all (a few rows of text or lines), or only blank paper? */
+export function hasDetail(g: Gray, need = 3): boolean {
+  let found = 0;
+  for (let y = 0; y < g.h; y += 3) if (bandTexture(g, y, 1, 4) >= MIN_TEXTURE && ++found >= need) return true;
+  return false;
+}
+
+/** The first row with anything on it (-1 for blank paper). */
+export function firstDetailRow(g: Gray): number {
+  for (let y = 0; y < g.h; y++) if (bandTexture(g, y, 1, 2) >= MIN_TEXTURE / 2) return y;
+  return -1;
+}
 /** Share of rows allowed to disagree: a header that stays put, a row lit up under the pointer, a caret, an animation. */
 const MAX_BAD = 0.35;
 
@@ -95,10 +108,10 @@ export function matchOverlap(prev: Gray, curr: Gray): {delta: number; mad: numbe
   const rowsP = detailRows(prev);
   const fits: {d: number; score: number; mad: number}[] = [];
   let first = 0;
-  for (let d = 0; d < h - 16; d++) {
+  for (let d = 0; d < h - 8; d++) {
     while (first < rowsP.length && rowsP[first] < d) first++;
     const n = rowsP.length - first;
-    if (n < 10) break; // too little left in common to be sure of anything
+    if (n < 4) break; // too little left in common to be sure of anything
     const differs = (i: number) => bandMad(prev, rowsP[i], curr, rowsP[i] - d, 1, 4) > ROW_OK;
     // A quick look at 16 rows spread over the overlap rules out almost every wrong distance
     let probeBad = 0;
@@ -199,16 +212,21 @@ export function matchFrames(prev: Gray, curr: Gray, noise?: number, thorough = t
     for (let y = from; from >= to ? y >= to : y <= to; y += from >= to ? -1 : 1) yield y;
   };
 
-  // Scrolling down (the usual case): a band near the bottom of prev shows up higher in curr
-  const low = pickTemplate(h - margin - band, Math.floor(h * 0.3));
-  if (low.t < 0 || low.texture < MIN_TEXTURE) return {kind: 'blank', delta: 0, mad: Infinity};
-  // Screen captures are lossless, so a real match is close to exact
-  const limit = Math.min(MAX_MAD, Math.max(1.5, low.texture * 0.15));
-  const down = locate(low.t, rows(low.t, 0), limit);
-  if (down.y >= 0) {
-    const delta = low.t - down.y;
-    if (delta < 2) return {kind: 'same', delta: 0, mad: down.mad};
-    if (overlapAgrees(delta, down.mad)) return {kind: 'down', delta, mad: down.mad};
+  // Scrolling down (the usual case): a band of prev, as low as possible, shows up higher in curr.
+  // The whole frame is searched: at the end of a page the last lines sit near the top with blank paper below.
+  // (A band with only a line or two of small print is too faint here; the sturdier search below handles it.)
+  const low = pickTemplate(h - margin - band, 0);
+  let downMad = Infinity;
+  if (low.t >= 0 && low.texture >= MIN_TEXTURE) {
+    // Screen captures are lossless, so a real match is close to exact
+    const limit = Math.min(MAX_MAD, Math.max(1.5, low.texture * 0.15));
+    const down = locate(low.t, rows(low.t, 0), limit);
+    downMad = down.mad;
+    if (down.y >= 0) {
+      const delta = low.t - down.y;
+      if (delta < 2) return {kind: 'same', delta: 0, mad: down.mad};
+      if (overlapAgrees(delta, down.mad)) return {kind: 'down', delta, mad: down.mad};
+    }
   }
 
   // Scrolling back up: a band near the top of prev shows up lower in curr. Nothing new to keep.
@@ -221,7 +239,8 @@ export function matchFrames(prev: Gray, curr: Gray, noise?: number, thorough = t
     const o = matchOverlap(prev, curr);
     if (o.delta >= 0) return o.delta < 2 ? {kind: 'same', delta: 0, mad: o.mad} : {kind: 'down', delta: o.delta, mad: o.mad};
   }
-  return {kind: 'lost', delta: 0, mad: down.mad};
+  if (!hasDetail(prev)) return {kind: 'blank', delta: 0, mad: Infinity}; // prev is blank paper: nothing to measure by
+  return {kind: 'lost', delta: 0, mad: downMad};
 }
 
 /** Which row of an RGBA block is the best place to cut a page: the emptiest row, as close to the bottom as possible.

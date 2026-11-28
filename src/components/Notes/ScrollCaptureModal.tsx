@@ -15,7 +15,7 @@ import {createPortal} from 'react-dom';
 
 import {uploadToDrive} from '@/lib/driveTransfer';
 import {buildPdf, canvasOf, captureDb, pagePlan, PAGES, type PageSize, type SessionMeta, Strip} from '@/lib/scrollCaptureStore';
-import {type Gray, matchFrames, toGray} from '@/lib/scrollStitch';
+import {firstDetailRow, type Gray, hasDetail, matchFrames, toGray} from '@/lib/scrollStitch';
 
 const GREEN = '#405b43';
 const TICK_MS = 120;
@@ -178,6 +178,7 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
   const historyRef = useRef<{gray: Gray; bottom: number}[]>([]); // earlier views, and the strip row their bottom edge is at
   const skipsRef = useRef(0);
   const oldViewRef = useRef<Gray | null>(null); // the last view found to be content we already have
+  const sawBlankRef = useRef(false); // only blank paper went by since the last kept view (the space between pages)
   const phaseRef = useRef<Phase>('intro');
   const sizeRef = useRef<PageSize>('letter');
   const autoDriveRef = useRef(true);
@@ -452,6 +453,7 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
   /** This view is now the newest part of the strip: match the next frame against it, and remember it for catching up. */
   const keep = useCallback((gray: Gray) => {
     prevRef.current = gray;
+    sawBlankRef.current = false;
     const strip = stripRef.current;
     if (!strip) return;
     const hist = historyRef.current;
@@ -553,11 +555,30 @@ export default function ScrollCaptureModal({isOpen, onClose, onOpenLibrary}: {is
       timers.lostSince = 0;
       return updateStatus();
     }
-    if (m.kind !== 'lost' && !timers.lostSince) {
+    // Blank paper (the end of a page, the gap between pages): nothing to add or measure. Wait for the next lines.
+    if (!hasDetail(gray)) {
+      sawBlankRef.current = true;
+      return;
+    }
+    if (m.kind === 'blank') sawBlankRef.current = true; // the last kept view was blank paper itself
+    if (m.kind !== 'lost' && m.kind !== 'blank' && !timers.lostSince) {
       if (m.kind === 'up') flashWarn('Scrolling up. Nothing new to add.');
       return;
     }
-    if (m.kind === 'same' || m.kind === 'blank') return; // nothing changed since the last try
+    if (m.kind === 'same') return; // nothing changed since the last try
+
+    // New lines after blank paper: only blank space went by, so carry straight on, nothing missed.
+    // The blank top of this view is more of the same paper (some of it already kept), so start just above the new lines.
+    // Earlier views aren't consulted here: every page has the same page bar and footer, which would look like old content.
+    if (sawBlankRef.current) {
+      const from = Math.max(0, firstDetailRow(gray) - 32);
+      strip.append(work, from, crop.h - from);
+      keep(gray);
+      oldViewRef.current = null;
+      timers.lostSince = 0;
+      flashWarn('');
+      return updateStatus();
+    }
 
     // Lost the last view (a fast scroll, or a jump). Look for this view among earlier ones.
     const old = oldViewRef.current;
