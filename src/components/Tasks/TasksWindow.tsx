@@ -159,13 +159,14 @@ const EXPANDED_KEY = 'TASKS_EXPANDED';
 const CATEGORY_TAB_KEY = 'TASKS_CATEGORY_TAB';
 // List view columns: 0 = My tasks | Vendors, projects & people; 1–4 = your own columns, groups placed where you drag them
 const LAYOUT_KEY = 'TASKS_LIST_COLUMNS_V1';
-type ColumnLayout = {count: number; cols: Partial<Record<GroupBy, string[][]>>};
+// cols: where each group sits; moved: the groups you placed yourself (the rest follow their home column)
+type ColumnLayout = {count: number; cols: Partial<Record<GroupBy, string[][]>>; moved?: Partial<Record<GroupBy, string[]>>};
 const LAYOUTS: {count: number; label: string; title: string}[] = [
-  {count: 0, label: 'Mine | Linked', title: 'My tasks on the left; tasks linked to a vendor, project or person on the right'},
+  {count: 0, label: 'Mine | Linked', title: 'My tasks on the left; tasks linked to a vendor, project or person on the right. Drag a group to move it.'},
   {count: 1, label: '1', title: 'One column'},
   {count: 2, label: '2', title: 'Two columns: drag groups between them'},
-  {count: 3, label: '3', title: 'Three columns: drag groups between them'},
-  {count: 4, label: '4', title: 'Four columns: drag groups between them'},
+  {count: 3, label: '3', title: 'Three columns: my tasks, projects, then vendors & people. Drag groups to move them.'},
+  {count: 4, label: '4', title: 'Four columns: my tasks, projects, vendors, people. Drag groups to move them.'},
 ];
 type CategoryTab = TaskBucket | 'all';
 const isOpenTask = (t: Task) => !t.isArchived && statusOf(t) !== 'done';
@@ -476,14 +477,23 @@ export default function TasksWindow({
     return lanesFor(boardBy, list, true).filter(l => !(boardBy === 'category' && catTab !== 'all' && l.key !== catTab) && !(boardBy === 'category' && scope.kind === 'bucket' && l.key !== scope.key) && !(boardBy === 'project' && scope.kind === 'group' && l.key !== scope.key));
   }, [boardBy, visible, live, scope, query, allGroupKeys, categories, catTab]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** Your own columns: groups where you put them, new ones in the shortest column. */
-  const arranged = useMemo(() => {
-    if (!custom) return [] as Lane[][];
-    const n = layout.count;
-    const byKey = new Map(mineSections.map(sec => [sec.key, sec]));
+  // Every group, whichever side it's on (moving one out of Mine | Linked starts your own columns)
+  const allSections = useMemo(() => (split ? lanesFor(groupBy, visible, false) : mineSections), [split, groupBy, visible, mineSections, categories]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Where a group goes until you move it: your own tasks first, then projects, vendors and people in their own columns. */
+  const homeColumn = (sec: Lane, n: number): number | null => {
+    if (n < 2) return 0;
+    if (groupBy !== 'project') return null;
+    if (sec.kind === 'mine' || sec.kind === 'none') return 0;
+    if (n === 2) return 1;
+    if (n === 3) return sec.kind === 'project' ? 1 : 2;
+    return sec.kind === 'project' ? 1 : sec.kind === 'vendor' ? 2 : 3;
+  };
+  /** Your own columns: groups where you put them; the rest in their home column (or the shortest one). */
+  const arrangeFor = (n: number, saved: string[][]) => {
+    const byKey = new Map(allSections.map(sec => [sec.key, sec]));
     const cols: Lane[][] = Array.from({length: n}, () => []);
     const placed = new Set<string>();
-    (layout.cols[groupBy] || []).forEach((keys, i) =>
+    saved.forEach((keys, i) =>
       keys.forEach(k => {
         const sec = byKey.get(k);
         if (sec && !placed.has(k)) {
@@ -493,31 +503,45 @@ export default function TasksWindow({
       }),
     );
     const weight = (c: Lane[]) => c.reduce((sum, sec) => sum + sec.tasks.length + 2, 0);
-    mineSections.forEach(sec => {
+    allSections.forEach(sec => {
       if (placed.has(sec.key)) return;
-      const target = cols.reduce((best, c, i) => (weight(c) < weight(cols[best]) ? i : best), 0);
-      cols[target].push(sec);
+      const home = homeColumn(sec, n);
+      cols[home ?? cols.reduce((best, c, i) => (weight(c) < weight(cols[best]) ? i : best), 0)].push(sec);
     });
     return cols;
-  }, [custom, layout, groupBy, mineSections]);
+  };
+  const arranged = useMemo(() => (custom ? arrangeFor(layout.count, layout.cols[groupBy] || []) : []), [custom, layout, groupBy, allSections]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Groups can be moved in your own columns, and in Mine | Linked (the first move turns it into two columns of your own)
+  const movable = custom || split;
   const saveLayout = (next: ColumnLayout) => {
     setLayoutState(next);
     write(LAYOUT_KEY, next);
   };
+  /** A different number of columns: groups you moved keep their place, the rest go back to their home column. */
+  const setColumnCount = (count: number) => {
+    const cols: ColumnLayout['cols'] = {};
+    (Object.keys(layout.cols) as GroupBy[]).forEach(g => {
+      const keep = new Set(layout.moved?.[g] || []);
+      if (keep.size) cols[g] = (layout.cols[g] || []).map(c => c.filter(k => keep.has(k)));
+    });
+    saveLayout({count, cols, moved: layout.moved});
+  };
   /** Put a group in a column, above `before` (or at the end). Groups not showing right now keep their place. */
   const moveSection = (key: string, to: number, before: string | null) => {
     if (before === key) return;
-    const n = layout.count;
-    const next = arranged.map(c => c.map(sec => sec.key).filter(k => k !== key));
+    const n = custom ? layout.count : 2;
+    const saved = custom ? layout.cols[groupBy] || [] : [];
+    const next = (custom ? arranged : arrangeFor(2, [])).map(c => c.map(sec => sec.key).filter(k => k !== key));
     const target = next[to];
     const at = before ? target.indexOf(before) : -1;
     target.splice(at < 0 ? target.length : at, 0, key);
-    (layout.cols[groupBy] || []).forEach((keys, i) =>
+    saved.forEach((keys, i) =>
       keys.forEach(k => {
         if (!next.some(c => c.includes(k))) next[Math.min(i, n - 1)].push(k);
       }),
     );
-    saveLayout({...layout, cols: {...layout.cols, [groupBy]: next}});
+    const moved = [...new Set([...(layout.moved?.[groupBy] || []), key])];
+    saveLayout({count: n, cols: {...layout.cols, [groupBy]: next}, moved: {...layout.moved, [groupBy]: moved}});
   };
 
   /* ── actions ── */
@@ -888,8 +912,17 @@ export default function TasksWindow({
   const allSectionKeys = split
     ? [...mineSections.map(sec => sectionKey('mine', sec.key)), ...linkedSections.map(sec => sectionKey('linked', sec.key))]
     : mineSections.map(sec => sectionKey('all', sec.key));
+  // A column of your own is titled by what's in it (Projects, Vendors & People, …) when grouped by project
+  const KIND_TITLE: Record<string, string> = {mine: 'My tasks', none: 'My tasks', project: 'Projects', vendor: 'Vendors', person: 'People'};
+  const titleOf = (sections: Lane[]) => {
+    if (groupBy !== 'project') return '';
+    const order = ['My tasks', 'Projects', 'Vendors', 'People'];
+    const names = [...new Set(sections.map(sec => KIND_TITLE[sec.kind]).filter(Boolean))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    if (names.length === 3 && !names.includes('My tasks')) return 'Vendors, projects & people';
+    return names.length && names.length <= 2 ? names.join(' & ') : '';
+  };
   const columns = custom
-    ? arranged.map((sections, i) => ({side: `col${i}`, title: '', Icon: Inbox, sections, empty: ''}))
+    ? arranged.map((sections, i) => ({side: `col${i}`, title: titleOf(sections), Icon: titleOf(sections) === 'My tasks' ? Inbox : Layers, sections, empty: ''}))
     : split
       ? [
           {side: 'mine', title: 'My tasks', Icon: Inbox, sections: mineSections, empty: 'Nothing of your own in this view.'},
@@ -1218,14 +1251,14 @@ export default function TasksWindow({
                           aria-pressed={layout.count === l.count}
                           className={`min-w-[28px] rounded-md px-2 py-0.5 text-[12px] font-semibold tabular-nums ${layout.count === l.count ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
                           key={l.count}
-                          onClick={() => saveLayout({...layout, count: l.count})}
+                          onClick={() => setColumnCount(l.count)}
                           title={l.title}
                           type="button">
                           {l.label}
                         </button>
                       ))}
                     </div>
-                    {custom && mineSections.some(sec => sec.label) && <span className="hidden font-normal text-slate-400 lg:inline">Drag a group by its heading to move it</span>}
+                    {movable && allSections.some(sec => sec.label) && <span className="hidden font-normal text-slate-400 lg:inline">Drag a group by its heading to move it</span>}
                   </div>
                   <span className="font-normal text-slate-400">Groups:</span>
                   <button className="hover:text-slate-700" onClick={() => setManyCollapsed(allSectionKeys, true)} type="button">
@@ -1255,7 +1288,7 @@ export default function TasksWindow({
                           <span className="text-[11.5px] font-semibold text-slate-400">{column.sections.reduce((n, sec) => n + sec.tasks.length, 0)}</span>
                         </div>
                       )}
-                      {!custom && !column.sections.length && <p className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-[12.5px] text-slate-400">{column.empty}</p>}
+                      {!custom && !column.sections.length && !dragSection && <p className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-[12.5px] text-slate-400">{column.empty}</p>}
                       {column.sections.map(sec => {
                         // Collapsed groups stay collapsed wherever you move them
                         const k = sectionKey(custom ? 'all' : column.side, sec.key);
@@ -1263,14 +1296,14 @@ export default function TasksWindow({
                         const isCollapsed = collapsed.includes(k);
                         const sectionOver = dragOver === dropKey && !!dragSection;
                         const dropProps =
-                          canDropOnSections || custom
+                          canDropOnSections || movable
                             ? {
                                 onDragLeave: (e: React.DragEvent) => {
                                   if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(d => (d === dropKey ? null : d));
                                 },
                                 onDragOver: (e: React.DragEvent) => {
                                   const types = e.dataTransfer.types;
-                                  if (!(custom && types.includes('text/section-key')) && !(canDropOnSections && types.includes('text/task-id'))) return;
+                                  if (!(movable && types.includes('text/section-key')) && !(canDropOnSections && types.includes('text/task-id'))) return;
                                   e.preventDefault();
                                   e.stopPropagation();
                                   setDragOver(dropKey);
@@ -1290,7 +1323,7 @@ export default function TasksWindow({
                                 },
                               }
                             : {};
-                        const moveTools = custom && layout.count > 1 && (
+                        const moveTools = movable && columns.length > 1 && (
                           <span className="flex items-center opacity-0 transition group-hover/banner:opacity-100" onClick={e => e.stopPropagation()}>
                             <button
                               aria-label={`Move ${sec.label} to the column on the left`}
@@ -1305,7 +1338,7 @@ export default function TasksWindow({
                             <button
                               aria-label={`Move ${sec.label} to the column on the right`}
                               className="rounded p-0.5 hover:bg-white/70 disabled:invisible"
-                              disabled={colIndex === layout.count - 1}
+                              disabled={colIndex === columns.length - 1}
                               onClick={() => moveSection(sec.key, colIndex + 1, null)}
                               style={{color: sec.tone.ink}}
                               title="Move to the column on the right"
@@ -1324,8 +1357,8 @@ export default function TasksWindow({
                             {sectionOver && dragSection !== sec.key && <span aria-hidden className="pointer-events-none absolute -top-[9px] left-2 right-2 h-[3px] rounded-full bg-[#46674d]" />}
                             {sec.label && (
                               <div
-                                className={`sticky top-0 z-10 rounded-lg ${custom ? 'cursor-grab active:cursor-grabbing' : ''}`}
-                                draggable={custom}
+                                className={`sticky top-0 z-10 rounded-lg ${movable ? 'cursor-grab active:cursor-grabbing' : ''}`}
+                                draggable={movable}
                                 onDragEnd={endDrag}
                                 onDragStart={e => {
                                   e.dataTransfer.setData('text/section-key', sec.key);
@@ -1333,12 +1366,12 @@ export default function TasksWindow({
                                   setDragSection(sec.key);
                                 }}
                                 style={{background: sec.tone.bg}}
-                                title={custom ? 'Drag to move this group to another column or position' : undefined}>
+                                title={movable ? 'Drag to move this group to another column or position' : undefined}>
                                 {banner(sec, {
                                   collapsible: true,
                                   isCollapsed,
                                   onToggle: () => toggleCollapsed(k),
-                                  tools: custom ? (
+                                  tools: movable ? (
                                     <>
                                       {moveTools}
                                       <GripVertical className="h-4 w-4 shrink-0 opacity-0 transition group-hover/banner:opacity-60" style={{color: sec.tone.ink}} />
@@ -1351,7 +1384,7 @@ export default function TasksWindow({
                           </section>
                         );
                       })}
-                      {custom && (!!dragSection || !column.sections.length) && (
+                      {movable && (!!dragSection || (custom && !column.sections.length)) && (
                         <div
                           className={`rounded-2xl border-2 border-dashed px-3 py-5 text-center text-[12px] font-medium transition ${dragOver === `col:${colIndex}` ? 'border-[#9fbf8c] bg-[#f1f6ec] text-[#46674d]' : 'border-slate-200 text-slate-400'}`}
                           onDragLeave={e => {
