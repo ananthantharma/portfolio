@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import React, {useMemo} from 'react';
 
+import {useTaskCategories} from '../TaskExtras';
 import {
   bucketOf,
   completedTime,
@@ -40,6 +41,7 @@ const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export default function TaskInsightsView({tasks, onOpenTask, onBumpToToday, onArchiveTask}: TaskInsightsViewProps) {
   const live = useMemo(() => tasks.filter(t => !t.isTemplate), [tasks]);
+  const categories = useTaskCategories();
 
   const metrics = useMemo(() => {
     const active = live.filter(t => !t.isArchived && statusOf(t) !== 'done');
@@ -90,7 +92,8 @@ export default function TaskInsightsView({tasks, onOpenTask, onBumpToToday, onAr
       .slice(0, 8);
 
     return {active, done, overdue, streak, rate, focusMins, estimatedOpen, last14, maxDay, avg14, byBucket, byPriority, topProjects, stale};
-  }, [live]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, categories]);
 
   const todayIso = dueInDays(0);
 

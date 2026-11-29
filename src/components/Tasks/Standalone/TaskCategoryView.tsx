@@ -42,10 +42,10 @@ import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {AttachmentChip} from '../TaskAttachments';
 import TaskChecklist from '../TaskChecklist';
 import {CopySubjectButton, initialsOf, LinkVendorButton} from '../TaskExtras';
-import {CATEGORY_COLORS} from '../TaskQuickMenu';
 import {ColorButton, tintStyle} from '../TaskRow';
 import {
   bucketOf,
+  categoryColor,
   daysUntil,
   formatDue,
   formatMinutes,
@@ -611,7 +611,7 @@ export default function TaskCategoryView({
               )}
               {showCategory && (
                 <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
-                  <span className="h-2 w-2 rounded-full" style={{background: CATEGORY_COLORS[bucketOf(t)]}} />
+                  <span className="h-2 w-2 rounded-full" style={{background: categoryColor(bucketOf(t))}} />
                   {TASK_BUCKETS.find(b => b.key === bucketOf(t))?.short}
                 </span>
               )}

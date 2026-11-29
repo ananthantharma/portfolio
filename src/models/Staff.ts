@@ -7,6 +7,7 @@ export interface IStaff extends Document {
   email?: string;
   role?: string;
   sectionId?: mongoose.Types.ObjectId | null; // their page in a People notebook, if they have one
+  hidden?: boolean; // left out of "Assigned to" (people with a page can't be deleted while it exists, so they're hidden)
   createdAt: Date;
   updatedAt: Date;
 }
@@ -18,6 +19,7 @@ const StaffSchema = new Schema<IStaff>(
     email: {type: String, default: '', trim: true, maxlength: 200},
     role: {type: String, default: '', trim: true, maxlength: 120},
     sectionId: {type: Schema.Types.ObjectId, ref: 'NoteSection', default: null},
+    hidden: {type: Boolean, default: false},
   },
   {timestamps: true},
 );

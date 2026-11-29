@@ -1,13 +1,14 @@
 /* eslint-disable react-memo/require-memo, react-memo/require-usememo */
 'use client';
 
-import {Check, ClipboardCopy, Loader2, Mail, Maximize2, Minimize2, Plus, Send, Sparkles, Trash2, UserPlus, Users, X} from 'lucide-react';
+import {Check, ClipboardCopy, Loader2, Mail, Maximize2, Minimize2, Plus, Send, Sparkles, Trash2, Users, X} from 'lucide-react';
 import React, {useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 
 import {api} from '../Tasks/api';
-import {AssigneePill, initialsOf, staffApi, StaffMember, taskGroupsApi, useStaffList, useTaskGroups} from '../Tasks/TaskExtras';
-import {Task} from '../Tasks/types';
+import {StaffListEditor} from '../Tasks/StaffListEditor';
+import {assignable, AssigneePill, taskGroupsApi, useStaffList, useTaskGroups} from '../Tasks/TaskExtras';
+import {defaultBucket, Task} from '../Tasks/types';
 
 type Draft = {
   email: {subject: string; body: string};
@@ -46,93 +47,11 @@ async function copy(text: string) {
   }
 }
 
-function StaffManager({staff, onPicked}: {staff: StaffMember[] | null; onPicked: (id: string) => void}) {
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [role, setRole] = useState('');
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const add = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim() || busy) return;
-    setBusy('add');
-    setError(null);
-    try {
-      const person = await staffApi.add({name: name.trim(), email: email.trim(), role: role.trim()});
-      setName('');
-      setEmail('');
-      setRole('');
-      onPicked(person._id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not add that person.');
-    } finally {
-      setBusy(null);
-    }
-  };
-  const remove = async (person: StaffMember) => {
-    if (!window.confirm(`Remove ${person.name} from your staff list? Tasks already assigned to them keep their name.`)) return;
-    setBusy(person._id);
-    setError(null);
-    try {
-      await staffApi.remove(person._id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not remove that person.');
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  return (
-    <div className="rounded-xl border border-teal-100 bg-teal-50/40 p-3">
-      <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-teal-700">Your staff</p>
-      {staff && staff.length > 0 ? (
-        <ul className="mb-3 flex flex-col gap-1">
-          {staff.map(person => (
-            <li className="flex items-center gap-2 rounded-lg bg-white px-2 py-1.5 text-[12px] ring-1 ring-teal-100" key={person._id}>
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-600 text-[9px] font-bold text-white">{initialsOf(person.name)}</span>
-              <span className="min-w-0 flex-1 truncate">
-                <span className="font-semibold text-slate-700">{person.name}</span>
-                {(person.role || person.email) && <span className="ml-1.5 text-slate-400">{[person.role, person.email].filter(Boolean).join(' · ')}</span>}
-              </span>
-              {person.sectionId ? (
-                // People with a page in a People notebook stay in the list while their page exists
-                <span className="rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-teal-700" title="Has a person page in your People notebook">
-                  Person page
-                </span>
-              ) : (
-                <button
-                  aria-label={`Remove ${person.name}`}
-                  className="rounded-md p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
-                  disabled={busy === person._id}
-                  onClick={() => void remove(person)}
-                  title="Remove from list"
-                  type="button">
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="mb-3 text-[11.5px] text-slate-500">{staff === null ? 'Loading…' : 'No one yet. Add the people you hand work to.'}</p>
-      )}
-      <form className="grid grid-cols-1 gap-1.5 sm:grid-cols-[1fr_1fr]" onSubmit={add}>
-        <input aria-label="Name" className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] outline-none focus:border-teal-400" maxLength={120} onChange={e => setName(e.target.value)} placeholder="Name" required value={name} />
-        <input aria-label="Email (optional)" className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] outline-none focus:border-teal-400" maxLength={200} onChange={e => setEmail(e.target.value)} placeholder="Email (optional)" type="email" value={email} />
-        <input aria-label="Role (optional)" className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] outline-none focus:border-teal-400" maxLength={120} onChange={e => setRole(e.target.value)} placeholder="Role (optional), e.g. Buyer" value={role} />
-        <button className="flex items-center justify-center gap-1.5 rounded-lg bg-teal-600 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-teal-500 disabled:opacity-40" disabled={!name.trim() || busy === 'add'} type="submit">
-          {busy === 'add' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserPlus className="h-3.5 w-3.5" />} Add person
-        </button>
-      </form>
-      {error && <p className="mt-2 text-[11.5px] font-medium text-rose-600">{error}</p>}
-    </div>
-  );
-}
-
 /** Floating in-page window: paste an ask, pick a staff member, get a short email and a follow-up task. */
 export default function AssignWorkWindow({onClose}: {onClose: () => void}) {
-  const staff = useStaffList();
+  const allStaff = useStaffList();
+  // Hidden people stay out of the picker
+  const staff = allStaff && assignable(allStaff);
   const taskGroups = useTaskGroups();
   const [staffId, setStaffId] = useState('');
   const [managing, setManaging] = useState(false);
@@ -248,7 +167,7 @@ export default function AssignWorkWindow({onClose}: {onClose: () => void}) {
       notes: d.task.notes,
       priority: d.task.priority || 'None',
       dueDate: dueOf(d).toISOString(),
-      bucket: 'work',
+      bucket: defaultBucket(),
       taskGroupId: groupId,
       emailSubject: d.searchSubject,
       assignedTo: person ? {staffId: person._id, name: person.name, email: person.email || ''} : null,
@@ -345,20 +264,21 @@ export default function AssignWorkWindow({onClose}: {onClose: () => void}) {
                   aria-expanded={managing}
                   className={`flex items-center gap-1.5 rounded-xl border px-3 text-[12px] font-semibold ${managing ? 'border-teal-300 bg-teal-50 text-teal-700' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}
                   onClick={() => setManaging(v => !v)}
-                  title="Add or remove staff"
+                  title="Add, edit or remove people"
                   type="button">
                   <Users className="h-3.5 w-3.5" /> Staff
                 </button>
               </div>
             </div>
             {managing && (
-              <StaffManager
-                onPicked={id => {
-                  pickStaff(id);
-                  setManaging(false);
-                }}
-                staff={staff}
-              />
+              <div className="rounded-xl border border-teal-100 bg-teal-50/40 p-3">
+                <StaffListEditor
+                  onPicked={id => {
+                    pickStaff(id);
+                    setManaging(false);
+                  }}
+                />
+              </div>
             )}
             <div className="flex min-h-[180px] flex-1 flex-col">
               <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-widest text-slate-400" htmlFor="assign-text">

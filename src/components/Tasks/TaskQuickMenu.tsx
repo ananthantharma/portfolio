@@ -7,7 +7,7 @@ import {createPortal} from 'react-dom';
 
 import {api} from './api';
 import {saveTaskChanges} from './taskActions';
-import {initialsOf, useStaffList} from './TaskExtras';
+import {assignable, initialsOf, useStaffList, useTaskCategories} from './TaskExtras';
 import {bucketOf, colorOf, colorPatch, Status, statusOf, Task, TASK_BUCKETS, TASK_COLOR_KEYS, TASK_COLORS} from './types';
 
 type Sub = 'category' | 'priority' | 'status' | 'due' | 'assign' | null;
@@ -23,7 +23,6 @@ const STATUSES: {key: Status; label: string}[] = [
   {key: 'in-progress', label: 'In progress'},
   {key: 'done', label: 'Done'},
 ];
-export const CATEGORY_COLORS: Record<string, string> = {work: '#46674d', 'personal-short': '#3c7a9e', 'personal-long': '#6a5ca8', career: '#a5603c'};
 
 /** Due date N days from today at 5pm (the same default quick add uses). */
 function dueIn(days: number) {
@@ -42,7 +41,9 @@ function nextMonday() {
  * due date, who it's assigned to, archive and delete. Opens at the pointer (right-click or the … button).
  */
 export default function TaskQuickMenu({task, at, onClose, onNotice}: {task: Task; at: {x: number; y: number}; onClose: () => void; onNotice?: (text: string) => void}) {
-  const staff = useStaffList();
+  const allStaff = useStaffList();
+  useTaskCategories();
+  const staff = allStaff && assignable(allStaff);
   const [sub, setSub] = useState<Sub>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -162,7 +163,7 @@ export default function TaskQuickMenu({task, at, onClose, onNotice}: {task: Task
             option(
               b.key === category,
               <>
-                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{background: CATEGORY_COLORS[b.key]}} />
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{background: b.color}} />
                 {b.label}
               </>,
               () => (b.key === category ? onClose() : void update({bucket: b.key}, `Moved to ${b.label}`)),
@@ -235,7 +236,7 @@ export default function TaskQuickMenu({task, at, onClose, onNotice}: {task: Task
         subList(
           <div className="max-h-56 overflow-y-auto">
             {staff === null && <p className="px-2.5 py-1.5 text-[12px] text-slate-400">Loading…</p>}
-            {staff !== null && !staff.length && <p className="px-2.5 py-1.5 text-[12px] text-slate-400">Add people in a People notebook or the Assign work window.</p>}
+            {staff !== null && !staff.length && <p className="px-2.5 py-1.5 text-[12px] text-slate-400">Add people from Assigned to in a task's details.</p>}
             {assigned && option(false, 'Not assigned', () => void update({assignedTo: null}, 'Unassigned'), 'none')}
             {(staff || []).map(p =>
               option(

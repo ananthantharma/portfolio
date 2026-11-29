@@ -440,3 +440,50 @@ a.fileName:hover b { color:#1f5fbf; text-decoration:underline; text-underline-of
 .compact .eyebrow { display:none; }
 .compact .quickAdd { padding:8px 11px; }
 .compact .list { padding-inline:8px; }
+
+/* ══ Task details panel beside a task's page: one card per section, labels on the left ══ */
+/* Elsewhere the section wrappers add nothing */
+.sec { display:contents; }
+.secTitle { display:none; }
+.editor[data-variant=panel] { max-width:none; margin:0; padding:0 14px; }
+.editor[data-variant=panel] .editorHeading { position:sticky; top:0; z-index:4; margin:0 -14px 12px; padding:12px 14px 11px; border-bottom:1px solid #e4e8de; background:#f6f7f2; }
+.editor[data-variant=panel] .titleInput { margin-bottom:8px; }
+.editor[data-variant=panel] .props,
+.editor[data-variant=panel] .sec,
+.editor[data-variant=panel] .linkBox,
+.editor[data-variant=panel] .files,
+.editor[data-variant=panel] .more { display:block; margin:0 0 10px; padding:12px 14px 14px; border:1px solid #e4e8de; border-radius:12px; background:#fff; box-shadow:0 1px 2px #1f2e210a; }
+.editor[data-variant=panel] .props { display:grid; gap:11px; }
+/* Section headings */
+.editor[data-variant=panel] .secTitle,
+.editor[data-variant=panel] .linkBoxTitle,
+.editor[data-variant=panel] .sec > .blockLabel,
+.editor[data-variant=panel] .subtaskHeading > span:first-child,
+.editor[data-variant=panel] .filesHead > span,
+.editor[data-variant=panel] .more summary { display:flex; align-items:center; gap:6px; margin:0; font-size:11px; font-weight:650; letter-spacing:.06em; text-transform:uppercase; color:#6f7d64; }
+.editor[data-variant=panel] .sec > .blockLabel { margin-bottom:8px; }
+.editor[data-variant=panel] .subtaskHeading { margin:0 0 10px; }
+.editor[data-variant=panel] .filesHead { margin-bottom:6px; }
+.editor[data-variant=panel] .prop { grid-template-columns:96px minmax(0,1fr); }
+.editor[data-variant=panel] .due { flex-direction:row; flex-wrap:wrap; align-items:center; gap:6px 8px; }
+.editor[data-variant=panel] .due input { width:150px; flex:0 0 auto; padding:7px 9px; }
+.editor[data-variant=panel] .prop select { padding:7px 9px; }
+.editor[data-variant=panel] textarea:not(.titleInput) { min-height:92px; }
+/* Linked to: the same label / value rows as Details */
+.editor[data-variant=panel] .linkBoxTitle { margin-bottom:4px; }
+.editor[data-variant=panel] .linkBox .noteLink,
+.editor[data-variant=panel] .linkBox .vendorLink { display:grid; grid-template-columns:96px minmax(0,1fr); align-items:center; gap:8px; padding:9px 0 0; }
+.editor[data-variant=panel] .linkBox .noteLink > span,
+.editor[data-variant=panel] .linkBox .vendorLink label { margin:0; font-size:11.5px; font-weight:600; color:#6c7a61; }
+.editor[data-variant=panel] .linkBox .noteLink > div { margin:0; justify-content:flex-start; flex-wrap:wrap; gap:6px; }
+.editor[data-variant=panel] .linkBox .vendorLink > div { margin:0; }
+.editor[data-variant=panel] .more summary { cursor:pointer; justify-content:space-between; }
+.editor[data-variant=panel] .more[open] summary { margin-bottom:4px; }
+.editor[data-variant=panel] .saveRow { margin:6px -14px 0; padding:10px 14px; background:#f6f7f2; }
+.editor[data-variant=panel] .taskActions { justify-content:flex-start; gap:4px; margin:0; padding:8px 0 18px; border-top:0; }
+.editor[data-variant=panel] .error { margin:0 0 10px; }
+/* The pencil beside "Assigned to" that opens the list editor */
+.workspace .listEdit { display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; flex-shrink:0; border:1px solid #dfe5d8; border-radius:8px; background:#fff; color:#6f7a68; }
+.workspace .listEdit:hover:not(:disabled) { border-color:#b9c7ad; background:#f6f8f1; color:#2f3d2c; }
+/* Email subject, under the description */
+.editor .subLabel { display:block; margin:12px 0 6px; font-size:11.5px; font-weight:600; color:#6c7a61; }

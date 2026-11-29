@@ -5,6 +5,7 @@ import {Calendar, Clock, CornerDownLeft, Flag, Hash, Loader2, Plus, Sparkles, Ta
 import React, {useMemo, useRef, useState} from 'react';
 
 import {CaptureSeed} from '../CaptureModal';
+import {useTaskCategories} from '../TaskExtras';
 import {
   formatDue,
   formatMinutes,
@@ -69,6 +70,7 @@ export default function QuickAddBar({
   const ref = inputRef || localRef;
 
   const parsed = useMemo(() => (text.trim() ? parseQuickAdd(text) : null), [text]);
+  useTaskCategories();
 
   const effectivePriority = manualPriority ?? parsed?.priority ?? 'None';
   const effectiveDue = manualDue ?? parsed?.dueDate ?? null;

@@ -9,11 +9,11 @@ import RichTextEditor from '../Notes/RichTextEditor';
 import {api} from './api';
 import {saveTaskChanges} from './taskActions';
 import {clearPendingFiles, pendingFiles} from './TaskAttachments';
-import {AssigneePill, linkIcon, useTaskGroups, useVendorOptions} from './TaskExtras';
+import {AssigneePill, linkIcon, useTaskCategories, useTaskGroups, useVendorOptions} from './TaskExtras';
 import {useTaskCollection} from './TaskProvider';
 import {NoteContext, TaskEditor} from './TaskWorkspace';
 import styles from './TaskWorkspace.module.css';
-import {bucketOf, daysUntil, formatDue, statusOf, subtaskProgress, Task, TASK_BUCKETS, vendorIdOf, vendorOf} from './types';
+import {bucketOf, categoryOf, daysUntil, formatDue, statusOf, subtaskProgress, Task, vendorIdOf, vendorOf} from './types';
 
 type SaveState = 'loading' | 'saved' | 'saving' | 'unsaved' | 'error';
 
@@ -37,6 +37,11 @@ function write(key: string, value: unknown) {
 }
 
 const isPhone = () => typeof window !== 'undefined' && window.innerWidth < 640;
+// The details panel beside a task's page: drag its left edge to resize (remembered)
+const PANEL_W_KEY = 'TASK_PAGE_DETAILS_W';
+const PANEL_W = 460;
+const panelMax = () => Math.max(380, Math.min(820, Math.round(window.innerWidth * 0.7)));
+const clampPanel = (w: number) => Math.min(panelMax(), Math.max(360, Math.round(w)));
 
 /**
  * The private page behind a task. Header with the task's key facts, the Word-style editor (autosaves),
@@ -47,6 +52,7 @@ export function TaskPageView({taskId, note, onClose, backLabel, actions}: {taskI
   const task = tasks.find(t => t._id === taskId);
   const vendors = useVendorOptions();
   const groups = useTaskGroups();
+  useTaskCategories();
   const [content, setContent] = useState<string | null>(null);
   const [save, setSave] = useState<SaveState>('loading');
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +61,35 @@ export function TaskPageView({taskId, note, onClose, backLabel, actions}: {taskI
   const pending = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasPageRef = useRef(!!task?.hasPage);
+  const [panelW, setPanelW] = useState(PANEL_W);
+  const asideRef = useRef<HTMLElement>(null);
+  useEffect(() => setPanelW(clampPanel(read(PANEL_W_KEY, PANEL_W))), []);
+  const resizePanel = (w: number) => {
+    const next = clampPanel(w);
+    setPanelW(next);
+    write(PANEL_W_KEY, next);
+  };
+  const startResize = (e: React.PointerEvent) => {
+    if (!asideRef.current) return;
+    e.preventDefault();
+    const right = asideRef.current.getBoundingClientRect().right;
+    let w = panelW;
+    const move = (ev: PointerEvent) => {
+      w = clampPanel(right - ev.clientX);
+      setPanelW(w);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      write(PANEL_W_KEY, w);
+    };
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
 
   // Phones open straight onto the page; the details slide over it on demand (and don't change the desktop preference)
   useEffect(() => setShowDetails(!isPhone() && read('TASK_PAGE_DETAILS', true)), []);
@@ -220,7 +255,7 @@ export function TaskPageView({taskId, note, onClose, backLabel, actions}: {taskI
             )}
             <button className={`${chip} border-slate-200 bg-white text-slate-600`} onClick={openDetails} type="button">
               <Layers className="h-3.5 w-3.5 text-[#6b885c]" />
-              {TASK_BUCKETS.find(b => b.key === bucketOf(task))?.label}
+              {categoryOf(bucketOf(task))?.label}
             </button>
             {linkName && (
               <button className={`${chip} border-slate-200 bg-white text-slate-600`} onClick={openDetails} type="button">
@@ -272,17 +307,42 @@ export function TaskPageView({taskId, note, onClose, backLabel, actions}: {taskI
           )}
         </div>
         {showDetails && (
-          <aside className="absolute inset-y-0 right-0 z-[150] w-full shrink-0 overflow-y-auto border-slate-200 bg-[#fffefa] shadow-2xl sm:w-[360px] sm:border-l lg:static lg:shadow-none">
-            <div className={`${styles.workspace} ${styles.compact}`} style={{display: 'block', height: 'auto'}}>
-              <TaskEditor
-                key={task._id}
-                note={note}
-                onClose={() => {
-                  setShowDetails(false);
-                  if (!isPhone()) write('TASK_PAGE_DETAILS', false);
-                }}
-                task={task}
-              />
+          <aside
+            className="absolute inset-y-0 right-0 z-[150] flex w-full shrink-0 border-slate-200 bg-[#f6f7f2] shadow-2xl sm:w-[min(var(--panel-w),100%)] sm:border-l lg:relative lg:shadow-none"
+            ref={asideRef}
+            style={{'--panel-w': `${panelW}px`} as React.CSSProperties}>
+            <div
+              aria-label="Resize task details"
+              aria-orientation="vertical"
+              aria-valuemax={820}
+              aria-valuemin={360}
+              aria-valuenow={panelW}
+              className="absolute inset-y-0 left-0 z-10 hidden w-2 -translate-x-1/2 cursor-col-resize transition-colors hover:bg-[#9fbf8c]/50 focus-visible:bg-[#9fbf8c]/60 focus-visible:outline-none sm:block"
+              onDoubleClick={() => resizePanel(PANEL_W)}
+              onKeyDown={e => {
+                if (e.key === 'ArrowLeft') resizePanel(panelW + 24);
+                else if (e.key === 'ArrowRight') resizePanel(panelW - 24);
+                else return;
+                e.preventDefault();
+              }}
+              onPointerDown={startResize}
+              role="separator"
+              tabIndex={0}
+              title="Drag to resize. Double-click to reset."
+            />
+            <div className="min-w-0 flex-1 overflow-y-auto">
+              <div className={styles.workspace} style={{display: 'block', height: 'auto', background: 'transparent'}}>
+                <TaskEditor
+                  key={task._id}
+                  note={note}
+                  onClose={() => {
+                    setShowDetails(false);
+                    if (!isPhone()) write('TASK_PAGE_DETAILS', false);
+                  }}
+                  task={task}
+                  variant="panel"
+                />
+              </div>
             </div>
           </aside>
         )}
@@ -471,10 +531,10 @@ export function NewTaskWindow({note, defaults, draftKey, onClose, onCreated}: {n
               <RichTextEditor onChange={onChange} placeholder="This task's page. Notes, emails, decisions, anything. Press “/” for headings, lists, tables…" title={formDraft?.title || 'New task'} value={initial} />
             </div>
           </div>
-          <aside className={`w-full shrink-0 overflow-y-auto border-slate-200 bg-[#fffefa] md:w-[380px] md:border-l ${phoneSide === 'details' ? 'block' : 'hidden'} md:block`}>
-            <div className={`${styles.workspace} ${styles.compact}`} style={{display: 'block', height: 'auto'}}>
+          <aside className={`w-full shrink-0 overflow-y-auto border-slate-200 bg-[#f6f7f2] md:w-[460px] md:border-l ${phoneSide === 'details' ? 'block' : 'hidden'} md:block`}>
+            <div className={styles.workspace} style={{display: 'block', height: 'auto', background: 'transparent'}}>
               {liveTask ? (
-                <TaskEditor key={liveTask._id} note={note} onClose={tryClose} task={liveTask} />
+                <TaskEditor key={liveTask._id} note={note} onClose={tryClose} task={liveTask} variant="panel" />
               ) : (
                 <TaskEditor
                   defaults={{...defaults, ...(filled ? {hasPage: true} : {})}}
@@ -485,6 +545,7 @@ export function NewTaskWindow({note, defaults, draftKey, onClose, onCreated}: {n
                     setCreated(task);
                     void savePage(task);
                   }}
+                  variant="panel"
                 />
               )}
             </div>

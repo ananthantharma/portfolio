@@ -55,16 +55,19 @@ import {api} from '../api';
 import CaptureModal, {CaptureSeed} from '../CaptureModal';
 import ConfettiBurst from '../ConfettiBurst';
 import {saveTaskChanges} from '../taskActions';
-import {linkIcon, taskGroupsApi, useTaskGroups, useVendorOptions} from '../TaskExtras';
+import {linkIcon, taskGroupsApi, useTaskCategories, useTaskGroups, useVendorOptions} from '../TaskExtras';
 import {NewTaskWindow, TaskPageView} from '../TaskPage';
 import {TaskProvider, useTaskCollection} from '../TaskProvider';
 import TaskQuickMenu from '../TaskQuickMenu';
 import TemplatesModal from '../TemplatesModal';
 import {
   bucketOf,
+  categoryColor,
+  categoryOf,
   completedTime,
   completionStreak,
   daysUntil,
+  defaultBucket,
   DUE_GROUPS,
   dueGroupOf,
   formatMinutes,
@@ -145,12 +148,15 @@ function StandaloneTasksInner() {
   const {tasks, loading, error: loadError, refresh, busy, run, drafts, olderDone, loadOlderDone} = useTaskCollection();
   const vendors = useVendorOptions();
   const myGroups = useTaskGroups();
+  const categories = useTaskCategories();
 
   // Persistent UI preferences
   const [dark, setDark] = useState(false);
   const [viewMode, setViewModeState] = useState<StandaloneViewMode>('category');
   const [scope, setScopeState] = useState<StandaloneScope>({kind: 'smart', key: 'open'});
-  const [catTab, setCatTabState] = useState<CategoryTab>('work');
+  const [savedTab, setCatTabState] = useState<CategoryTab>('work');
+  // A tab whose category was deleted falls back to the first one
+  const catTab: CategoryTab = savedTab === 'all' || categoryOf(savedTab) ? savedTab : defaultBucket();
   const [sort, setSortState] = useState<SortKey>('smart');
   const [groupOverride, setGroupOverride] = useState<Partial<Record<string, GroupBy>>>({});
   const [boardBy, setBoardByState] = useState<BoardBy>('status');
@@ -299,7 +305,8 @@ function StandaloneTasksInner() {
     [vendors, live, groupNameMap],
   );
 
-  const inCatTab = useCallback((t: Task) => catTab === 'all' || bucketOf(t) === catTab, [catTab]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const inCatTab = useCallback((t: Task) => catTab === 'all' || bucketOf(t) === catTab, [catTab, categories]);
 
   const inScope = useCallback(
     (t: Task, s: StandaloneScope) => {
@@ -441,9 +448,9 @@ function StandaloneTasksInner() {
       };
       const catLane = (b: TaskBucket) => () => ({
         key: b,
-        label: TASK_BUCKETS.find(x => x.key === b)!.label,
+        label: categoryOf(b)?.label || b,
         kind: 'category',
-        tone: TONES[b],
+        tone: TONES[b] && categoryColor(b) === TONES[b].accent ? TONES[b] : {...TONES.none, accent: categoryColor(b)},
         Icon: Layers,
       });
       const groupLane = (k: string) => () => {
@@ -533,7 +540,8 @@ function StandaloneTasksInner() {
         (a, b) => order(a) - order(b) || (by === 'category' || by === 'status' || by === 'priority' || by === 'due' ? 0 : a.label.localeCompare(b.label)),
       );
     },
-    [allGroupKeys, groupKeyOf, groupMeta],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allGroupKeys, groupKeyOf, groupMeta, categories],
   );
 
   const effectiveSplit = split && scope.kind !== 'group';
@@ -608,7 +616,7 @@ function StandaloneTasksInner() {
   );
 
   const scopeDefaults = useCallback((): Partial<Task> => {
-    const bucket: TaskBucket = catTab === 'all' ? 'work' : catTab;
+    const bucket: TaskBucket = catTab === 'all' ? defaultBucket() : catTab;
     const base: Partial<Task> = {bucket};
     if (scope.kind === 'group') {
       return scope.key.startsWith('v:')
@@ -930,7 +938,7 @@ function StandaloneTasksInner() {
       for (const row of parsed) {
         await api.create({
           ...row,
-          bucket: catTab === 'all' ? 'work' : catTab,
+          bucket: catTab === 'all' ? defaultBucket() : catTab,
           isCompleted: row.status === 'done',
         });
       }
@@ -1566,7 +1574,7 @@ function StandaloneTasksInner() {
             <div aria-label="Task categories" className="flex items-center gap-1 overflow-x-auto" role="tablist">
               {[...TASK_BUCKETS.map(b => ({key: b.key as CategoryTab, label: b.short})), {key: 'all' as CategoryTab, label: 'All'}].map(t => {
                 const active = catTab === t.key;
-                const accent = t.key === 'all' ? '#64748b' : TONES[t.key].accent;
+                const accent = t.key === 'all' ? '#64748b' : categoryColor(t.key);
                 return (
                   <button
                     aria-selected={active}
@@ -1710,7 +1718,7 @@ function StandaloneTasksInner() {
               <div className="mb-3.5">
                 <QuickAddBar
                   busy={busy.includes('quick-add')}
-                  defaultBucket={catTab === 'all' ? 'work' : catTab}
+                  defaultBucket={catTab === 'all' ? defaultBucket() : catTab}
                   inputRef={quickRef}
                   onCreate={async payload => {
                     await execute('quick-add', async () => {

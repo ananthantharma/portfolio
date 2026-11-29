@@ -8,14 +8,16 @@ import React, {useContext, useEffect, useId, useMemo, useRef, useState} from 're
 import AssignWorkWindow from '../Notes/AssignWorkWindow';
 import {api} from './api';
 import CaptureModal, {CaptureSeed} from './CaptureModal';
+import {CategoryListWindow, GroupListWindow} from './ListEditors';
 import NoteLinkModal from './NoteLinkModal';
+import {StaffListWindow} from './StaffListEditor';
 import {saveTaskChanges} from './taskActions';
 import TaskAttachments, {attachPendingFiles} from './TaskAttachments';
-import {AssigneePill, CopySubjectButton, taskGroupsApi, useStaffList, useTaskGroups, useVendorOptions, VendorPill, VendorSelect} from './TaskExtras';
+import {assignable, AssigneePill, CopySubjectButton, taskGroupsApi, useStaffList, useTaskCategories, useTaskGroups, useVendorOptions, VendorPill, VendorSelect} from './TaskExtras';
 import {useTaskCollection} from './TaskProvider';
 import TaskRow from './TaskRow';
 import styles from './TaskWorkspace.module.css';
-import {bucketOf, completedTime, daysUntil, formatDue, parseQuickLine, smartCompare, statusOf, Task, TASK_BUCKETS, TaskBucket, vendorIdOf, vendorOf} from './types';
+import {bucketOf, categoryOf, completedTime, daysUntil, defaultBucket, formatDue, parseQuickLine, smartCompare, statusOf, Task, TASK_BUCKETS, TaskBucket, vendorIdOf, vendorOf} from './types';
 import {OpenVendorContext, OpenWorkspaceNoteContext} from './WorkspaceNavigation';
 
 // A task's page uses the full editor, so it loads when one is first opened
@@ -43,7 +45,8 @@ const DUE_PICKS: {label: string; days: number}[] = [
   {label: 'In a week', days: 7},
 ];
 
-export function TaskEditor({task, note, onClose, draftKey, defaults, onCreated}: {task?: Task; note?: NoteContext; onClose: () => void; draftKey?: string; defaults?: Partial<Task>; onCreated?: (task: Task) => void}) {
+/** `variant: 'panel'`: the side panel beside a task's page, laid out as sections (the page header edits the title). */
+export function TaskEditor({task, note, onClose, draftKey, defaults, onCreated, variant}: {task?: Task; note?: NoteContext; onClose: () => void; draftKey?: string; defaults?: Partial<Task>; onCreated?: (task: Task) => void; variant?: 'panel'}) {
   const {drafts, setDraft, busy, run} = useTaskCollection();
   // New tasks started from a vendor page keep their own draft so they don't mix with the sidebar's
   const key = task?._id || draftKey || 'new';
@@ -52,8 +55,10 @@ export function TaskEditor({task, note, onClose, draftKey, defaults, onCreated}:
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [subtask, setSubtask] = useState('');
-  const [tagText, setTagText] = useState('');
   const [linking, setLinking] = useState(false);
+  // The Assigned to, Category or My group list, open for editing
+  const [listEditor, setListEditor] = useState<'staff' | 'category' | 'group' | null>(null);
+  const categories = useTaskCategories();
   // "Uploading 1 of 3…" while a new task's files go to Google Drive
   const [progress, setProgress] = useState<string | null>(null);
   const openNote = useContext(OpenWorkspaceNoteContext);
@@ -64,14 +69,15 @@ export function TaskEditor({task, note, onClose, draftKey, defaults, onCreated}:
   const linkedId = typeof value.sourcePageId === 'string' ? value.sourcePageId : value.sourcePageId?._id;
   const linkedTitle = typeof value.sourcePageId === 'object' ? value.sourcePageId?.title : 'Linked note';
   const taskGroups = useTaskGroups();
-  const staff = useStaffList();
+  const allStaff = useStaffList();
+  const staff = assignable(allStaff);
+  const staffLoading = allStaff === null;
   // Keep a removed staff member selectable on tasks already assigned to them
-  const assigneeKnown = !value.assignedTo || (staff || []).some(p => p._id === value.assignedTo?.staffId);
+  const assigneeKnown = !value.assignedTo || staff.some(p => p._id === value.assignedTo?.staffId);
   const status = value.isCompleted ? 'done' : value.status || 'todo';
   const priority = value.priority || 'None';
   const steps = value.subtasks || [];
   const stepsDone = steps.filter(item => item.isCompleted).length;
-  const tags = (value.tags || []).map(tag => tag.trim()).filter(Boolean);
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -119,14 +125,10 @@ export function TaskEditor({task, note, onClose, draftKey, defaults, onCreated}:
     change({subtasks: [...steps, ...names.map(name => ({title: name.slice(0, 200), isCompleted: false}))]});
     setSubtask('');
   };
-  const addTags = (text: string) => {
-    const fresh = text.split(',').map(tag => tag.trim().replace(/^#/, '')).filter(tag => tag && !tags.includes(tag));
-    if (fresh.length) change({tags: [...tags, ...fresh]});
-    setTagText('');
-  };
   const statusText = progress || (pending ? 'Saving…' : dirty ? 'Unsaved changes' : saved ? 'All changes saved' : task ? 'Up to date' : 'Not created yet');
 
-  return <div className={styles.editor} data-task-editor>
+  const panel = variant === 'panel';
+  return <div className={styles.editor} data-task-editor data-variant={variant}>
     <div className={styles.editorHeading}><span>{task ? 'Task details' : 'New task'}</span><button aria-label="Close task details" onClick={onClose} title="Close" type="button"><X size={16}/></button></div>
     <form
       onKeyDown={e => {
@@ -135,10 +137,13 @@ export function TaskEditor({task, note, onClose, draftKey, defaults, onCreated}:
       }}
       onSubmit={save}>
       <fieldset disabled={pending}>
-        <label className={styles.srOnly} htmlFor={`${prefix}-title`}>Task name</label>
-        <textarea autoFocus={!task} className={styles.titleInput} id={`${prefix}-title`} onChange={e => change({title: e.target.value})} placeholder="What needs to happen?" required rows={2} value={value.title || ''} />
+        {!(panel && task) && <>
+          <label className={styles.srOnly} htmlFor={`${prefix}-title`}>Task name</label>
+          <textarea autoFocus={!task} className={styles.titleInput} id={`${prefix}-title`} onChange={e => change({title: e.target.value})} placeholder="What needs to happen?" required rows={2} value={value.title || ''} />
+        </>}
 
         <div className={styles.props}>
+          <div className={styles.secTitle}>Details</div>
           <div className={styles.prop}>
             <span id={`${prefix}-status`}>Status</span>
             <div aria-labelledby={`${prefix}-status`} className={styles.seg} role="radiogroup">
@@ -176,7 +181,14 @@ export function TaskEditor({task, note, onClose, draftKey, defaults, onCreated}:
           </div>
           <div className={styles.prop}>
             <label htmlFor={`${prefix}-bucket`}>Category</label>
-            <select id={`${prefix}-bucket`} onChange={e => change({bucket: e.target.value as TaskBucket})} value={bucketOf(value)}>{TASK_BUCKETS.map(b => <option key={b.key} value={b.key}>{b.label}</option>)}</select>
+            <div className={styles.inline}>
+              <select id={`${prefix}-bucket`} onChange={e => (e.target.value === '__edit' ? setListEditor('category') : change({bucket: e.target.value as TaskBucket}))} value={bucketOf(value)}>
+                {categories.map(b => <option key={b.key} value={b.key}>{b.label}</option>)}
+                <option disabled>──────────</option>
+                <option value="__edit">Add or edit categories…</option>
+              </select>
+              <button aria-label="Edit the categories" className={styles.listEdit} onClick={() => setListEditor('category')} title="Add, rename, reorder or delete categories" type="button"><Pencil size={13}/></button>
+            </div>
           </div>
           <div className={styles.prop}>
             <label htmlFor={`${prefix}-assignee`}>Assigned to</label>
@@ -184,23 +196,35 @@ export function TaskEditor({task, note, onClose, draftKey, defaults, onCreated}:
               <select
                 id={`${prefix}-assignee`}
                 onChange={e => {
-                  const person = (staff || []).find(p => p._id === e.target.value);
                   if (e.target.value === 'current') return;
+                  if (e.target.value === '__edit') return setListEditor('staff');
+                  const person = staff.find(p => p._id === e.target.value);
                   change({assignedTo: person ? {staffId: person._id, name: person.name, email: person.email || ''} : null});
                 }}
                 value={value.assignedTo ? (assigneeKnown ? value.assignedTo.staffId || '' : 'current') : ''}>
-                <option value="">{staff === null ? 'Loading…' : 'Not assigned'}</option>
+                <option value="">{staffLoading ? 'Loading…' : 'Not assigned'}</option>
                 {!assigneeKnown && value.assignedTo && <option value="current">{value.assignedTo.name}</option>}
-                {(staff || []).map(p => <option key={p._id} value={p._id}>{p.name}</option>)}
+                {staff.map(p => <option key={p._id} value={p._id}>{p.name}</option>)}
+                <option disabled>──────────</option>
+                <option value="__edit">Add or edit people…</option>
               </select>
+              <button aria-label="Edit the Assigned to list" className={styles.listEdit} onClick={() => setListEditor('staff')} title="Add, edit or remove people in this list" type="button"><Pencil size={13}/></button>
               <AssigneePill assignee={value.assignedTo} />
             </div>
           </div>
         </div>
 
+        <div className={styles.sec}>
         <label className={styles.blockLabel} htmlFor={`${prefix}-notes`}>Description</label>
-        <textarea id={`${prefix}-notes`} onChange={e => change({notes: e.target.value})} placeholder="Add context, a plan, or a useful detail…" rows={3} value={value.notes || ''}/>
+        <textarea id={`${prefix}-notes`} onChange={e => change({notes: e.target.value})} placeholder="Add context, a plan, or a useful detail…" rows={panel ? 4 : 3} value={value.notes || ''}/>
+        <label className={styles.subLabel} htmlFor={`${prefix}-subject`}>Email subject</label>
+        <div className={styles.subjectField}>
+          <input id={`${prefix}-subject`} onChange={e => change({emailSubject: e.target.value})} placeholder="Paste the email chain's subject to find it in Outlook" value={value.emailSubject || ''}/>
+          <CopySubjectButton subject={value.emailSubject}/>
+        </div>
+        </div>
 
+        <div className={styles.sec}>
         <div className={styles.subtaskHeading}>
           <span><ListTodo size={14}/> Checklist</span>
           {steps.length > 0 && <i className={styles.stepBar}><b style={{width: `${Math.round((stepsDone / steps.length) * 100)}%`}} /></i>}
@@ -224,6 +248,7 @@ export function TaskEditor({task, note, onClose, draftKey, defaults, onCreated}:
           />
           <button aria-label="Add checklist item" disabled={!subtask.trim()} onClick={() => addSteps(subtask)} type="button"><Plus size={16}/></button>
         </div>
+        </div>
 
         <TaskAttachments pendingKey={task ? undefined : key} task={task} />
 
@@ -241,44 +266,18 @@ export function TaskEditor({task, note, onClose, draftKey, defaults, onCreated}:
             <div className={styles.vendorLink}>
               <label htmlFor={`${prefix}-group`}>My group</label>
               <div>
-                <select id={`${prefix}-group`} onChange={e => change({taskGroupId: e.target.value || null})} value={value.taskGroupId || ''}>
-                  <option value="">{taskGroups?.length ? 'No group' : 'No groups yet (create one from the task list)'}</option>
+                <select id={`${prefix}-group`} onChange={e => (e.target.value === '__edit' ? setListEditor('group') : change({taskGroupId: e.target.value || null}))} value={value.taskGroupId || ''}>
+                  <option value="">{taskGroups === null ? 'Loading…' : 'No group'}</option>
                   {(taskGroups || []).map(g => <option key={g._id} value={g._id}>{g.name}</option>)}
+                  <option disabled>──────────</option>
+                  <option value="__edit">Add or edit groups…</option>
                 </select>
+                <button aria-label="Edit your groups" className={styles.listEdit} onClick={() => setListEditor('group')} title="Add, rename or delete groups" type="button"><Pencil size={13}/></button>
               </div>
             </div>
           )}
-          <div className={styles.vendorLink}>
-            <label htmlFor={`${prefix}-subject`}>Email subject</label>
-            <div className={styles.subjectField}>
-              <input id={`${prefix}-subject`} onChange={e => change({emailSubject: e.target.value})} placeholder="Paste the email chain's subject to find it in Outlook" value={value.emailSubject || ''}/>
-              <CopySubjectButton subject={value.emailSubject}/>
-            </div>
-          </div>
         </div>
 
-        <label className={styles.blockLabel} htmlFor={`${prefix}-tags`}>Tags</label>
-        <div className={styles.tags}>
-          {tags.map(tag => (
-            <span key={tag}>
-              #{tag}
-              <button aria-label={`Remove tag ${tag}`} onClick={() => change({tags: tags.filter(t => t !== tag)})} type="button"><X size={11}/></button>
-            </span>
-          ))}
-          <input
-            id={`${prefix}-tags`}
-            onBlur={() => tagText.trim() && addTags(tagText)}
-            onChange={e => (e.target.value.includes(',') ? addTags(e.target.value) : setTagText(e.target.value))}
-            onKeyDown={e => {
-              if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && tagText.trim()) {e.preventDefault(); addTags(tagText);}
-              if (e.key === 'Backspace' && !tagText && tags.length) change({tags: tags.slice(0, -1)});
-            }}
-            placeholder={tags.length ? 'Add another…' : 'Type a tag and press Enter'}
-            value={tagText}
-          />
-        </div>
-
-        <details className={styles.more}><summary>More options <ChevronDown size={14}/></summary><label htmlFor={`${prefix}-category`}>Label</label><input id={`${prefix}-category`} onChange={e => change({category: e.target.value})} placeholder="Optional, e.g. Vendor Management" value={value.category || ''}/><label htmlFor={`${prefix}-repeat`}>Repeat</label><select id={`${prefix}-repeat`} onChange={e => change({recurrence: {freq: e.target.value as NonNullable<Task['recurrence']>['freq'], interval: 1}})} value={value.recurrence?.freq || 'none'}><option value="none">Does not repeat</option><option value="daily">Daily</option><option value="weekdays">Weekdays</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select><p>Repeating tasks need a due date. Completing one creates the next occurrence.</p><label htmlFor={`${prefix}-estimate`}>Estimated minutes</label><input id={`${prefix}-estimate`} min="0" onChange={e => change({estimatedTime: e.target.value ? Number(e.target.value) : 0})} type="number" value={value.estimatedTime ?? ''}/></details>
         {error && <div className={styles.error} role="alert">{error}</div>}
       </fieldset>
       <div className={styles.saveRow}>
@@ -291,6 +290,9 @@ export function TaskEditor({task, note, onClose, draftKey, defaults, onCreated}:
       <button disabled={pending} onClick={() => void action(() => api.create({title: `${task.title} (copy)`, notes: task.notes, priority: task.priority, dueDate: task.dueDate || null, tags: task.tags, category: task.category, sourcePageId: typeof task.sourcePageId === 'object' ? task.sourcePageId?._id : task.sourcePageId, vendorSectionId: vendorIdOf(task), bucket: bucketOf(task), taskGroupId: task.taskGroupId || null, emailSubject: task.emailSubject || '', assignedTo: task.assignedTo || null, subtasks: task.subtasks?.map(item => ({title: item.title, isCompleted: false}))}))}><Copy size={14}/>Duplicate</button>
       <button className={styles.danger} disabled={pending} onClick={() => {if (window.confirm(`Permanently delete “${task.title}”? You can archive it instead.`)) void action(async () => {await api.remove(task._id); setDraft(key, null);}, true);}}><Trash2 size={14}/>Delete</button>
     </div>}
+    {listEditor === 'staff' && <StaffListWindow onClose={() => setListEditor(null)}/>}
+    {listEditor === 'category' && <CategoryListWindow onClose={() => setListEditor(null)}/>}
+    {listEditor === 'group' && <GroupListWindow onClose={() => setListEditor(null)}/>}
     {linking && <NoteLinkModal onClose={() => setLinking(false)} onLinked={page => {change({sourcePageId: page}); setLinking(false);}} taskTitle={value.title || 'New note'}/>}
   </div>;
 }
@@ -315,7 +317,10 @@ function completedAgo(task: Task) {
 export default function TaskWorkspace({compact = false, mobile = false, note, onExpand, onAdvanced, onCollapse}: {compact?: boolean; mobile?: boolean; note?: NoteContext; onExpand?: () => void; onAdvanced?: () => void; onCollapse?: () => void}) {
   const {tasks, loading, error, refresh, busy, run, drafts, olderDone, loadOlderDone} = useTaskCollection();
   const [filter, setFilter] = useState<Filter>('open');
-  const [bucket, setBucket] = useState<BucketTab>('work');
+  const [bucketState, setBucket] = useState<BucketTab>('work');
+  const categories = useTaskCategories();
+  // A tab whose category was deleted falls back to the first one
+  const bucket: BucketTab = bucketState === 'all' || bucketState === 'people' || categoryOf(bucketState) ? bucketState : defaultBucket();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [quickTitle, setQuickTitle] = useState('');
@@ -349,7 +354,8 @@ export default function TaskWorkspace({compact = false, mobile = false, note, on
       setGrouped(localStorage.getItem('TASKS_GROUPED') !== 'false');
       setCollapsedGroups(JSON.parse(localStorage.getItem('TASKS_COLLAPSED_GROUPS') || '[]'));
       const savedBucket = localStorage.getItem(BUCKET_KEY) as BucketTab | null;
-      if (savedBucket && (savedBucket === 'all' || savedBucket === 'people' || TASK_BUCKETS.some(b => b.key === savedBucket))) setBucket(savedBucket);
+      // Checked when shown: your own categories may not have loaded yet
+      if (savedBucket) setBucket(savedBucket);
     } catch {
       // storage unavailable
     }
@@ -392,8 +398,8 @@ export default function TaskWorkspace({compact = false, mobile = false, note, on
   };
 
   // New tasks go into the open category tab ("All" files them under Work)
-  const newBucket: TaskBucket = bucket === 'all' || bucket === 'people' ? 'work' : bucket;
-  const bucketLabel = TASK_BUCKETS.find(b => b.key === newBucket)!.label;
+  const newBucket: TaskBucket = bucket === 'all' || bucket === 'people' ? defaultBucket() : bucket;
+  const bucketLabel = categoryOf(newBucket)?.label || '';
 
   const live = useMemo(() => tasks.filter(task => !task.isTemplate), [tasks]);
   const openCounts = useMemo(() => {
@@ -423,7 +429,7 @@ export default function TaskWorkspace({compact = false, mobile = false, note, on
     if (filter === 'done') return list.sort((a, b) => completedTime(b) - completedTime(a));
     if (filter === 'archive') return list.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
     return list.sort(smartCompare);
-  }, [live, bucket, filter, note, query]);
+  }, [live, bucket, filter, note, query, categories]); // eslint-disable-line react-hooks/exhaustive-deps -- categories: bucketOf reads the live list
 
   const selectedTask = tasks.find(task => task._id === selected);
   const execute = async (key: string, action: () => Promise<unknown>) => {

@@ -6,9 +6,12 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Columns3,
   ExternalLink,
   FileText,
+  GripVertical,
   Inbox,
   Layers,
   List,
@@ -37,16 +40,19 @@ import CaptureModal, {CaptureSeed} from './CaptureModal';
 import {saveTaskChanges} from './taskActions';
 import {AttachmentChip} from './TaskAttachments';
 import TaskChecklist from './TaskChecklist';
-import {CopySubjectButton, initialsOf, linkIcon, LinkVendorButton, useTaskGroups, useVendorOptions} from './TaskExtras';
+import {CopySubjectButton, initialsOf, linkIcon, LinkVendorButton, useTaskCategories, useTaskGroups, useVendorOptions} from './TaskExtras';
 import {NewTaskWindow, TaskPageView} from './TaskPage';
 import {useTaskCollection} from './TaskProvider';
-import TaskQuickMenu, {CATEGORY_COLORS} from './TaskQuickMenu';
+import TaskQuickMenu from './TaskQuickMenu';
 import {ColorButton, tintStyle} from './TaskRow';
 import {NoteContext} from './TaskWorkspace';
 import {
   bucketOf,
+  categoryColor,
+  categoryOf,
   completedTime,
   daysUntil,
+  defaultBucket,
   DUE_GROUPS,
   dueGroupOf,
   formatDue,
@@ -130,6 +136,11 @@ const TONES: Record<string, Tone> = {
   'in-progress': {bg: '#fdf3e2', line: '#f4e0b8', accent: '#d97706', ink: '#7a4407'},
   done: {bg: '#e7f6ee', line: '#c9ebd7', accent: '#10b981', ink: '#0f5c3f'},
 };
+/** A category's tinted look, from its colour (which you can change). */
+const categoryTone = (key: string): Tone => {
+  const c = categoryColor(key);
+  return {bg: `color-mix(in srgb, ${c} 9%, white)`, line: `color-mix(in srgb, ${c} 24%, white)`, accent: c, ink: `color-mix(in srgb, ${c} 72%, black)`};
+};
 const STATUS_COLS: {key: Status; label: string}[] = [
   {key: 'todo', label: 'To do'},
   {key: 'in-progress', label: 'In progress'},
@@ -144,6 +155,16 @@ const RAIL_GROUPS_KEY = 'TASKS_RAIL_GROUPS_OPEN';
 const TAB_VIEW_KEY = 'TASKS_TAB_VIEW';
 const EXPANDED_KEY = 'TASKS_EXPANDED';
 const CATEGORY_TAB_KEY = 'TASKS_CATEGORY_TAB';
+// List view columns: 0 = My tasks | Vendors, projects & people; 1–4 = your own columns, groups placed where you drag them
+const LAYOUT_KEY = 'TASKS_LIST_COLUMNS_V1';
+type ColumnLayout = {count: number; cols: Partial<Record<GroupBy, string[][]>>};
+const LAYOUTS: {count: number; label: string; title: string}[] = [
+  {count: 0, label: 'Mine | Linked', title: 'My tasks on the left; tasks linked to a vendor, project or person on the right'},
+  {count: 1, label: '1', title: 'One column'},
+  {count: 2, label: '2', title: 'Two columns: drag groups between them'},
+  {count: 3, label: '3', title: 'Three columns: drag groups between them'},
+  {count: 4, label: '4', title: 'Four columns: drag groups between them'},
+];
 type CategoryTab = TaskBucket | 'all';
 const isOpenTask = (t: Task) => !t.isArchived && statusOf(t) !== 'done';
 
@@ -205,6 +226,7 @@ export default function TasksWindow({
   const close = onClose || (() => undefined);
   const {tasks, loading, busy, run, drafts, olderDone, loadOlderDone} = useTaskCollection();
   const vendors = useVendorOptions();
+  const categories = useTaskCategories();
   const myGroups = useTaskGroups();
   const [scope, setScopeState] = useState<Scope>({kind: 'smart', key: 'open'});
   const [mode, setModeState] = useState<Mode>('board');
@@ -228,9 +250,14 @@ export default function TasksWindow({
   // Tasks whose checklist is showing (remembered)
   const [expanded, setExpanded] = useState<string[]>([]);
   // Category tabs across the top (Work by default); every view and group shows only that category
-  const [catTab, setCatTabState] = useState<CategoryTab>('work');
+  const [savedTab, setCatTabState] = useState<CategoryTab>('work');
+  // A tab whose category was deleted falls back to the first one
+  const catTab: CategoryTab = savedTab === 'all' || categoryOf(savedTab) ? savedTab : defaultBucket();
   const [error, setError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState<string | null>(null);
+  const [layout, setLayoutState] = useState<ColumnLayout>({count: 0, cols: {}});
+  // The group whose heading is being dragged to another column
+  const [dragSection, setDragSection] = useState<string | null>(null);
   const quickRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -242,6 +269,7 @@ export default function TasksWindow({
     setGroupsOpen(read(RAIL_GROUPS_KEY, true));
     setExpanded(read<string[]>(EXPANDED_KEY, []));
     setCatTabState(read<CategoryTab>(CATEGORY_TAB_KEY, 'work'));
+    setLayoutState(read<ColumnLayout>(LAYOUT_KEY, {count: 0, cols: {}}));
     // The pop-out always opens on All tasks as a board; the Tasks tab comes back to where you left it
     if (embedded) {
       const saved = read<{scope?: Scope; mode?: Mode; boardBy?: BoardBy}>(TAB_VIEW_KEY, {});
@@ -351,7 +379,7 @@ export default function TasksWindow({
     });
     return c;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [live, groupName, catTab]);
+  }, [live, groupName, catTab, categories]);
 
   const allGroupKeys = useMemo(() => {
     const keys = new Set<string>();
@@ -372,7 +400,7 @@ export default function TasksWindow({
   const scoped = useMemo(
     () => live.filter(t => inTab(t) && inScope(t, scope) && matchesQuery(t)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [live, scope, query, groupName, catTab],
+    [live, scope, query, groupName, catTab, categories],
   );
   const focusCounts = useMemo(() => Object.fromEntries(FOCUS.map(f => [f.key, scoped.filter(f.test).length])) as Record<Focus, number>, [scoped]);
   const activeFocus = focus && focusCounts[focus] ? FOCUS.find(f => f.key === focus) : null;
@@ -401,7 +429,7 @@ export default function TasksWindow({
       if (!lanes.has(key)) lanes.set(key, {...make(), tasks: []});
       return lanes.get(key)!;
     };
-    const catLane = (b: TaskBucket) => () => ({key: b, label: TASK_BUCKETS.find(x => x.key === b)!.label, kind: 'category', tone: TONES[b], Icon: Layers});
+    const catLane = (b: TaskBucket) => () => ({key: b, label: TASK_BUCKETS.find(x => x.key === b)!.label, kind: 'category', tone: categoryTone(b), Icon: Layers});
     const groupLane = (k: string) => () => {
       const m = groupMeta(k);
       return {key: k, label: m.label, kind: m.kind, tone: TONES[m.kind], Icon: m.Icon};
@@ -435,15 +463,61 @@ export default function TasksWindow({
     return [...lanes.values()].sort((a, b) => order(a) - order(b) || (by === 'category' || by === 'status' ? 0 : a.label.localeCompare(b.label)));
   };
 
-  // List view: your own tasks on the left, tasks linked to a vendor, project or person on the right
-  const split = scope.kind !== 'group';
-  const mineSections = useMemo(() => lanesFor(groupBy, split ? visible.filter(t => !vendorIdOf(t)) : visible, false), [groupBy, visible, allGroupKeys, split]); // eslint-disable-line react-hooks/exhaustive-deps
-  const linkedSections = useMemo(() => (split ? lanesFor(groupBy, visible.filter(t => !!vendorIdOf(t)), false) : []), [groupBy, visible, allGroupKeys, split]); // eslint-disable-line react-hooks/exhaustive-deps
+  // List view: your own tasks on the left, tasks linked to a vendor, project or person on the right,
+  // unless you chose your own columns
+  const custom = layout.count > 0;
+  const split = !custom && scope.kind !== 'group';
+  const mineSections = useMemo(() => lanesFor(groupBy, split ? visible.filter(t => !vendorIdOf(t)) : visible, false), [groupBy, visible, allGroupKeys, split, categories]); // eslint-disable-line react-hooks/exhaustive-deps
+  const linkedSections = useMemo(() => (split ? lanesFor(groupBy, visible.filter(t => !!vendorIdOf(t)), false) : []), [groupBy, visible, allGroupKeys, split, categories]); // eslint-disable-line react-hooks/exhaustive-deps
   const boardLanes = useMemo(() => {
     // Status columns need done tasks too; the other boards show what the current view shows
     const list = boardBy === 'status' && !isDoneScope ? live.filter(t => !t.isArchived && inTab(t) && matchesQuery(t) && (scope.kind === 'bucket' ? bucketOf(t) === scope.key : scope.kind === 'group' ? groupKeyOf(t) === scope.key : true)) : visible;
     return lanesFor(boardBy, list, true).filter(l => !(boardBy === 'category' && catTab !== 'all' && l.key !== catTab) && !(boardBy === 'category' && scope.kind === 'bucket' && l.key !== scope.key) && !(boardBy === 'project' && scope.kind === 'group' && l.key !== scope.key));
-  }, [boardBy, visible, live, scope, query, allGroupKeys]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [boardBy, visible, live, scope, query, allGroupKeys, categories, catTab]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Your own columns: groups where you put them, new ones in the shortest column. */
+  const arranged = useMemo(() => {
+    if (!custom) return [] as Lane[][];
+    const n = layout.count;
+    const byKey = new Map(mineSections.map(sec => [sec.key, sec]));
+    const cols: Lane[][] = Array.from({length: n}, () => []);
+    const placed = new Set<string>();
+    (layout.cols[groupBy] || []).forEach((keys, i) =>
+      keys.forEach(k => {
+        const sec = byKey.get(k);
+        if (sec && !placed.has(k)) {
+          cols[Math.min(i, n - 1)].push(sec);
+          placed.add(k);
+        }
+      }),
+    );
+    const weight = (c: Lane[]) => c.reduce((sum, sec) => sum + sec.tasks.length + 2, 0);
+    mineSections.forEach(sec => {
+      if (placed.has(sec.key)) return;
+      const target = cols.reduce((best, c, i) => (weight(c) < weight(cols[best]) ? i : best), 0);
+      cols[target].push(sec);
+    });
+    return cols;
+  }, [custom, layout, groupBy, mineSections]);
+  const saveLayout = (next: ColumnLayout) => {
+    setLayoutState(next);
+    write(LAYOUT_KEY, next);
+  };
+  /** Put a group in a column, above `before` (or at the end). Groups not showing right now keep their place. */
+  const moveSection = (key: string, to: number, before: string | null) => {
+    if (before === key) return;
+    const n = layout.count;
+    const next = arranged.map(c => c.map(sec => sec.key).filter(k => k !== key));
+    const target = next[to];
+    const at = before ? target.indexOf(before) : -1;
+    target.splice(at < 0 ? target.length : at, 0, key);
+    (layout.cols[groupBy] || []).forEach((keys, i) =>
+      keys.forEach(k => {
+        if (!next.some(c => c.includes(k))) next[Math.min(i, n - 1)].push(k);
+      }),
+    );
+    saveLayout({...layout, cols: {...layout.cols, [groupBy]: next}});
+  };
 
   /* ── actions ── */
   const execute = async (key: string, action: () => Promise<unknown>) => {
@@ -492,7 +566,7 @@ export default function TasksWindow({
   /** What a new task starts with in the current view. */
   const scopeDefaults = (): Partial<Task> => {
     if (scope.kind === 'bucket') return {bucket: scope.key};
-    const bucket = catTab === 'all' ? 'work' : catTab;
+    const bucket = catTab === 'all' ? defaultBucket() : catTab;
     if (scope.kind === 'group') return scope.key.startsWith('v:') ? {vendorSectionId: scope.key.slice(2), bucket} : {taskGroupId: scope.key.slice(2), bucket};
     return {bucket};
   };
@@ -541,7 +615,7 @@ export default function TasksWindow({
   }, [selected, capture, assigning, menu, creating, isActive, embedded, onClose]);
 
   const selectedTask = selected ? tasks.find(t => t._id === selected) : undefined;
-  const title = scope.kind === 'smart' ? SMART.find(s => s.key === scope.key)!.label : scope.kind === 'bucket' ? TASK_BUCKETS.find(b => b.key === scope.key)!.label : groupMeta(scope.key).label;
+  const title = scope.kind === 'smart' ? SMART.find(s => s.key === scope.key)!.label : scope.kind === 'bucket' ? categoryOf(scope.key)?.label || 'Tasks' : groupMeta(scope.key).label;
   const shownCount = mode === 'board' ? boardLanes.reduce((n, l) => n + l.tasks.length, 0) : visible.length;
 
   /* ── pieces ── */
@@ -560,20 +634,21 @@ export default function TasksWindow({
     );
   };
 
-  /** Bold tinted heading, the same look as the sidebar's group banners. */
-  const banner = (lane: Lane, opts: {collapsible?: boolean; isCollapsed?: boolean; onToggle?: () => void}) => (
+  /** The heading at the top of a group's tinted box: chevron, coloured icon, name and count. */
+  const banner = (lane: Lane, opts: {collapsible?: boolean; isCollapsed?: boolean; onToggle?: () => void; tools?: React.ReactNode}) => (
     <div
-      className={`flex items-center gap-2.5 rounded-xl border py-2 pl-2.5 pr-3 ${opts.collapsible ? 'cursor-pointer select-none' : ''}`}
+      className={`group/banner flex items-center gap-2.5 rounded-lg py-1.5 pl-1.5 pr-1.5 ${opts.collapsible ? 'cursor-pointer select-none' : ''}`}
       onClick={opts.onToggle}
-      style={{background: lane.tone.bg, borderColor: lane.tone.line, boxShadow: `inset 3px 0 0 ${lane.tone.accent}`}}>
-      {opts.collapsible && <ChevronDown className={`h-3.5 w-3.5 shrink-0 transition ${opts.isCollapsed ? '-rotate-90' : ''}`} style={{color: lane.tone.accent}} />}
-      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-white" style={{background: lane.tone.accent}}>
+      style={{background: lane.tone.bg}}>
+      {opts.collapsible && <ChevronDown className={`h-4 w-4 shrink-0 transition ${opts.isCollapsed ? '-rotate-90' : ''}`} style={{color: lane.tone.accent}} />}
+      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-white shadow-sm" style={{background: lane.tone.accent}}>
         {lane.kind === 'person' && lane.key !== '~' ? <span className="text-[9.5px] font-bold">{initialsOf(lane.label)}</span> : <lane.Icon className="h-3.5 w-3.5" />}
       </span>
-      <span className="min-w-0 flex-1 truncate text-[13.5px] font-bold" style={{color: lane.tone.ink}}>
+      <span className="min-w-0 flex-1 truncate text-[14px] font-semibold" style={{color: lane.tone.ink}}>
         {lane.label}
       </span>
-      <span className="rounded-full border bg-white/80 px-2 text-[11px] font-bold leading-[18px]" style={{color: lane.tone.ink, borderColor: lane.tone.line}}>
+      {opts.tools}
+      <span className="min-w-[22px] rounded-md px-1.5 text-center text-[11.5px] font-semibold tabular-nums leading-[20px]" style={{background: lane.tone.line, color: lane.tone.ink}}>
         {lane.tasks.length}
       </span>
     </div>
@@ -622,7 +697,7 @@ export default function TasksWindow({
     const b = TASK_BUCKETS.find(x => x.key === bucketOf(t))!;
     return (
       <span className="inline-flex items-center gap-1 text-[11.5px] text-slate-500" title={`Category: ${b.label}`}>
-        <span className="h-2 w-2 rounded-full" style={{background: CATEGORY_COLORS[b.key]}} />
+        <span className="h-2 w-2 rounded-full" style={{background: b.color}} />
         {b.short}
       </span>
     );
@@ -654,10 +729,14 @@ export default function TasksWindow({
     const {done: sd, total: st} = subtaskProgress(t);
     const showLink = groupBy !== 'project' && scope.kind !== 'group';
     const showCategory = catTab === 'all' && groupBy !== 'category' && scope.kind !== 'bucket';
+    // Each task is its own white card inside the group's tinted box
     return (
-      <React.Fragment key={t._id}>
+      <div
+        className={`overflow-hidden rounded-xl border bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] transition hover:shadow-[0_2px_8px_rgba(15,23,42,0.08)] ${isSel ? 'border-[#9fbf8c] ring-2 ring-[#cfe0c2]' : 'border-slate-200/90 hover:border-slate-300'} ${dragTask === t._id ? 'opacity-40' : ''}`}
+        key={t._id}
+        style={tintStyle(t)}>
         <div
-          className={`group cursor-pointer border-b border-slate-100 px-2.5 py-2 transition ${isOpen ? '' : 'last:border-b-0'} ${isSel ? 'bg-[#f1f6ec]' : 'hover:bg-slate-50'} ${dragTask === t._id ? 'opacity-40' : ''}`}
+          className="group cursor-pointer px-2.5 py-2"
           draggable={canDropOnSections}
           onClick={() => setSelected(t._id)}
           onContextMenu={e => openMenu(t, e)}
@@ -666,8 +745,7 @@ export default function TasksWindow({
             e.dataTransfer.setData('text/task-id', t._id);
             e.dataTransfer.effectAllowed = 'move';
             setDragTask(t._id);
-          }}
-          style={tintStyle(t)}>
+          }}>
           <div className="flex items-center gap-2">
             <button
               aria-expanded={isOpen}
@@ -728,8 +806,12 @@ export default function TasksWindow({
             {t.recurrence?.freq && t.recurrence.freq !== 'none' && <Repeat className="h-3.5 w-3.5 text-slate-400" />}
           </div>
         </div>
-        {isOpen && <TaskChecklist task={t} />}
-      </React.Fragment>
+        {isOpen && (
+          <div className="border-t border-slate-100">
+            <TaskChecklist task={t} />
+          </div>
+        )}
+      </div>
     );
   };
 
@@ -797,6 +879,18 @@ export default function TasksWindow({
   const allSectionKeys = split
     ? [...mineSections.map(sec => sectionKey('mine', sec.key)), ...linkedSections.map(sec => sectionKey('linked', sec.key))]
     : mineSections.map(sec => sectionKey('all', sec.key));
+  const columns = custom
+    ? arranged.map((sections, i) => ({side: `col${i}`, title: '', Icon: Inbox, sections, empty: ''}))
+    : split
+      ? [
+          {side: 'mine', title: 'My tasks', Icon: Inbox, sections: mineSections, empty: 'Nothing of your own in this view.'},
+          {side: 'linked', title: 'Vendors, projects & people', Icon: Layers, sections: linkedSections, empty: 'Tasks linked to a vendor, project or person show up here. Use “Link to…” on any task.'},
+        ]
+      : [{side: 'all', title: '', Icon: Inbox, sections: mineSections, empty: emptyText}];
+  const endDrag = () => {
+    setDragSection(null);
+    setDragOver(null);
+  };
   const laneKey = (key: string) => `board|${boardBy}|${key}`;
   const select = 'rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-2.5 pr-7 text-[12px] font-semibold text-slate-600 outline-none focus:border-[#9fbf8c]';
 
@@ -944,7 +1038,7 @@ export default function TasksWindow({
           <div aria-label="Task categories" className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-slate-200 px-5" role="tablist">
             {[...TASK_BUCKETS.map(b => ({key: b.key as CategoryTab, label: b.short})), {key: 'all' as CategoryTab, label: 'All'}].map(t => {
               const active = catTab === t.key;
-              const color = t.key === 'all' ? '#64748b' : TONES[t.key].accent;
+              const color = t.key === 'all' ? '#64748b' : categoryColor(t.key);
               return (
                 <button
                   aria-selected={active}
@@ -1051,8 +1145,9 @@ export default function TasksWindow({
                   const laneCollapsed = collapsed.includes(laneKey(lane.key));
                   return (
                   <div
-                    className={`flex flex-col rounded-2xl border p-2 transition ${laneCollapsed ? 'w-12 shrink-0' : 'min-w-[250px] flex-1 basis-0'} ${dragOver === lane.key ? 'border-[#9fbf8c] bg-[#f1f6ec]' : 'border-slate-200 bg-slate-50/70'}`}
+                    className={`flex flex-col rounded-2xl border p-1.5 transition ${laneCollapsed ? 'w-12 shrink-0' : 'min-w-[250px] flex-1 basis-0'} ${dragOver === lane.key ? 'ring-2 ring-[#9fbf8c]' : ''}`}
                     key={lane.key}
+                    style={{background: lane.tone.bg, borderColor: lane.tone.line}}
                     onDragLeave={e => {
                       if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(d => (d === lane.key ? null : d));
                     }}
@@ -1105,7 +1200,24 @@ export default function TasksWindow({
               </div>
             ) : (
               <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-end gap-x-3.5 gap-y-1 text-[12px] font-semibold text-slate-500">
+                <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 text-[12px] font-semibold text-slate-500">
+                  <div aria-label="Columns" className="mr-auto flex items-center gap-2" role="group">
+                    <span className="font-normal text-slate-400">Columns:</span>
+                    <div className="flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                      {LAYOUTS.map(l => (
+                        <button
+                          aria-pressed={layout.count === l.count}
+                          className={`min-w-[28px] rounded-md px-2 py-0.5 text-[12px] font-semibold tabular-nums ${layout.count === l.count ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+                          key={l.count}
+                          onClick={() => saveLayout({...layout, count: l.count})}
+                          title={l.title}
+                          type="button">
+                          {l.label}
+                        </button>
+                      ))}
+                    </div>
+                    {custom && mineSections.some(sec => sec.label) && <span className="hidden font-normal text-slate-400 lg:inline">Drag a group by its heading to move it</span>}
+                  </div>
                   <span className="font-normal text-slate-400">Groups:</span>
                   <button className="hover:text-slate-700" onClick={() => setManyCollapsed(allSectionKeys, true)} type="button">
                     Collapse all
@@ -1122,14 +1234,10 @@ export default function TasksWindow({
                     Close all
                   </button>
                 </div>
-                <div className={split ? 'grid items-start gap-6 xl:grid-cols-2' : 'mx-auto max-w-[1180px]'}>
-                  {(split
-                    ? [
-                        {side: 'mine', title: 'My tasks', Icon: Inbox, sections: mineSections, empty: 'Nothing of your own in this view.'},
-                        {side: 'linked', title: 'Vendors, projects & people', Icon: Layers, sections: linkedSections, empty: 'Tasks linked to a vendor, project or person show up here. Use “Link to…” on any task.'},
-                      ]
-                    : [{side: 'all', title: '', Icon: Inbox, sections: mineSections, empty: emptyText}]
-                  ).map(column => (
+                <div
+                  className={custom ? 'grid grid-cols-1 items-start gap-4 lg:[grid-template-columns:var(--cols)]' : split ? 'grid items-start gap-6 xl:grid-cols-2' : 'mx-auto max-w-[1180px]'}
+                  style={custom ? ({'--cols': `repeat(${layout.count}, minmax(0, 1fr))`} as React.CSSProperties) : undefined}>
+                  {columns.map((column, colIndex) => (
                     <div className="min-w-0 space-y-4" key={column.side}>
                       {column.title && (
                         <div className="flex items-center gap-2 border-b border-slate-200 pb-1.5">
@@ -1138,41 +1246,122 @@ export default function TasksWindow({
                           <span className="text-[11.5px] font-semibold text-slate-400">{column.sections.reduce((n, sec) => n + sec.tasks.length, 0)}</span>
                         </div>
                       )}
-                      {!column.sections.length && <p className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-[12.5px] text-slate-400">{column.empty}</p>}
+                      {!custom && !column.sections.length && <p className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-[12.5px] text-slate-400">{column.empty}</p>}
                       {column.sections.map(sec => {
-                        const k = sectionKey(column.side, sec.key);
+                        // Collapsed groups stay collapsed wherever you move them
+                        const k = sectionKey(custom ? 'all' : column.side, sec.key);
                         const dropKey = `${column.side}:${sec.key}`;
                         const isCollapsed = collapsed.includes(k);
-                        const dropProps = canDropOnSections
-                          ? {
-                              onDragLeave: (e: React.DragEvent) => {
-                                if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(d => (d === dropKey ? null : d));
-                              },
-                              onDragOver: (e: React.DragEvent) => {
-                                if (!e.dataTransfer.types.includes('text/task-id')) return;
-                                e.preventDefault();
-                                setDragOver(dropKey);
-                              },
-                              onDrop: (e: React.DragEvent) => {
-                                e.preventDefault();
-                                setDragOver(null);
-                                setDragTask(null);
-                                const t = tasks.find(x => x._id === e.dataTransfer.getData('text/task-id'));
-                                if (t) dropOn(sec, t, groupBy);
-                              },
-                            }
-                          : {};
+                        const sectionOver = dragOver === dropKey && !!dragSection;
+                        const dropProps =
+                          canDropOnSections || custom
+                            ? {
+                                onDragLeave: (e: React.DragEvent) => {
+                                  if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(d => (d === dropKey ? null : d));
+                                },
+                                onDragOver: (e: React.DragEvent) => {
+                                  const types = e.dataTransfer.types;
+                                  if (!(custom && types.includes('text/section-key')) && !(canDropOnSections && types.includes('text/task-id'))) return;
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setDragOver(dropKey);
+                                },
+                                onDrop: (e: React.DragEvent) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setDragOver(null);
+                                  setDragTask(null);
+                                  const moving = e.dataTransfer.getData('text/section-key');
+                                  if (moving) {
+                                    setDragSection(null);
+                                    return moveSection(moving, colIndex, sec.key);
+                                  }
+                                  const t = tasks.find(x => x._id === e.dataTransfer.getData('text/task-id'));
+                                  if (t && canDropOnSections) dropOn(sec, t, groupBy);
+                                },
+                              }
+                            : {};
+                        const moveTools = custom && layout.count > 1 && (
+                          <span className="flex items-center opacity-0 transition group-hover/banner:opacity-100" onClick={e => e.stopPropagation()}>
+                            <button
+                              aria-label={`Move ${sec.label} to the column on the left`}
+                              className="rounded p-0.5 hover:bg-white/70 disabled:invisible"
+                              disabled={colIndex === 0}
+                              onClick={() => moveSection(sec.key, colIndex - 1, null)}
+                              style={{color: sec.tone.ink}}
+                              title="Move to the column on the left"
+                              type="button">
+                              <ChevronLeft className="h-4 w-4" />
+                            </button>
+                            <button
+                              aria-label={`Move ${sec.label} to the column on the right`}
+                              className="rounded p-0.5 hover:bg-white/70 disabled:invisible"
+                              disabled={colIndex === layout.count - 1}
+                              onClick={() => moveSection(sec.key, colIndex + 1, null)}
+                              style={{color: sec.tone.ink}}
+                              title="Move to the column on the right"
+                              type="button">
+                              <ChevronRight className="h-4 w-4" />
+                            </button>
+                          </span>
+                        );
                         return (
-                          <section className={`rounded-2xl transition ${dragOver === dropKey ? 'bg-[#f1f6ec] ring-2 ring-[#cfe0c2]' : ''}`} key={sec.key} {...dropProps}>
+                          // A tinted box per group (its colour sets it apart), with the tasks as cards inside
+                          <section
+                            className={`relative transition ${sec.label ? 'rounded-2xl border p-1.5' : ''} ${dragOver === dropKey && !dragSection ? 'ring-2 ring-[#9fbf8c]' : ''} ${dragSection === sec.key ? 'opacity-40' : ''}`}
+                            key={sec.key}
+                            style={sec.label ? {background: sec.tone.bg, borderColor: sec.tone.line} : undefined}
+                            {...dropProps}>
+                            {sectionOver && dragSection !== sec.key && <span aria-hidden className="pointer-events-none absolute -top-[9px] left-2 right-2 h-[3px] rounded-full bg-[#46674d]" />}
                             {sec.label && (
-                              <div className="sticky top-0 z-10 bg-white pb-1.5">
-                                {banner(sec, {collapsible: true, isCollapsed, onToggle: () => toggleCollapsed(k)})}
+                              <div
+                                className={`sticky top-0 z-10 rounded-lg ${custom ? 'cursor-grab active:cursor-grabbing' : ''}`}
+                                draggable={custom}
+                                onDragEnd={endDrag}
+                                onDragStart={e => {
+                                  e.dataTransfer.setData('text/section-key', sec.key);
+                                  e.dataTransfer.effectAllowed = 'move';
+                                  setDragSection(sec.key);
+                                }}
+                                style={{background: sec.tone.bg}}
+                                title={custom ? 'Drag to move this group to another column or position' : undefined}>
+                                {banner(sec, {
+                                  collapsible: true,
+                                  isCollapsed,
+                                  onToggle: () => toggleCollapsed(k),
+                                  tools: custom ? (
+                                    <>
+                                      {moveTools}
+                                      <GripVertical className="h-4 w-4 shrink-0 opacity-0 transition group-hover/banner:opacity-60" style={{color: sec.tone.ink}} />
+                                    </>
+                                  ) : undefined,
+                                })}
                               </div>
                             )}
-                            {!isCollapsed && <div className="overflow-hidden rounded-xl border border-slate-100">{sec.tasks.map(row)}</div>}
+                            {!isCollapsed && <div className={`space-y-1.5 ${sec.label ? 'px-0.5 pb-0.5 pt-1' : ''}`}>{sec.tasks.map(row)}</div>}
                           </section>
                         );
                       })}
+                      {custom && (!!dragSection || !column.sections.length) && (
+                        <div
+                          className={`rounded-2xl border-2 border-dashed px-3 py-5 text-center text-[12px] font-medium transition ${dragOver === `col:${colIndex}` ? 'border-[#9fbf8c] bg-[#f1f6ec] text-[#46674d]' : 'border-slate-200 text-slate-400'}`}
+                          onDragLeave={e => {
+                            if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(d => (d === `col:${colIndex}` ? null : d));
+                          }}
+                          onDragOver={e => {
+                            if (!e.dataTransfer.types.includes('text/section-key')) return;
+                            e.preventDefault();
+                            setDragOver(`col:${colIndex}`);
+                          }}
+                          onDrop={e => {
+                            e.preventDefault();
+                            const moving = e.dataTransfer.getData('text/section-key');
+                            endDrag();
+                            if (moving) moveSection(moving, colIndex, null);
+                          }}>
+                          {dragSection ? 'Drop here' : 'Empty column. Drag a group here.'}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

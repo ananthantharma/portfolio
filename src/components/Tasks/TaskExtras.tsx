@@ -4,12 +4,12 @@
 // Shared bits for every task card: neon glow toggles, the vendor pill, and the vendor picker.
 
 import {Building2, Check, Copy, Droplet, Flame, FolderKanban, Leaf, Plus, Tag, UserRound, X} from 'lucide-react';
-import React, {useContext, useEffect, useState} from 'react';
+import React, {useContext, useEffect, useMemo, useState} from 'react';
 import {createPortal} from 'react-dom';
 
-import {api} from './api';
+import {api, notifyTasksChanged} from './api';
 import styles from './TaskExtras.module.css';
-import {glowOf, NEON_GLOW, Task, TaskAssignee, TaskVendor, vendorOf} from './types';
+import {glowOf, NEON_GLOW, Task, TASK_BUCKETS, TaskAssignee, TaskBucket, TaskCategory, TaskVendor, vendorOf} from './types';
 import {OpenVendorContext} from './WorkspaceNavigation';
 
 type GlowKey = NonNullable<Task['neonColor']>;
@@ -240,6 +240,67 @@ export function useTaskGroups() {
   return groups;
 }
 
+// Your task categories: TASK_BUCKETS is replaced in place when they load or change, and every
+// component using useTaskCategories() re-renders
+let categoryVersion = 0;
+let categoryLoad: Promise<void> | null = null;
+const categoryListeners = new Set<(version: number) => void>();
+const applyCategories = (list: TaskCategory[]) => {
+  if (!list.length) return;
+  TASK_BUCKETS.splice(0, TASK_BUCKETS.length, ...list.map(c => ({...c, short: c.short || c.label})));
+  categoryVersion++;
+  categoryListeners.forEach(fn => fn(categoryVersion));
+};
+
+/** Your categories, in order (the first is the default for new tasks). */
+export function useTaskCategories(): TaskCategory[] {
+  const [version, setVersion] = useState(categoryVersion);
+  useEffect(() => {
+    categoryListeners.add(setVersion);
+    if (!categoryLoad) {
+      categoryLoad = groupRequest<TaskCategory[]>('/api/task-categories')
+        .then(applyCategories)
+        .catch(() => {
+          categoryLoad = null;
+        });
+    }
+    setVersion(categoryVersion);
+    return () => {
+      categoryListeners.delete(setVersion);
+    };
+  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => TASK_BUCKETS.slice(), [version]);
+}
+
+const saveCategories = async (items: TaskCategory[], remove?: {key: TaskBucket; moveTo: TaskBucket}) => {
+  const list = await groupRequest<TaskCategory[]>('/api/task-categories', {method: 'PUT', body: JSON.stringify({items, remove})});
+  applyCategories(list);
+  // Its tasks moved to another category
+  if (remove) notifyTasksChanged();
+  return list;
+};
+export const CATEGORY_PALETTE = ['#46674d', '#3c7a9e', '#6a5ca8', '#a5603c', '#c4882a', '#be4b6b', '#1f8a7a', '#2f6db0', '#7a7f2a', '#64748b'];
+export const categoriesApi = {
+  add: (label: string, color: string) =>
+    saveCategories([...TASK_BUCKETS, {key: `c-${Date.now().toString(36)}`, label: label.trim(), short: label.trim(), color}]),
+  update: (key: TaskBucket, patch: {label?: string; color?: string}) =>
+    saveCategories(
+      TASK_BUCKETS.map(c => (c.key !== key ? c : {...c, ...(patch.color ? {color: patch.color} : {}), ...(patch.label && patch.label.trim() !== c.label ? {label: patch.label.trim(), short: patch.label.trim()} : {})})),
+    ),
+  /** Up (-1) or down (+1) one place; the first category is the default for new tasks. */
+  move: (key: TaskBucket, by: -1 | 1) => {
+    const list = TASK_BUCKETS.slice();
+    const i = list.findIndex(c => c.key === key);
+    const j = i + by;
+    if (i < 0 || j < 0 || j >= list.length) return Promise.resolve(list);
+    [list[i], list[j]] = [list[j], list[i]];
+    return saveCategories(list);
+  },
+  /** Deletes a category; its tasks move to `moveTo`. */
+  remove: (key: TaskBucket, moveTo: TaskBucket) => saveCategories(TASK_BUCKETS.filter(c => c.key !== key), {key, moveTo}),
+};
+
 export const taskGroupsApi = {
   create: async (name: string) => {
     const group = await groupRequest<TaskGroupOption>('/api/task-groups', {method: 'POST', body: JSON.stringify({name})});
@@ -255,6 +316,8 @@ export const taskGroupsApi = {
   remove: async (id: string) => {
     await groupRequest<unknown>(`/api/task-groups/${id}`, {method: 'DELETE'});
     setGroupState((groupState || []).filter(g => g._id !== id));
+    // Its tasks are now ungrouped
+    notifyTasksChanged();
   },
 };
 
@@ -266,6 +329,8 @@ export interface StaffMember {
   // Their page in a People notebook, if they have one
   sectionId?: string | null;
   categoryId?: string | null;
+  // Left out of "Assigned to" (people with a person page are hidden rather than deleted)
+  hidden?: boolean;
 }
 
 // Your staff list (people you assign work to), shared by everything on the page
@@ -284,7 +349,7 @@ export function useStaffList() {
     staffListeners.add(setStaff);
     if (!staffLoad) {
       staffLoad = groupRequest<StaffMember[]>('/api/staff')
-        .then(list => setStaffState(list.map(({_id, name, email, role, sectionId, categoryId}) => ({_id, name, email, role, sectionId, categoryId}))))
+        .then(list => setStaffState(list.map(({_id, name, email, role, sectionId, categoryId, hidden}) => ({_id, name, email, role, sectionId, categoryId, hidden: !!hidden}))))
         .catch(() => {
           staffLoad = null;
           setStaffState([]);
@@ -300,7 +365,7 @@ export function useStaffList() {
 /** Loads the list again (after people are added to or renamed in a People notebook). */
 export function reloadStaffList() {
   staffLoad = groupRequest<StaffMember[]>('/api/staff')
-    .then(list => setStaffState(list.map(({_id, name, email, role, sectionId, categoryId}) => ({_id, name, email, role, sectionId, categoryId}))))
+    .then(list => setStaffState(list.map(({_id, name, email, role, sectionId, categoryId, hidden}) => ({_id, name, email, role, sectionId, categoryId, hidden: !!hidden}))))
     .catch(() => {
       staffLoad = null;
     });
@@ -321,11 +386,23 @@ export const staffApi = {
     setStaffState([...(staffState || []), added]);
     return added;
   },
+  /** Edit someone (tasks assigned to them, and their person page, follow), or hide / show them. */
+  update: async (id: string, patch: {name?: string; email?: string; role?: string; hidden?: boolean}) => {
+    const before = (staffState || []).find(p => p._id === id);
+    const saved = await groupRequest<StaffMember>(`/api/staff/${id}`, {method: 'PATCH', body: JSON.stringify(patch)});
+    setStaffState((staffState || []).map(p => (p._id === id ? {...p, ...saved, categoryId: p.categoryId} : p)));
+    if (before && (before.name !== saved.name || (before.email || '') !== (saved.email || ''))) notifyTasksChanged();
+    return saved;
+  },
+  /** Deletes someone, or hides them if they have a person page (it would add them straight back). */
   remove: async (id: string) => {
-    await groupRequest<unknown>(`/api/staff/${id}`, {method: 'DELETE'});
-    setStaffState((staffState || []).filter(p => p._id !== id));
+    const hidden = await groupRequest<StaffMember | null>(`/api/staff/${id}`, {method: 'DELETE'});
+    setStaffState(hidden ? (staffState || []).map(p => (p._id === id ? {...p, hidden: true} : p)) : (staffState || []).filter(p => p._id !== id));
   },
 };
+
+/** The people you can pick in "Assigned to" (everyone, minus anyone you hid). */
+export const assignable = (staff: StaffMember[] | null) => (staff || []).filter(p => !p.hidden);
 
 export const initialsOf = (name: string) =>
   name

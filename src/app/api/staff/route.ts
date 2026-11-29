@@ -63,7 +63,7 @@ export async function GET() {
     } catch (error) {
       console.error('Staff: people sync failed:', error);
     }
-    const staff = await Staff.find({userEmail: session.user.email}).select('name email role sectionId').lean();
+    const staff = await Staff.find({userEmail: session.user.email}).select('name email role sectionId hidden').lean();
     staff.sort((a, b) => a.name.localeCompare(b.name, 'en', {sensitivity: 'base'}));
     const data = staff.map(p => {
       const sectionId = p.sectionId ? String(p.sectionId) : null;

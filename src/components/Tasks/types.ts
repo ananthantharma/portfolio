@@ -94,15 +94,35 @@ export interface TaskAssignee {
   email?: string;
 }
 
-export type TaskBucket = 'work' | 'personal-short' | 'personal-long' | 'career';
-export const TASK_BUCKETS: {key: TaskBucket; label: string; short: string}[] = [
-  {key: 'work', label: 'Work', short: 'Work'},
-  {key: 'personal-short', label: 'Personal – short term', short: 'Personal ST'},
-  {key: 'personal-long', label: 'Personal – long term', short: 'Personal LT'},
-  {key: 'career', label: 'Career', short: 'Career'},
+/** A category's key: one of the four built in ('work', …) or one you added. */
+export type TaskBucket = string;
+export interface TaskCategory {
+  key: TaskBucket;
+  label: string;
+  short: string;
+  color: string;
+}
+export const DEFAULT_CATEGORIES: TaskCategory[] = [
+  {key: 'work', label: 'Work', short: 'Work', color: '#46674d'},
+  {key: 'personal-short', label: 'Personal – short term', short: 'Personal ST', color: '#3c7a9e'},
+  {key: 'personal-long', label: 'Personal – long term', short: 'Personal LT', color: '#6a5ca8'},
+  {key: 'career', label: 'Career', short: 'Career', color: '#a5603c'},
 ];
-// Tasks saved in the short-lived "follow-up" category count as Work
-export const bucketOf = (task: Pick<Task, 'bucket'>): TaskBucket => (task.bucket && task.bucket !== 'follow-up' ? task.bucket : 'work');
+/**
+ * Your categories, in order (the first is the default for new tasks). A live list: it starts as the four
+ * built-in ones and is replaced in place when your own list loads or changes (useTaskCategories re-renders).
+ */
+// eslint-disable-next-line react-memo/require-memo
+export const TASK_BUCKETS: TaskCategory[] = DEFAULT_CATEGORIES.map(c => ({...c}));
+export const defaultBucket = (): TaskBucket => TASK_BUCKETS[0]?.key || 'work';
+export const categoryOf = (key: TaskBucket) => TASK_BUCKETS.find(c => c.key === key);
+export const categoryColor = (key: TaskBucket) => categoryOf(key)?.color || '#94a3b8';
+// Tasks saved in the short-lived "follow-up" category, without one, or in one that no longer exists count as Work
+// (or your first category if Work is gone)
+export const bucketOf = (task: Pick<Task, 'bucket'>): TaskBucket => {
+  const b = task.bucket && task.bucket !== 'follow-up' ? task.bucket : 'work';
+  return categoryOf(b) ? b : defaultBucket();
+};
 
 /** Newest completion first; older tasks without a completion time fall back to their last update. */
 export const completedTime = (task: Pick<Task, 'completedAt' | 'updatedAt'>) =>
