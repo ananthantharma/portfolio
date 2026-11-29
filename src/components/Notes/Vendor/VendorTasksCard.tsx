@@ -9,7 +9,7 @@ import {saveTaskChanges} from '../../Tasks/taskActions';
 import {AssigneePill, CopySubjectButton, glowStyle, GlowToggles, isAssignedTo, VendorPill} from '../../Tasks/TaskExtras';
 import {useTaskCollection} from '../../Tasks/TaskProvider';
 import {TaskEditor} from '../../Tasks/TaskWorkspace';
-import {daysUntil, formatDue, glowOf, smartCompare, statusOf, Task, TaskAssignee, TaskVendor, vendorIdOf} from '../../Tasks/types';
+import {daysUntil, extraLinksOf, formatDue, glowOf, isLinkedTo, smartCompare, statusOf, Task, TaskAssignee, TaskVendor, vendorIdOf} from '../../Tasks/types';
 import styles from './VendorPage.module.css';
 
 interface Props {
@@ -27,7 +27,11 @@ export default function VendorTasksCard({vendor, assignee, title = 'Tasks'}: Pro
   const COLLAPSED_KEY = assignee ? 'VENDOR_CARD_COLLAPSED_assigned' : 'VENDOR_CARD_COLLAPSED_tasks';
   const cardId = assignee ? 'person-assigned-tasks' : 'vendor-tasks';
   const first = assignee ? assignee.name.trim().split(/\s+/)[0] : vendor.name;
-  const belongs = (t: Task) => (assignee ? isAssignedTo(t, {_id: assignee.staffId, name: assignee.name}) : vendorIdOf(t) === vendor._id);
+  // Linked here as the main link or another one
+  const belongs = (t: Task) => (assignee ? isAssignedTo(t, {_id: assignee.staffId, name: assignee.name}) : isLinkedTo(t, vendor._id));
+  /** Linking a task that already belongs elsewhere adds this as another link (its main link stays). */
+  const linkPatch = (t: Task) =>
+    assignee || !vendorIdOf(t) || vendorIdOf(t) === vendor._id ? tie : {alsoLinkedTo: [...extraLinksOf(t).map(v => v._id), vendor._id]};
   const assignedTo = assignee ? {staffId: assignee.staffId, name: assignee.name, email: assignee.email || ''} : null;
   const tie = assignedTo ? {assignedTo} : {vendorSectionId: vendor._id};
   const {tasks, loading, busy, run} = useTaskCollection();
@@ -114,12 +118,19 @@ export default function VendorTasksCard({vendor, assignee, title = 'Tasks'}: Pro
   const link = (task: Task) => {
     setPickerOpen(false);
     setQuery('');
-    void execute(task._id, () => api.update(task._id, tie));
+    void execute(task._id, () => api.update(task._id, linkPatch(task)));
   };
 
   const unlink = (task: Task) => {
     if (openId === task._id) setOpenId(null);
-    void execute(task._id, () => api.update(task._id, assignee ? {assignedTo: null} : {vendorSectionId: null}));
+    const extras = extraLinksOf(task);
+    // Unlinking the main link makes the next one main
+    const patch = assignee
+      ? {assignedTo: null}
+      : vendorIdOf(task) === vendor._id
+        ? {vendorSectionId: extras[0]?._id || null, alsoLinkedTo: extras.slice(1).map(v => v._id)}
+        : {alsoLinkedTo: extras.filter(v => v._id !== vendor._id).map(v => v._id)};
+    void execute(task._id, () => api.update(task._id, patch));
   };
 
   const editingTask = openId && openId !== 'new' ? linked.find(t => t._id === openId) : undefined;

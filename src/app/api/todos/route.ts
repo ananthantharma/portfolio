@@ -12,7 +12,7 @@ import mongoose from 'mongoose';
 
 import dbConnect from '@/lib/dbConnect';
 import {logActivity} from '@/lib/projectActivity';
-import ToDo, {VENDOR_POPULATE} from '@/models/ToDo';
+import ToDo, {cleanExtraLinks, VENDOR_POPULATE} from '@/models/ToDo';
 
 export const runtime = 'nodejs';
 
@@ -112,6 +112,7 @@ export async function POST(req: Request) {
     });
 
     if (data.vendorSectionId && !mongoose.isValidObjectId(data.vendorSectionId)) data.vendorSectionId = null;
+    if (data.alsoLinkedTo !== undefined) data.alsoLinkedTo = cleanExtraLinks(data.alsoLinkedTo, data.vendorSectionId);
     if (data.taskGroupId && !mongoose.isValidObjectId(data.taskGroupId)) data.taskGroupId = null;
     if (data.sourcePageId && !mongoose.isValidObjectId(data.sourcePageId)) data.sourcePageId = null;
     if (data.assignedTo !== undefined) {

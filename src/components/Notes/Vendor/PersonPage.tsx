@@ -29,7 +29,7 @@ import {INoteSection} from '@/models/NoteSection';
 import {saveTaskChanges} from '../../Tasks/taskActions';
 import {isAssignedTo, reloadStaffList, useStaffList} from '../../Tasks/TaskExtras';
 import {useTaskCollection} from '../../Tasks/TaskProvider';
-import {formatDue, smartCompare, statusOf, Task, TaskVendor, vendorIdOf} from '../../Tasks/types';
+import {formatDue, isLinkedTo, smartCompare, statusOf, Task, TaskVendor} from '../../Tasks/types';
 import {toHeadshot} from '../ContactFormModal';
 import ActivityView, {ActivityRow} from './ActivityView';
 import DocumentsCard from './DocumentsCard';
@@ -178,7 +178,7 @@ export default function PersonPage(props: PersonPageProps) {
 
   const live = useMemo(() => tasks.filter(t => !t.isArchived && !t.isTemplate), [tasks]);
   const assigned = useMemo(() => (me ? live.filter(t => isAssignedTo(t, me)) : []), [live, me]);
-  const about = useMemo(() => live.filter(t => vendorIdOf(t) === sectionId), [live, sectionId]);
+  const about = useMemo(() => live.filter(t => isLinkedTo(t, sectionId)), [live, sectionId]);
   const allTasks = useMemo(() => [...assigned, ...about.filter(t => !assigned.includes(t))], [assigned, about]);
   const openTasks = useMemo(() => allTasks.filter(t => statusOf(t) !== 'done').sort(smartCompare), [allTasks]);
 

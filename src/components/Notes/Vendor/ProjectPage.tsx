@@ -9,7 +9,7 @@ import {INoteSection} from '@/models/NoteSection';
 
 import {saveTaskChanges} from '../../Tasks/taskActions';
 import {useTaskCollection} from '../../Tasks/TaskProvider';
-import {statusOf, Task, TaskVendor, vendorIdOf} from '../../Tasks/types';
+import {isLinkedTo, statusOf, Task, TaskVendor} from '../../Tasks/types';
 import ActivityView from './ActivityView';
 import AttentionCard, {isOpenAttention, isSerious} from './AttentionCard';
 import ContactsCard from './ContactsCard';
@@ -144,7 +144,7 @@ export default function ProjectPage(props: ProjectPageProps) {
   }, [sectionId]);
 
   const linkedTasks = useMemo(
-    () => tasks.filter(t => vendorIdOf(t) === sectionId && !t.isArchived && !t.isTemplate),
+    () => tasks.filter(t => isLinkedTo(t, sectionId) && !t.isArchived && !t.isTemplate),
     [tasks, sectionId],
   );
 

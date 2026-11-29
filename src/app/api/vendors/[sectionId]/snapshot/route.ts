@@ -16,7 +16,7 @@ export async function GET(_req: Request, {params}: {params: {sectionId: string}}
   try {
     const [profile, tasks, notes, activity] = await Promise.all([
       loadProfile(userEmail, params.sectionId),
-      ToDo.find({userEmail, vendorSectionId: params.sectionId, isArchived: {$ne: true}, isTemplate: {$ne: true}})
+      ToDo.find({userEmail, $or: [{vendorSectionId: params.sectionId}, {alsoLinkedTo: params.sectionId}], isArchived: {$ne: true}, isTemplate: {$ne: true}})
         .select('title status isCompleted priority dueDate')
         .lean(),
       NotePage.find({userEmail, sectionId: params.sectionId}).select('title createdAt updatedAt isPinned').sort({updatedAt: -1}).limit(10).lean(),

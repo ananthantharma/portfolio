@@ -8,7 +8,7 @@ import TaskWorkspace from '../Tasks/TaskWorkspace';
 import {TaskProvider, useTaskCollection} from '../Tasks/TaskProvider';
 import {OpenVendorContext, OpenWorkspaceNoteContext} from '../Tasks/WorkspaceNavigation';
 import {isAssignedTo, refreshVendorOptions, reloadStaffList, useStaffList} from '../Tasks/TaskExtras';
-import {statusOf, vendorIdOf} from '../Tasks/types';
+import {linkIdsOf, statusOf} from '../Tasks/types';
 import {
   ChevronDownIcon,
   ChevronLeftIcon,
@@ -1161,10 +1161,11 @@ const NotesLayout: React.FC = React.memo(() => {
     const people = (staffList || []).filter(person => person.sectionId);
     workspaceTasks.forEach(task => {
       if (task.isArchived || task.isTemplate || statusOf(task) === 'done') return;
-      const id = vendorIdOf(task);
-      if (id) counts[id] = (counts[id] || 0) + 1;
+      // Every vendor, project or person it's linked to (the main link and any others)
+      const ids = linkIdsOf(task);
+      ids.forEach(id => (counts[id] = (counts[id] || 0) + 1));
       const assignee = task.assignedTo?.name ? people.find(person => isAssignedTo(task, person)) : undefined;
-      if (assignee?.sectionId && assignee.sectionId !== id) counts[assignee.sectionId] = (counts[assignee.sectionId] || 0) + 1;
+      if (assignee?.sectionId && !ids.includes(assignee.sectionId)) counts[assignee.sectionId] = (counts[assignee.sectionId] || 0) + 1;
     });
     return counts;
   }, [workspaceTasks, staffList]);

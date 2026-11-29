@@ -10,14 +10,15 @@ import {api} from './api';
 import CaptureModal, {CaptureSeed} from './CaptureModal';
 import {CategoryListWindow, GroupListWindow} from './ListEditors';
 import NoteLinkModal from './NoteLinkModal';
+import {LinkPicker, PersonPicker} from './Pickers';
 import {StaffListWindow} from './StaffListEditor';
 import {saveTaskChanges} from './taskActions';
 import TaskAttachments, {attachPendingFiles} from './TaskAttachments';
-import {assignable, AssigneePill, CopySubjectButton, taskGroupsApi, useStaffList, useTaskCategories, useTaskGroups, useVendorOptions, VendorPill, VendorSelect} from './TaskExtras';
+import {CopySubjectButton, taskGroupsApi, useStaffList, useTaskCategories, useTaskGroups, useVendorOptions} from './TaskExtras';
 import {useTaskCollection} from './TaskProvider';
 import TaskRow from './TaskRow';
 import styles from './TaskWorkspace.module.css';
-import {bucketOf, categoryOf, completedTime, daysUntil, defaultBucket, formatDue, parseQuickLine, smartCompare, statusOf, Task, TASK_BUCKETS, TaskBucket, vendorIdOf, vendorOf} from './types';
+import {bucketOf, categoryOf, completedTime, daysUntil, defaultBucket, extraLinksOf, formatDue, parseQuickLine, smartCompare, statusOf, Task, TASK_BUCKETS, TaskBucket, vendorIdOf, vendorOf} from './types';
 import {OpenVendorContext, OpenWorkspaceNoteContext} from './WorkspaceNavigation';
 
 // A task's page uses the full editor, so it loads when one is first opened
@@ -69,11 +70,6 @@ export function TaskEditor({task, note, onClose, draftKey, defaults, onCreated, 
   const linkedId = typeof value.sourcePageId === 'string' ? value.sourcePageId : value.sourcePageId?._id;
   const linkedTitle = typeof value.sourcePageId === 'object' ? value.sourcePageId?.title : 'Linked note';
   const taskGroups = useTaskGroups();
-  const allStaff = useStaffList();
-  const staff = assignable(allStaff);
-  const staffLoading = allStaff === null;
-  // Keep a removed staff member selectable on tasks already assigned to them
-  const assigneeKnown = !value.assignedTo || staff.some(p => p._id === value.assignedTo?.staffId);
   const status = value.isCompleted ? 'done' : value.status || 'todo';
   const priority = value.priority || 'None';
   const steps = value.subtasks || [];
@@ -89,7 +85,7 @@ export function TaskEditor({task, note, onClose, draftKey, defaults, onCreated, 
     setError(null);
     try {
       await run(key, async () => {
-        const payload = {...(task ? {} : defaults), ...draft, ...(draft.tags ? {tags: draft.tags.map(tag => tag.trim()).filter(Boolean)} : {}), title, ...(draft.sourcePageId !== undefined ? {sourcePageId: linkedId || null} : {}), ...(draft.vendorSectionId !== undefined || (!task && defaults?.vendorSectionId) ? {vendorSectionId: vendorIdOf(value)} : {})};
+        const payload = {...(task ? {} : defaults), ...draft, ...(draft.tags ? {tags: draft.tags.map(tag => tag.trim()).filter(Boolean)} : {}), title, ...(draft.sourcePageId !== undefined ? {sourcePageId: linkedId || null} : {}), ...(draft.vendorSectionId !== undefined || (!task && defaults?.vendorSectionId) ? {vendorSectionId: vendorIdOf(value)} : {}), ...(draft.alsoLinkedTo !== undefined || (!task && defaults?.alsoLinkedTo) ? {alsoLinkedTo: extraLinksOf(value).map(v => v._id)} : {})};
         if (task) {const result = await saveTaskChanges(task, payload); if (result.warning) setError(result.warning);}
         const created = task ? null : await api.create({priority: 'None', status: 'todo', isCompleted: false, ...payload});
         if (created) {
@@ -191,27 +187,28 @@ export function TaskEditor({task, note, onClose, draftKey, defaults, onCreated, 
             </div>
           </div>
           <div className={styles.prop}>
-            <label htmlFor={`${prefix}-assignee`}>Assigned to</label>
-            <div className={styles.inline}>
-              <select
-                id={`${prefix}-assignee`}
-                onChange={e => {
-                  if (e.target.value === 'current') return;
-                  if (e.target.value === '__edit') return setListEditor('staff');
-                  const person = staff.find(p => p._id === e.target.value);
-                  change({assignedTo: person ? {staffId: person._id, name: person.name, email: person.email || ''} : null});
-                }}
-                value={value.assignedTo ? (assigneeKnown ? value.assignedTo.staffId || '' : 'current') : ''}>
-                <option value="">{staffLoading ? 'Loading…' : 'Not assigned'}</option>
-                {!assigneeKnown && value.assignedTo && <option value="current">{value.assignedTo.name}</option>}
-                {staff.map(p => <option key={p._id} value={p._id}>{p.name}</option>)}
-                <option disabled>──────────</option>
-                <option value="__edit">Add or edit people…</option>
-              </select>
-              <button aria-label="Edit the Assigned to list" className={styles.listEdit} onClick={() => setListEditor('staff')} title="Add, edit or remove people in this list" type="button"><Pencil size={13}/></button>
-              <AssigneePill assignee={value.assignedTo} />
-            </div>
+            <label htmlFor={`${prefix}-links`}>Vendor, Project or Person</label>
+            <LinkPicker
+              extras={extraLinksOf(value)}
+              id={`${prefix}-links`}
+              main={vendorOf(value) || (vendorIdOf(value) ? {_id: vendorIdOf(value)!, name: ''} : null)}
+              onChange={(main, extras) => change({vendorSectionId: main, alsoLinkedTo: extras, ...(main ? {taskGroupId: null} : {})})}
+            />
           </div>
+          {!vendorIdOf(value) && (
+            <div className={styles.prop}>
+              <label htmlFor={`${prefix}-group`}>My group</label>
+              <div className={styles.inline}>
+                <select id={`${prefix}-group`} onChange={e => (e.target.value === '__edit' ? setListEditor('group') : change({taskGroupId: e.target.value || null}))} value={value.taskGroupId || ''}>
+                  <option value="">{taskGroups === null ? 'Loading…' : 'No group'}</option>
+                  {(taskGroups || []).map(g => <option key={g._id} value={g._id}>{g.name}</option>)}
+                  <option disabled>──────────</option>
+                  <option value="__edit">Add or edit groups…</option>
+                </select>
+                <button aria-label="Edit your groups" className={styles.listEdit} onClick={() => setListEditor('group')} title="Add, rename or delete groups" type="button"><Pencil size={13}/></button>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className={styles.sec}>
@@ -253,29 +250,19 @@ export function TaskEditor({task, note, onClose, draftKey, defaults, onCreated, 
         <TaskAttachments pendingKey={task ? undefined : key} task={task} />
 
         <div className={styles.linkBox}>
-          <div className={styles.linkBoxTitle}>Linked to</div>
+          <div className={styles.linkBoxTitle}>Linked note</div>
           <div className={styles.noteLink}>
             <span><FileText size={14}/> Note</span>
             {linkedId ? <div><button onClick={() => openNote ? openNote(linkedId) : window.location.assign(`/notes?pageId=${encodeURIComponent(linkedId)}`)} type="button">{linkedTitle || 'Open note'}</button><button aria-label="Unlink note" onClick={() => change({sourcePageId: null})} type="button"><X size={14}/></button></div> : <div>{note && <button onClick={() => change({sourcePageId: {_id: note.id, title: note.title}})} type="button">Link current note</button>}<button onClick={() => setLinking(true)} type="button">Choose a note</button></div>}
           </div>
-          <div className={styles.vendorLink}>
-            <label htmlFor={`${prefix}-vendor`}>Vendor or project</label>
-            <div><VendorSelect id={`${prefix}-vendor`} onChange={vendor => change({vendorSectionId: vendor})} value={vendorOf(value) || (vendorIdOf(value) ? {_id: vendorIdOf(value)!, name: 'Linked vendor'} : null)}/>{vendorOf(value) && task && <VendorPill task={value as Task}/>}</div>
+        </div>
+
+        <div className={styles.sec}>
+          <label className={styles.blockLabel} htmlFor={`${prefix}-assignee`}>Assigned to</label>
+          <div className={styles.inline}>
+            <PersonPicker id={`${prefix}-assignee`} onChange={person => change({assignedTo: person})} onEditList={() => setListEditor('staff')} value={value.assignedTo} />
+            <button aria-label="Edit the Assigned to list" className={styles.listEdit} onClick={() => setListEditor('staff')} title="Add, edit or remove people in this list" type="button"><Pencil size={13}/></button>
           </div>
-          {!vendorIdOf(value) && (
-            <div className={styles.vendorLink}>
-              <label htmlFor={`${prefix}-group`}>My group</label>
-              <div>
-                <select id={`${prefix}-group`} onChange={e => (e.target.value === '__edit' ? setListEditor('group') : change({taskGroupId: e.target.value || null}))} value={value.taskGroupId || ''}>
-                  <option value="">{taskGroups === null ? 'Loading…' : 'No group'}</option>
-                  {(taskGroups || []).map(g => <option key={g._id} value={g._id}>{g.name}</option>)}
-                  <option disabled>──────────</option>
-                  <option value="__edit">Add or edit groups…</option>
-                </select>
-                <button aria-label="Edit your groups" className={styles.listEdit} onClick={() => setListEditor('group')} title="Add, rename or delete groups" type="button"><Pencil size={13}/></button>
-              </div>
-            </div>
-          )}
         </div>
 
         {error && <div className={styles.error} role="alert">{error}</div>}
@@ -287,7 +274,7 @@ export function TaskEditor({task, note, onClose, draftKey, defaults, onCreated, 
     </form>
     {task && <div className={styles.taskActions}>
       <button disabled={pending} onClick={() => void action(() => api.update(task._id, {isArchived: !task.isArchived}), true)}><Archive size={14}/>{task.isArchived ? 'Restore' : 'Archive'}</button>
-      <button disabled={pending} onClick={() => void action(() => api.create({title: `${task.title} (copy)`, notes: task.notes, priority: task.priority, dueDate: task.dueDate || null, tags: task.tags, category: task.category, sourcePageId: typeof task.sourcePageId === 'object' ? task.sourcePageId?._id : task.sourcePageId, vendorSectionId: vendorIdOf(task), bucket: bucketOf(task), taskGroupId: task.taskGroupId || null, emailSubject: task.emailSubject || '', assignedTo: task.assignedTo || null, subtasks: task.subtasks?.map(item => ({title: item.title, isCompleted: false}))}))}><Copy size={14}/>Duplicate</button>
+      <button disabled={pending} onClick={() => void action(() => api.create({title: `${task.title} (copy)`, notes: task.notes, priority: task.priority, dueDate: task.dueDate || null, tags: task.tags, category: task.category, sourcePageId: typeof task.sourcePageId === 'object' ? task.sourcePageId?._id : task.sourcePageId, vendorSectionId: vendorIdOf(task), alsoLinkedTo: extraLinksOf(task).map(v => v._id), bucket: bucketOf(task), taskGroupId: task.taskGroupId || null, emailSubject: task.emailSubject || '', assignedTo: task.assignedTo || null, subtasks: task.subtasks?.map(item => ({title: item.title, isCompleted: false}))}))}><Copy size={14}/>Duplicate</button>
       <button className={styles.danger} disabled={pending} onClick={() => {if (window.confirm(`Permanently delete “${task.title}”? You can archive it instead.`)) void action(async () => {await api.remove(task._id); setDraft(key, null);}, true);}}><Trash2 size={14}/>Delete</button>
     </div>}
     {listEditor === 'staff' && <StaffListWindow onClose={() => setListEditor(null)}/>}
@@ -298,8 +285,7 @@ export function TaskEditor({task, note, onClose, draftKey, defaults, onCreated, 
 }
 
 const BUCKET_KEY = 'TASKS_BUCKET';
-// 'people' is the Follow up tab: tasks you assigned to someone, grouped by person
-type BucketTab = TaskBucket | 'all' | 'people';
+type BucketTab = TaskBucket | 'all';
 
 /** "Just now", "3h", "Yesterday", "Oct 3" — shown on Done rows only. */
 function completedAgo(task: Task) {
@@ -320,7 +306,8 @@ export default function TaskWorkspace({compact = false, mobile = false, note, on
   const [bucketState, setBucket] = useState<BucketTab>('work');
   const categories = useTaskCategories();
   // A tab whose category was deleted falls back to the first one
-  const bucket: BucketTab = bucketState === 'all' || bucketState === 'people' || categoryOf(bucketState) ? bucketState : defaultBucket();
+  // (A remembered Follow up tab, which grouped tasks by who they're assigned to, is gone too)
+  const bucket: BucketTab = bucketState === 'all' || categoryOf(bucketState) ? bucketState : defaultBucket();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [quickTitle, setQuickTitle] = useState('');
@@ -398,7 +385,7 @@ export default function TaskWorkspace({compact = false, mobile = false, note, on
   };
 
   // New tasks go into the open category tab ("All" files them under Work)
-  const newBucket: TaskBucket = bucket === 'all' || bucket === 'people' ? defaultBucket() : bucket;
+  const newBucket: TaskBucket = bucket === 'all' ? defaultBucket() : bucket;
   const bucketLabel = categoryOf(newBucket)?.label || '';
 
   const live = useMemo(() => tasks.filter(task => !task.isTemplate), [tasks]);
@@ -408,7 +395,6 @@ export default function TaskWorkspace({compact = false, mobile = false, note, on
       if (task.isArchived || statusOf(task) === 'done') return;
       counts.all += 1;
       counts[bucketOf(task)] = (counts[bucketOf(task)] || 0) + 1;
-      if (task.assignedTo?.name) counts.people = (counts.people || 0) + 1;
     });
     return counts;
   }, [live]);
@@ -416,7 +402,7 @@ export default function TaskWorkspace({compact = false, mobile = false, note, on
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = live.filter(task => {
-      if (bucket === 'people' ? !task.assignedTo?.name : bucket !== 'all' && bucketOf(task) !== bucket) return false;
+      if (bucket !== 'all' && bucketOf(task) !== bucket) return false;
       if (filter === 'archive') {
         if (!task.isArchived) return false;
       } else if (task.isArchived) return false;
@@ -497,16 +483,6 @@ export default function TaskWorkspace({compact = false, mobile = false, note, on
   type TaskGroupView = {key: string; id: string; kind: GroupKind; name: string; notebookId?: string; assignee?: Task['assignedTo']; tasks: Task[]};
   const groups = useMemo(() => {
     const map = new Map<string, TaskGroupView>();
-    // Follow up tab: one heading per person you assigned work to, A–Z
-    if (bucket === 'people') {
-      visible.forEach(task => {
-        const a = task.assignedTo!;
-        const key = `p:${a.staffId || a.name.trim().toLowerCase()}`;
-        if (!map.has(key)) map.set(key, {key, id: a.staffId || '', kind: 'person', name: a.name, assignee: a, tasks: []});
-        map.get(key)!.tasks.push(task);
-      });
-      return [...map.values()].sort((x, y) => x.name.localeCompare(y.name));
-    }
     const mine = new Map((taskGroups || []).map(g => [g._id, g.name]));
     // Your groups show even when empty in Open, so a new group is somewhere to add tasks
     if (filter === 'open' && !query.trim()) mine.forEach((name, id) => map.set(`g:${id}`, {key: `g:${id}`, id, kind: 'mine', name, tasks: []}));
@@ -717,9 +693,7 @@ export default function TaskWorkspace({compact = false, mobile = false, note, on
 
   const emptyTitle = query ? 'No matches' : filter === 'done' ? 'Nothing completed here yet' : filter === 'archive' ? 'Nothing archived' : 'No open tasks';
   const emptyText =
-    bucket === 'people' && !query
-      ? 'Tasks you hand to someone with Assign work (or assign in a task) show here, grouped by person.'
-      : query
+    query
     ? 'Try another title, label, or tag.'
     : filter === 'note'
     ? 'Add a task linked to this note.'
@@ -786,7 +760,6 @@ export default function TaskWorkspace({compact = false, mobile = false, note, on
         <nav aria-label="Task categories" className={styles.bucketTabs} ref={bucketNavRef} role="tablist">
           {[
             ...TASK_BUCKETS.map(b => ({key: b.key as BucketTab, label: b.short, title: b.label})),
-            {key: 'people' as BucketTab, label: 'Follow up', title: 'Everything you assigned to someone, grouped by person'},
             {key: 'all' as BucketTab, label: 'All', title: 'All categories'},
           ].map(tab => (
             <button aria-selected={bucket === tab.key} className={styles.bucketTab} key={tab.key} onClick={() => chooseBucket(tab.key)} role="tab" title={tab.title}>
@@ -825,7 +798,7 @@ export default function TaskWorkspace({compact = false, mobile = false, note, on
           ))}
         </div>}
 
-        {filter !== 'done' && filter !== 'archive' && bucket !== 'people' && (
+        {filter !== 'done' && filter !== 'archive' && (
           <form
             className={styles.quickAdd}
             onSubmit={e => {

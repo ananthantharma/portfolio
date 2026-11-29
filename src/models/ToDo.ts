@@ -5,6 +5,7 @@ import {INotePage} from './NotePage';
 export interface IToDo extends Document {
   sourcePageId?: string | INotePage;
   vendorSectionId?: mongoose.Types.ObjectId | null; // vendor (a section in a vendor notebook) this task belongs to
+  alsoLinkedTo?: mongoose.Types.ObjectId[]; // more vendors, projects or people; vendorSectionId is the main one (it groups the task)
   tabId?: string;
   tabName?: string;
   title: string;
@@ -66,6 +67,7 @@ const ToDoSchema = new Schema<IToDo>(
     },
     sourcePageId: {type: Schema.Types.ObjectId, ref: 'NotePage', required: false},
     vendorSectionId: {type: Schema.Types.ObjectId, ref: 'NoteSection', default: null},
+    alsoLinkedTo: {type: [{type: Schema.Types.ObjectId, ref: 'NoteSection'}], default: []},
     tabId: {type: String, required: false}, // ID of the tab within the page
     tabName: {type: String, required: false}, // Name of the tab for display/fallback
     title: {type: String, required: true},
@@ -149,9 +151,20 @@ ToDoSchema.index({userEmail: 1, sourcePageId: 1});                  // todos loo
 
 export default (mongoose.models.ToDo as Model<IToDo>) || mongoose.model<IToDo>('ToDo', ToDoSchema);
 
-// Populates a task's vendor with just what the vendor pill needs; foreign sections resolve to null
-export const VENDOR_POPULATE = (userEmail: string) => ({
-  path: 'vendorSectionId',
-  select: 'name categoryId',
-  match: {userEmail},
-});
+// Populates a task's vendors (the main one and any others) with just what the pills need; foreign sections drop out
+export const VENDOR_POPULATE = (userEmail: string) => [
+  {path: 'vendorSectionId', select: 'name categoryId', match: {userEmail}},
+  {path: 'alsoLinkedTo', select: 'name categoryId', match: {userEmail}},
+];
+
+/** Clean a client's list of extra links: valid ids, no repeats, not the main one, at most 20. */
+export function cleanExtraLinks(value: unknown, main: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const mainId = main ? String((main as {_id?: unknown})._id || main) : '';
+  const out: string[] = [];
+  for (const v of value) {
+    const id = String((v as {_id?: unknown})?._id || v || '');
+    if (mongoose.isValidObjectId(id) && id !== mainId && !out.includes(id)) out.push(id);
+  }
+  return out.slice(0, 20);
+}

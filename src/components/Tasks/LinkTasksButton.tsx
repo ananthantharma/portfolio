@@ -10,7 +10,7 @@ import {createPortal} from 'react-dom';
 import {api} from './api';
 import styles from './LinkTasks.module.css';
 import {useOptionalTaskCollection} from './TaskProvider';
-import {formatDue, smartCompare, statusOf, Task, TaskVendor, vendorIdOf} from './types';
+import {formatDue, isLinkedTo, smartCompare, statusOf, Task, TaskVendor, vendorIdOf} from './types';
 
 function pageIdOf(task: Task): string | null {
   const p = task.sourcePageId;
@@ -51,8 +51,8 @@ export default function LinkTasksButton({pageId, pageTitle, vendor, variant = 'r
       .filter(t => !q || `${t.title} ${t.category || ''} ${(t.tags || []).join(' ')}`.toLowerCase().includes(q))
       .sort((a, b) => {
         // Tasks already on this vendor/project come first
-        const av = vendor && vendorIdOf(a) === vendor._id ? 0 : 1;
-        const bv = vendor && vendorIdOf(b) === vendor._id ? 0 : 1;
+        const av = vendor && isLinkedTo(a, vendor._id) ? 0 : 1;
+        const bv = vendor && isLinkedTo(b, vendor._id) ? 0 : 1;
         return av - bv || smartCompare(a, b);
       })
       .slice(0, 60);
@@ -192,7 +192,7 @@ export default function LinkTasksButton({pageId, pageTitle, vendor, variant = 'r
                         {[
                           t.dueDate && formatDue(t.dueDate),
                           pageIdOf(t) && `Moves from ${pageTitleOf(t)}`,
-                          vendor && vendorIdOf(t) === vendor._id && `On ${vendor.name}`,
+                          vendor && isLinkedTo(t, vendor._id) && `On ${vendor.name}`,
                         ]
                           .filter(Boolean)
                           .join(' · ') || 'Not linked to a note'}

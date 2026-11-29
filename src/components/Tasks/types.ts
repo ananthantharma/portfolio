@@ -42,6 +42,8 @@ export interface Task {
   sourcePageId?: {_id: string; title: string} | string | null;
   // Vendor = a section in a vendor notebook; populated with its name when loaded from the API
   vendorSectionId?: TaskVendor | string | null;
+  /** More vendors, projects or people it's linked to; vendorSectionId is the main one (it groups the task) */
+  alsoLinkedTo?: (TaskVendor | string)[] | null;
   tabName?: string;
   order?: number;
   aiGenerated?: boolean;
@@ -86,6 +88,21 @@ export function vendorIdOf(task: Pick<Task, 'vendorSectionId'>): string | null {
   if (!v) return null;
   return typeof v === 'string' ? v : v._id || null;
 }
+
+/** The other vendors, projects or people a task is linked to (not the main one), with names when loaded. */
+export function extraLinksOf(task: Pick<Task, 'alsoLinkedTo' | 'vendorSectionId'>): TaskVendor[] {
+  const main = vendorIdOf(task);
+  return (task.alsoLinkedTo || [])
+    .map(v => (typeof v === 'string' ? {_id: v, name: ''} : v))
+    .filter((v): v is TaskVendor => !!v?._id && v._id !== main);
+}
+/** Every vendor, project or person id a task is linked to, the main one first. */
+export const linkIdsOf = (task: Pick<Task, 'alsoLinkedTo' | 'vendorSectionId'>) => {
+  const main = vendorIdOf(task);
+  return [...(main ? [main] : []), ...extraLinksOf(task).map(v => v._id)];
+};
+/** Linked to this vendor, project or person, as the main link or another one. */
+export const isLinkedTo = (task: Pick<Task, 'alsoLinkedTo' | 'vendorSectionId'>, id: string) => linkIdsOf(task).includes(id);
 
 // Sidebar category tabs. Tasks saved before categories existed count as Work.
 export interface TaskAssignee {

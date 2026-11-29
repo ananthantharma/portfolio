@@ -1,5 +1,5 @@
 import {api} from './api';
-import {nextOccurrence, statusOf, Task, vendorIdOf} from './types';
+import {extraLinksOf, nextOccurrence, statusOf, Task, vendorIdOf} from './types';
 
 /** Complete consistently from the list or the editor; recurrence runs only after a successful save. */
 export async function saveTaskChanges(task: Task, patch: Record<string, unknown>) {
@@ -16,6 +16,7 @@ export async function saveTaskChanges(task: Task, patch: Record<string, unknown>
           notes: saved.notes, tags: saved.tags, recurrence: saved.recurrence, estimatedTime: saved.estimatedTime,
           sourcePageId: typeof saved.sourcePageId === 'object' ? saved.sourcePageId?._id : saved.sourcePageId,
           vendorSectionId: vendorIdOf(saved),
+          alsoLinkedTo: extraLinksOf(saved).map(v => v._id),
           bucket: saved.bucket || null,
           taskGroupId: saved.taskGroupId || null,
           emailSubject: saved.emailSubject || '',

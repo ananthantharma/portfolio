@@ -425,13 +425,13 @@ function StandaloneTasksInner() {
     ? 'none'
     : scope.kind === 'smart' && (scope.key === 'upcoming' || scope.key === 'myday')
       ? 'due'
-      : scope.kind === 'smart' && scope.key === 'waiting'
-        ? 'person'
-        : scope.kind === 'group'
+      : scope.kind === 'group'
           ? 'status'
           : 'project';
 
-  const groupBy = groupOverride[scopeId(scope)] || defaultGroupBy;
+  // Who a task is assigned to doesn't group it any more (an old "Assignee" choice falls back)
+  const savedGroupBy = groupOverride[scopeId(scope)];
+  const groupBy: GroupBy = savedGroupBy && savedGroupBy !== 'person' ? savedGroupBy : defaultGroupBy;
   const setGroupBy = (g: GroupBy) => {
     const next = {...groupOverride, [scopeId(scope)]: g};
     setGroupOverride(next);

@@ -62,7 +62,6 @@ export const GROUP_BY_OPTIONS: {key: GroupBy; label: string}[] = [
   {key: 'priority', label: 'Priority'},
   {key: 'status', label: 'Status'},
   {key: 'category', label: 'Category'},
-  {key: 'person', label: 'Assignee'},
   {key: 'none', label: 'Flat list'},
 ];
 

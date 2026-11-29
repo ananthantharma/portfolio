@@ -9,7 +9,7 @@ import mongoose from 'mongoose';
 import dbConnect from '@/lib/dbConnect';
 import {ActivityEntry, logActivity} from '@/lib/projectActivity';
 import TaskPage from '@/models/TaskPage';
-import ToDo, {VENDOR_POPULATE} from '@/models/ToDo';
+import ToDo, {cleanExtraLinks, VENDOR_POPULATE} from '@/models/ToDo';
 
 export const dynamic = 'force-dynamic';
 
@@ -109,7 +109,7 @@ export async function PUT(req: Request, {params}: {params: {id: string}}) {
     }
 
     // Never accept ownership changes or Mongo operators from a client payload.
-    const allowed = ['title', 'priority', 'dueDate', 'category', 'notes', 'status', 'isCompleted', 'subtasks', 'estimatedTime', 'aiGenerated', 'aiContext', 'tags', 'attachments', 'sourcePageId', 'tabId', 'tabName', 'isArchived', 'isTemplate', 'recurrence', 'blockedBy', 'actualMinutes', 'hasNeonBorder', 'neonColor', 'isMinimized', 'order', 'vendorSectionId', 'bucket', 'taskGroupId', 'emailSubject', 'assignedTo', 'hasPage', 'color'];
+    const allowed = ['title', 'priority', 'dueDate', 'category', 'notes', 'status', 'isCompleted', 'subtasks', 'estimatedTime', 'aiGenerated', 'aiContext', 'tags', 'attachments', 'sourcePageId', 'tabId', 'tabName', 'isArchived', 'isTemplate', 'recurrence', 'blockedBy', 'actualMinutes', 'hasNeonBorder', 'neonColor', 'isMinimized', 'order', 'vendorSectionId', 'alsoLinkedTo', 'bucket', 'taskGroupId', 'emailSubject', 'assignedTo', 'hasPage', 'color'];
     data = Object.fromEntries(Object.entries(data).filter(([key]) => allowed.includes(key)));
     if (data.title !== undefined && (typeof data.title !== 'string' || !data.title.trim())) return NextResponse.json({success: false, error: 'A task title is required'}, {status: 400});
     if (data.status !== undefined) {
@@ -126,7 +126,11 @@ export async function PUT(req: Request, {params}: {params: {id: string}}) {
         ? {name: a.name.trim().slice(0, 120), email: typeof a.email === 'string' ? a.email.trim().slice(0, 200) : '', staffId: mongoose.isValidObjectId(a.staffId) ? a.staffId : null}
         : null;
     }
-    const before = await ToDo.findOne({_id: id, userEmail: session.user.email}).select('isCompleted status vendorSectionId').lean();
+    const before = await ToDo.findOne({_id: id, userEmail: session.user.email}).select('isCompleted status vendorSectionId alsoLinkedTo').lean();
+    // The main link is never also an extra one
+    if (data.alsoLinkedTo !== undefined) data.alsoLinkedTo = cleanExtraLinks(data.alsoLinkedTo, data.vendorSectionId !== undefined ? data.vendorSectionId : before?.vendorSectionId);
+    else if (data.vendorSectionId && before?.alsoLinkedTo?.some(x => String(x) === String(data.vendorSectionId)))
+      data.alsoLinkedTo = cleanExtraLinks(before.alsoLinkedTo, data.vendorSectionId);
     // Remember when a task was completed so Done can list the most recent first
     if (data.isCompleted !== undefined && before) {
       const wasDone = before.isCompleted || before.status === 'done';

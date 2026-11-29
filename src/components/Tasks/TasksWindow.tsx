@@ -37,6 +37,7 @@ import {createPortal} from 'react-dom';
 import AssignWorkWindow from '../Notes/AssignWorkWindow';
 import {api} from './api';
 import CaptureModal, {CaptureSeed} from './CaptureModal';
+import {PersonBubble} from './Pickers';
 import {saveTaskChanges} from './taskActions';
 import {AttachmentChip} from './TaskAttachments';
 import TaskChecklist from './TaskChecklist';
@@ -55,7 +56,9 @@ import {
   defaultBucket,
   DUE_GROUPS,
   dueGroupOf,
+  extraLinksOf,
   formatDue,
+  linkIdsOf,
   parseQuickAdd,
   PRIORITY_META,
   smartCompare,
@@ -71,7 +74,7 @@ import {
 
 type SmartKey = 'open' | 'today' | 'waiting' | 'done' | 'archive';
 type Scope = {kind: 'smart'; key: SmartKey} | {kind: 'bucket'; key: TaskBucket} | {kind: 'group'; key: string};
-type GroupBy = 'none' | 'project' | 'category' | 'person' | 'priority' | 'due';
+type GroupBy = 'none' | 'project' | 'category' | 'priority' | 'due';
 type BoardBy = 'category' | 'project' | 'status';
 type Mode = 'list' | 'board';
 type SortKey = 'smart' | 'due' | 'priority' | 'newest' | 'oldest' | 'updated' | 'title';
@@ -88,7 +91,6 @@ const SMART: {key: SmartKey; label: string; Icon: typeof Inbox}[] = [
 const GROUP_BY: {key: GroupBy; label: string}[] = [
   {key: 'project', label: 'Project / group'},
   {key: 'category', label: 'Category'},
-  {key: 'person', label: 'Assignee'},
   {key: 'priority', label: 'Priority'},
   {key: 'due', label: 'Due date'},
   {key: 'none', label: 'No grouping'},
@@ -393,7 +395,7 @@ export default function TasksWindow({
 
   const matchesQuery = (t: Task) => {
     const q = query.trim().toLowerCase();
-    return !q || `${t.title} ${t.notes || ''} ${t.category || ''} ${t.assignedTo?.name || ''} ${t.emailSubject || ''} ${(t.tags || []).join(' ')}`.toLowerCase().includes(q);
+    return !q || `${t.title} ${t.notes || ''} ${t.category || ''} ${t.assignedTo?.name || ''} ${linkIdsOf(t).map(id => groupMeta(`v:${id}`).label).join(' ')} ${t.emailSubject || ''} ${(t.tags || []).join(' ')}`.toLowerCase().includes(q);
   };
 
   // Everything in the current view, before a focus chip narrows it (the chips count from this)
@@ -414,8 +416,10 @@ export default function TasksWindow({
   }, [scoped, activeFocus, scope, sort]);
 
   const isDoneScope = scope.kind === 'smart' && (scope.key === 'done' || scope.key === 'archive');
-  const defaultGroupBy: GroupBy = isDoneScope ? 'none' : scope.kind === 'group' ? 'category' : scope.kind === 'smart' && scope.key === 'waiting' ? 'person' : 'project';
-  const groupBy = groupOverride[scopeId(scope)] || defaultGroupBy;
+  const defaultGroupBy: GroupBy = isDoneScope ? 'none' : scope.kind === 'group' ? 'category' : 'project';
+  // Who a task is assigned to doesn't group it any more (an old "Assignee" choice falls back)
+  const saved = groupOverride[scopeId(scope)];
+  const groupBy: GroupBy = saved && GROUP_BY.some(g => g.key === saved) ? saved : defaultGroupBy;
   const setGroupBy = (g: GroupBy) => {
     const next = {...groupOverride, [scopeId(scope)]: g};
     setGroupOverride(next);
@@ -441,10 +445,7 @@ export default function TasksWindow({
       if (by === 'category') ensure(bucketOf(t), catLane(bucketOf(t))).tasks.push(t);
       else if (by === 'project') ensure(groupKeyOf(t), groupLane(groupKeyOf(t))).tasks.push(t);
       else if (by === 'status') ensure(statusOf(t), () => ({key: statusOf(t), label: STATUS_COLS.find(s => s.key === statusOf(t))!.label, kind: 'status', tone: TONES[statusOf(t)], Icon: Inbox})).tasks.push(t);
-      else if (by === 'person') {
-        const name = t.assignedTo?.name || '';
-        ensure(name || '~', () => ({key: name || '~', label: name || 'Not assigned', kind: 'person', tone: name ? TONES.person : TONES.none, Icon: UserRound})).tasks.push(t);
-      } else if (by === 'priority') {
+      else if (by === 'priority') {
         const p = t.priority;
         ensure(p, () => ({key: p, label: p === 'None' ? 'No priority' : `${p} priority`, kind: 'priority', tone: TONES[p.toLowerCase()] || TONES.none, Icon: Tag})).tasks.push(t);
       } else if (by === 'due') {
@@ -710,13 +711,19 @@ export default function TasksWindow({
   };
   const priorityDot = (t: Task) =>
     t.priority === 'None' ? null : <span className="h-2 w-2 shrink-0 rounded-full" style={{background: {High: '#e11d48', Medium: '#f59e0b', Low: '#0ea5e9'}[t.priority]}} title={`${t.priority} priority`} />;
-  const avatar = (t: Task) =>
-    t.assignedTo?.name ? (
-      <span className="flex items-center gap-1.5 text-[12px] text-slate-600" title={`Assigned to ${t.assignedTo.name}`}>
-        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#1f8a7a] text-[8.5px] font-bold text-white">{initialsOf(t.assignedTo.name)}</span>
-        <span className="truncate">{t.assignedTo.name.split(' ')[0]}</span>
-      </span>
-    ) : null;
+  // Who it's assigned to: a bubble with their name (a detail only; it doesn't group the task)
+  const avatar = (t: Task) => (t.assignedTo?.name ? <PersonBubble name={t.assignedTo.name} small /> : null);
+  /** The other vendors, projects or people it's linked to (the main one groups it). */
+  const extraChips = (t: Task) =>
+    extraLinksOf(t).map(v => {
+      const m = groupMeta(`v:${v._id}`);
+      return (
+        <span className="inline-flex max-w-[180px] items-center gap-1 rounded-full border border-slate-200 bg-white/70 px-1.5 py-[1px] text-[11px] text-slate-600" key={v._id} title={`Also linked to ${m.label === 'Linked' ? v.name : m.label}`}>
+          <m.Icon className="h-3 w-3 shrink-0" style={{color: TONES[m.kind]?.accent}} />
+          <span className="truncate">{m.label === 'Linked' ? v.name || 'Linked' : m.label}</span>
+        </span>
+      );
+    });
 
   /**
    * A task in the list: chevron (checklist) · tick · title · due on the first line; category, link,
@@ -791,7 +798,8 @@ export default function TasksWindow({
             {statusOf(t) === 'in-progress' && <span className="rounded-full bg-amber-50 px-2 text-[11px] font-semibold leading-5 text-amber-700">In progress</span>}
             {showCategory && categoryChip(t)}
             {showLink ? <span className="max-w-[220px]">{linkChip(t, true)}</span> : !vendorIdOf(t) && <span className="opacity-0 transition group-hover:opacity-100"><LinkVendorButton task={t} /></span>}
-            {groupBy !== 'person' && avatar(t)}
+            {extraChips(t)}
+            {avatar(t)}
             {st > 0 && (
               <button
                 className={`inline-flex items-center gap-1 rounded px-1 text-[11.5px] tabular-nums hover:bg-slate-200/60 ${sd === st ? 'text-emerald-600' : 'text-slate-400'}`}
@@ -840,7 +848,7 @@ export default function TasksWindow({
             {menuButton(t)}
           </span>
         </div>
-        {(link || t.assignedTo?.name || st > 0 || t.dueDate || statusOf(t) === 'in-progress' || !!t.attachments?.length) && (
+        {(link || t.assignedTo?.name || extraLinksOf(t).length > 0 || st > 0 || t.dueDate || statusOf(t) === 'in-progress' || !!t.attachments?.length) && (
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
             {link && (
               <span className="flex items-center gap-1 text-[11.5px]" style={{color: TONES[link.kind].accent}}>
@@ -848,6 +856,7 @@ export default function TasksWindow({
                 {link.label}
               </span>
             )}
+            {extraChips(t)}
             {statusOf(t) === 'in-progress' && boardBy !== 'status' && <span className="text-[11.5px] font-semibold text-amber-600">In progress</span>}
             {avatar(t)}
             {st > 0 && (
