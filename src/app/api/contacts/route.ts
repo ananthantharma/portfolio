@@ -1,11 +1,11 @@
-export const dynamic = 'force-dynamic';
-/* eslint-disable simple-import-sort/imports */
 import {NextResponse} from 'next/server';
 import {getServerSession} from 'next-auth';
-import {authOptions} from '@/lib/auth';
 
+import {authOptions} from '@/lib/auth';
 import dbConnect from '@/lib/dbConnect';
 import Contact from '@/models/Contact';
+
+export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
   try {

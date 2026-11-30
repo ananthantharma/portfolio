@@ -1,8 +1,11 @@
-export const dynamic = 'force-dynamic';
 import {NextResponse} from 'next/server';
+import {getServerSession} from 'next-auth';
 
+import {authOptions} from '@/lib/auth';
 import dbConnect from '@/lib/dbConnect';
 import Contact from '@/models/Contact';
+
+export const dynamic = 'force-dynamic';
 
 interface RouteParams {
   params: {
@@ -10,15 +13,36 @@ interface RouteParams {
   };
 }
 
+// Fields the client may never set on update; `$`-prefixed keys are dropped too so a body like
+// {"$set": {"userEmail": ...}} can't be used as a raw Mongo operator to bypass this.
+const PROTECTED_FIELDS = new Set(['_id', 'userEmail']);
+
 export async function PUT(req: Request, {params}: RouteParams) {
   try {
+    const session = await getServerSession(authOptions);
+    if (!session || !session.user?.email) {
+      return NextResponse.json({error: 'Unauthorized'}, {status: 401});
+    }
+
+    const body: unknown = await req.json();
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({success: false, error: 'Invalid request body'}, {status: 400});
+    }
+
+    const update = Object.fromEntries(
+      Object.entries(body).filter(([key]) => !PROTECTED_FIELDS.has(key) && !key.startsWith('$')),
+    );
+
     await dbConnect();
     const {id} = params;
-    const body = await req.json();
 
     console.log('Updating Contact:', id);
 
-    const updatedContact = await Contact.findByIdAndUpdate(id, {...body}, {new: true, runValidators: true});
+    const updatedContact = await Contact.findOneAndUpdate(
+      {_id: id, userEmail: session.user.email},
+      {$set: update},
+      {new: true, runValidators: true},
+    );
 
     if (!updatedContact) {
       return NextResponse.json({success: false, error: 'Contact not found'}, {status: 404});
@@ -34,12 +58,17 @@ export async function PUT(req: Request, {params}: RouteParams) {
 
 export async function DELETE(_req: Request, {params}: RouteParams) {
   try {
+    const session = await getServerSession(authOptions);
+    if (!session || !session.user?.email) {
+      return NextResponse.json({error: 'Unauthorized'}, {status: 401});
+    }
+
     await dbConnect();
     const {id} = params;
 
     console.log('Deleting Contact:', id);
 
-    const deletedContact = await Contact.findByIdAndDelete(id);
+    const deletedContact = await Contact.findOneAndDelete({_id: id, userEmail: session.user.email});
 
     if (!deletedContact) {
       return NextResponse.json({success: false, error: 'Contact not found'}, {status: 404});
