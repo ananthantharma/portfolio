@@ -14,7 +14,6 @@ export const headerID = 'headerNav';
 
 const topLevelItems = [
   {label: 'Home', href: '/'},
-  {label: 'Contact', href: `/#${SectionId.Contact}`},
   {label: 'AI Chat', href: '/chat'},
   {label: 'Open', href: '/open'},
   {label: 'Invoices', href: '/smart-invoices'},

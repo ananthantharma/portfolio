@@ -3,7 +3,8 @@
 import {ArrowRight, GraduationCap, Layers, Mail, Network, Shield} from 'lucide-react';
 import {FC, memo, useEffect, useRef, useState} from 'react';
 
-import {SectionId, socialLinks} from '../../data/data';
+import {contact, SectionId, socialLinks} from '../../data/data';
+import {ContactType} from '../../data/dataDef';
 import Section from '../Layout/Section';
 import SpaceBackground from './SpaceBackground';
 
@@ -149,7 +150,7 @@ const Hero: FC = memo(() => {
             <div className="hero-layer-3 hero-rise mt-10 flex flex-col gap-4 sm:flex-row" style={{animationDelay: '1.4s'}}>
               <a
                 className="group flex w-max items-center gap-4 rounded-full bg-white px-7 py-4 text-[11.5px] font-bold uppercase tracking-[0.16em] text-[#0b0b1a] shadow-[0_0_40px_rgba(255,255,255,0.12)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_0_50px_rgba(165,180,252,0.35)]"
-                href={`/#${SectionId.Contact}`}>
+                href={contact.items.find(i => i.type === ContactType.Email)?.href ?? 'mailto:ananthan.tharm@gmail.com'}>
                 <Mail size={17} strokeWidth={1.8} />
                 <span>Get in touch</span>
                 <ArrowRight className="transition-transform duration-300 group-hover:translate-x-1" size={17} />

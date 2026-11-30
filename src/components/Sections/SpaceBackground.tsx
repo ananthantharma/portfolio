@@ -6,7 +6,8 @@ import {FC, memo, useEffect, useRef} from 'react';
  * Animated deep-space backdrop for the home hero, drawn on one canvas:
  * drifting nebula, three parallax star layers that twinkle, shooting stars,
  * a slowly turning planet with city lights, aurora rippling along its edge,
- * a breathing sunrise flare, a small moon, and misty mountains.
+ * a breathing sunrise flare, satellites circling on tilted orbits (passing
+ * behind the planet on the far side), a small moon, and misty mountains.
  * Static layers are pre-rendered on resize so each frame stays cheap.
  * Pauses when the tab is hidden or the hero is scrolled away; honours reduced motion.
  */
@@ -16,6 +17,8 @@ type City = {lat: number; lon: number; b: number; phase: number};
 type Shooter = {x: number; y: number; vx: number; vy: number; life: number; max: number; len: number};
 type Dust = {x: number; y: number; r: number; vx: number; vy: number; phase: number; depth: number};
 type Satellite = {x: number; y: number; vx: number; vy: number};
+/** A tilted ring around the sunrise point, carrying a few satellites and specks of debris. */
+type Orbit = {rx: number; ry: number; rot: number; dy: number; speed: number; sats: number[]; debris: number[]; size: number};
 
 const TAU = Math.PI * 2;
 
@@ -87,6 +90,7 @@ const SpaceBackground: FC<{className?: string}> = memo(({className}) => {
     let nearHills: HTMLCanvasElement | null = null;
     let glow: HTMLCanvasElement | null = null;
     const P = {cx: 0, cy: 0, R: 0, sx: 0, sy: 0, flareAngle: -0.2};
+    let orbits: Orbit[] = [];
 
     // City lights: clusters scattered over the part of the planet that faces us
     {
@@ -123,6 +127,13 @@ const SpaceBackground: FC<{className?: string}> = memo(({className}) => {
       P.cy = top + P.R;
       P.sx = P.cx + P.R * Math.sin(P.flareAngle);
       P.sy = P.cy - P.R * Math.cos(P.flareAngle);
+
+      // Orbits: sized to the screen rather than the (huge) planet so they stay in view
+      const ob = phone ? W * 0.62 : Math.min(P.R, W * 0.62);
+      orbits = [
+        {rx: ob * 0.64, ry: ob * 0.15, rot: -0.07, dy: ob * 0.035, speed: 0.000045, sats: [4.25], debris: [], size: 1},
+        {rx: ob * 0.95, ry: ob * 0.27, rot: 0.05, dy: ob * 0.01, speed: -0.00003, sats: [5.0], debris: [], size: 0.85},
+      ];
 
       // Stars
       const rand = rng(7);
@@ -335,6 +346,176 @@ const SpaceBackground: FC<{className?: string}> = memo(({className}) => {
       });
     };
 
+    const orbitPoint = (o: Orbit, a: number, cx0: number, cy0: number) => {
+      const lx = o.rx * Math.cos(a);
+      const ly = o.ry * Math.sin(a);
+      const c = Math.cos(o.rot);
+      const s = Math.sin(o.rot);
+      return {x: cx0 + lx * c - ly * s, y: cy0 + lx * s + ly * c};
+    };
+
+    /** Keeps orbit art off the name on the left: 0 over the text, 1 from mid-screen on. */
+    const textFade = (x: number) => (W < 768 ? 1 : Math.max(0, Math.min(1, (x - W * 0.42) / (W * 0.16))));
+
+    /**
+     * Backlit satellite silhouette: long dark solar wings along the direction of travel,
+     * a small bus with a sun-facing glint and a faint navigation light.
+     */
+    const drawSatellite = (x: number, y: number, s: number, ang: number, alpha: number, sunX: number, sunY: number, t: number, seed: number) => {
+      if (alpha <= 0.01) return;
+      const wobble = ang + Math.sin(t * 0.0003 + seed) * 0.08;
+      const sunA = Math.atan2(sunY - y, sunX - x) - wobble;
+      const litX = Math.cos(sunA);
+      const litY = Math.sin(sunA);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(x, y);
+      ctx.rotate(wobble);
+      // Boom
+      ctx.strokeStyle = 'rgba(150,160,210,0.7)';
+      ctx.lineWidth = 0.5 * s;
+      ctx.beginPath();
+      ctx.moveTo(-15 * s, 0);
+      ctx.lineTo(15 * s, 0);
+      ctx.stroke();
+      // Wings: dark cells with a thin lit edge on the sun side
+      for (const side of [-1, 1]) {
+        const x0 = side < 0 ? -16 * s : 3.5 * s;
+        const w = 12.5 * s;
+        const h = 4.2 * s;
+        const wg = ctx.createLinearGradient(x0, -h / 2, x0 + w, h / 2);
+        wg.addColorStop(0, '#3b4a9e');
+        wg.addColorStop(Math.max(0.05, Math.min(0.95, 0.5 + 0.35 * litX * side)), '#9fb2ff');
+        wg.addColorStop(1, '#2a3577');
+        ctx.fillStyle = wg;
+        ctx.fillRect(x0, -h / 2, w, h);
+        ctx.strokeStyle = 'rgba(20,24,60,0.55)';
+        ctx.lineWidth = 0.35 * s;
+        ctx.beginPath();
+        for (let k = 1; k < 5; k++) {
+          ctx.moveTo(x0 + (k * w) / 5, -h / 2);
+          ctx.lineTo(x0 + (k * w) / 5, h / 2);
+        }
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(225,232,255,0.85)';
+        ctx.lineWidth = 0.45 * s;
+        ctx.beginPath();
+        const edgeY = litY < 0 ? -h / 2 : h / 2;
+        ctx.moveTo(x0, edgeY);
+        ctx.lineTo(x0 + w, edgeY);
+        ctx.stroke();
+      }
+      // Bus, shaded toward the sun
+      const bg = ctx.createLinearGradient(litX * 3 * s, litY * 3 * s, -litX * 3 * s, -litY * 3 * s);
+      bg.addColorStop(0, '#e9ecff');
+      bg.addColorStop(0.45, '#8d93bd');
+      bg.addColorStop(1, '#262a4a');
+      ctx.fillStyle = bg;
+      ctx.fillRect(-3 * s, -2.6 * s, 6 * s, 5.2 * s);
+      ctx.restore();
+      if (!glow) return;
+      // Sun glint on the bus, and a brief, faint nav light every couple of seconds
+      const glint = 0.35 + 0.65 * Math.max(0, Math.sin(t * 0.0009 + seed));
+      const gx = x + 2 * s * Math.cos(Math.atan2(sunY - y, sunX - x));
+      const gy = y + 2 * s * Math.sin(Math.atan2(sunY - y, sunX - x));
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = alpha * glint * 0.7;
+      ctx.drawImage(glow, gx - 6 * s, gy - 6 * s, 12 * s, 12 * s);
+      if ((t * 0.001 + seed) % 2.4 < 0.12) {
+        ctx.globalAlpha = alpha * 0.9;
+        ctx.drawImage(glow, x - 4 * s, y - 4 * s, 8 * s, 8 * s);
+      }
+      ctx.restore();
+    };
+
+    /** One half of every orbit: the far half goes before the planet so it is hidden behind it. */
+    const drawOrbits = (front: boolean, cx0: number, cy0: number, t: number) => {
+      const scale = W < 768 ? 1.1 : 1.9;
+      ctx.save();
+      for (const o of orbits) {
+        const oy0 = cy0 + o.dy;
+        // Paired hairline rings that brighten near the sun and fade out toward the text
+        ctx.globalCompositeOperation = 'lighter';
+        for (const [k, base] of [
+          [1, 0.2],
+          [1.025, 0.08],
+        ] as const) {
+          const left = cx0 - o.rx * k;
+          const g = ctx.createLinearGradient(left, 0, cx0 + o.rx * k, 0);
+          const a = base * (front ? 1 : 0.55);
+          const clear = W < 768 ? 0.02 : Math.min(0.45, Math.max(0.02, (W * 0.45 - left) / (2 * o.rx * k)));
+          g.addColorStop(0, 'rgba(170,180,255,0)');
+          g.addColorStop(clear, 'rgba(170,180,255,0)');
+          g.addColorStop(0.5, `rgba(200,210,255,${a * 1.5})`);
+          g.addColorStop(1, `rgba(150,160,255,${a * 0.5})`);
+          ctx.strokeStyle = g;
+          ctx.lineWidth = 0.75;
+          ctx.beginPath();
+          ctx.ellipse(cx0, oy0, o.rx * k, o.ry * k, o.rot, front ? 0 : Math.PI, front ? Math.PI : TAU);
+          ctx.stroke();
+        }
+        ctx.globalCompositeOperation = 'source-over';
+        for (const ph of o.sats) {
+          const a = ph + t * o.speed;
+          const depth = Math.sin(a); // +1 nearest the viewer, -1 farthest
+          if (depth > 0 !== front) continue;
+          const p = orbitPoint(o, a, cx0, oy0);
+          const dir = Math.sign(o.speed) || 1;
+          const ahead = orbitPoint(o, a + dir * 0.01, cx0, oy0);
+          const heading = Math.atan2(ahead.y - p.y, ahead.x - p.x);
+          const s = o.size * scale * (0.85 + 0.2 * depth);
+          drawSatellite(p.x, p.y, s, heading, (front ? 1 : 0.85) * textFade(p.x), cx0, cy0, t, ph * 7);
+        }
+      }
+      ctx.restore();
+    };
+
+    /** Faint latitude / longitude grid on the visible face of the planet, turning with it. */
+    const drawGraticule = (cx: number, cy: number, R: number, sx: number, sy: number) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, TAU);
+      ctx.clip();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineWidth = 0.7;
+      const project = (lat: number, lon: number) => {
+        const cosLat = Math.cos(lat);
+        return {x: cx + R * cosLat * Math.sin(lon), y: cy - R * Math.sin(lat), z: cosLat * Math.cos(lon)};
+      };
+      const line = (pts: {x: number; y: number; z: number}[]) => {
+        for (let i = 1; i < pts.length; i++) {
+          const p0 = pts[i - 1];
+          const p1 = pts[i];
+          if (p0.z <= 0 || p1.z <= 0) continue;
+          if ((p0.x < 0 && p1.x < 0) || (p0.x > W && p1.x > W) || (p0.y > H && p1.y > H)) continue;
+          // Strongest near the sunlit limb, fading toward the night side and the edge
+          const near = Math.max(0, 1 - Math.hypot(p1.x - sx, p1.y - sy) / (R * 0.9));
+          const a = (0.035 + 0.09 * near) * Math.min(1, p1.z * 3) * textFade(p1.x);
+          if (a < 0.008) continue;
+          ctx.strokeStyle = `rgba(150,170,255,${a})`;
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.stroke();
+        }
+      };
+      // Meridians
+      for (let m = 0; m < 36; m++) {
+        const lon = (m / 36) * TAU + spin;
+        const pts = [];
+        for (let k = 0; k <= 40; k++) pts.push(project(0.15 + (k / 40) * (Math.PI / 2 - 0.15), lon));
+        line(pts);
+      }
+      // Parallels
+      for (let lat = 0.25; lat < Math.PI / 2 - 0.05; lat += 0.12) {
+        const pts = [];
+        for (let k = 0; k <= 120; k++) pts.push(project(lat, (k / 120) * TAU));
+        line(pts);
+      }
+      ctx.restore();
+    };
+
     const frame = (now: number) => {
       const dt = Math.min(64, now - last);
       last = now;
@@ -496,15 +677,18 @@ const SpaceBackground: FC<{className?: string}> = memo(({className}) => {
         }
       }
 
-      // Planet
+      // Planet (far halves of the orbits first, so the planet hides them)
       const ox = mouse.x * 8;
       const oy = mouse.y * 8;
+      drawOrbits(false, P.sx + ox, P.sy + oy, t);
       if (planet) ctx.drawImage(planet, ox, oy, W, H);
       const {R} = P;
       const cx = P.cx + ox;
       const cy = P.cy + oy;
       const sx = P.sx + ox;
       const sy = P.sy + oy;
+
+      drawGraticule(cx, cy, R, sx, sy);
 
       // City lights on the night side, turning with the planet
       for (const c of cities) {
@@ -600,6 +784,9 @@ const SpaceBackground: FC<{className?: string}> = memo(({className}) => {
         ctx.stroke();
       }
       ctx.restore();
+
+      // Near halves of the orbits, in front of the planet and its flare
+      drawOrbits(true, sx, sy, t);
 
       // Mountains with drifting mist between the ridges
       if (farHills) ctx.drawImage(farHills, -40 + mouse.x * 10, mouse.y * 4, W + 80, H);

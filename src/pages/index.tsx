@@ -3,8 +3,6 @@ import dynamic from 'next/dynamic';
 import {FC, memo} from 'react';
 
 import Page from '../components/Layout/Page';
-import Contact from '../components/Sections/Contact';
-import Footer from '../components/Sections/Footer';
 import Hero from '../components/Sections/Hero';
 import {homePageMeta} from '../data/data';
 
@@ -17,8 +15,6 @@ const Home: FC = memo(() => {
     <Page description={description} title={title}>
       <Header />
       <Hero />
-      <Contact />
-      <Footer />
     </Page>
   );
 });
