@@ -33,6 +33,7 @@ import {
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 
+import {driveViewPath} from '@/lib/driveFiles';
 import {downloadFromDrive} from '@/lib/driveTransfer';
 import {capturesRoot, chooseFolder, folderAccess, folderSupported, listLocal, loadFolder, localFile, removeLocal, renameLocal, type SaveFolder} from '@/lib/localSaveFolder';
 
@@ -75,7 +76,9 @@ const mainFile = (c: Capture) =>
   c.files.find(f => baseOf(f.name) === c.name) ||
   c.files.find(f => f.mimeType === 'application/pdf' && !isPart(f)) ||
   [...c.files].sort((a, b) => b.name.localeCompare(a.name, undefined, {numeric: true}))[0];
+// The Drive link (for copying and "Open in Drive"), and this site's own viewer (works where Google Drive is blocked)
 const fileLink = (f?: CaptureFile) => (f ? f.webViewLink || `https://drive.google.com/file/d/${f.id}/view` : '');
+const viewLink = (f?: CaptureFile) => (f ? driveViewPath(f.id) : '');
 const folderLink = (c: Capture) => (c.kind === 'folder' ? c.webViewLink || `https://drive.google.com/drive/folders/${c.id}` : fileLink(c.files[0]));
 const fileOf = (n: Node) => (n.type === 'file' ? n.f : mainFile(n.c));
 
@@ -209,7 +212,7 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
   /** Open a file in a new tab: from Drive, or straight from this computer. */
   const openFile = (f?: CaptureFile) => {
     if (!f) return;
-    if (!isLocal) return void window.open(fileLink(f), '_blank', 'noopener');
+    if (!isLocal) return void window.open(viewLink(f), '_blank', 'noopener');
     const w = window.open('', '_blank'); // opened now, while it still counts as a click, then pointed at the file
     localLink(f).then(
       url => {
@@ -883,7 +886,7 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
                     {sel.type === 'folder' && sel.c.files.length > 1 ? `Download all ${sel.c.files.length}` : 'Download'}
                   </button>
                   {preview && (
-                    <a className={secondary} href={fileLink(preview)} rel="noopener noreferrer" target="_blank">
+                    <a className={secondary} href={viewLink(preview)} rel="noopener noreferrer" target="_blank">
                       <ExternalLink className="h-4 w-4" /> Open
                     </a>
                   )}
@@ -911,7 +914,7 @@ export default function ScrollCaptureLibrary({isOpen, onClose, onNewCapture}: {i
                         </p>
                       )
                     ) : (
-                      <iframe className="h-full w-full rounded-lg border border-stone-200 bg-white" key={preview.id} src={`https://drive.google.com/file/d/${preview.id}/preview`} title={`Preview of ${preview.name}`} />
+                      <iframe className="h-full w-full rounded-lg border border-stone-200 bg-white" key={preview.id} src={`${driveViewPath(preview.id)}?embed=1`} title={`Preview of ${preview.name}`} />
                     )
                   ) : (
                     <p className="pt-16 text-center text-[13px] text-stone-500">This folder is empty.</p>

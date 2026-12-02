@@ -1,6 +1,6 @@
 'use client';
 
-import {getSession} from 'next-auth/react';
+import {DRIVE_CHUNK, driveFilePath} from './driveFiles';
 
 export type DriveFileMeta = {id: string; name: string; mimeType?: string; webViewLink?: string};
 
@@ -49,29 +49,76 @@ export async function uploadToDrive(file: File, folder: string | {parentId: stri
   throw new Error('Upload finished without a file from Google Drive');
 }
 
+export type DriveServedFile = {
+  id: string;
+  name: string;
+  mimeType: string;
+  /** null for Google Docs/Sheets/Slides, which are converted on the way */
+  size: number | null;
+  exported: boolean;
+  formats: {mime: string; ext: string}[];
+  driveLink: string;
+};
+
+async function errorOf(res: Response, fallback: string) {
+  const data = await res.json().catch(() => null);
+  return new Error(data?.error || `${fallback} (${res.status}).`);
+}
+
+/** Name, type and size of a Drive file, as this site serves it. */
+export async function driveFileInfo(id: string, format?: string): Promise<DriveServedFile> {
+  const res = await fetch(`${driveFilePath(id)}?meta=1${format ? `&format=${encodeURIComponent(format)}` : ''}`);
+  if (!res.ok) throw await errorOf(res, 'Could not open the file');
+  return res.json();
+}
+
 /**
- * Download a Drive file straight to the computer (no trip to the Google Drive website).
- * The browser fetches it from the Drive API with the signed-in Google session, then saves it.
+ * Fetch a Drive file through this site (never from Google directly, so it works where Google Drive is blocked).
+ * Big files come in 4 MB pieces, the same way uploads go up.
  */
-export async function downloadFromDrive(file: {id: string; name: string; mimeType?: string}) {
-  // A fresh session also refreshes an expired Google token
-  const session = (await getSession()) as {accessToken?: string} | null;
-  const token = session?.accessToken;
-  if (!token) throw new Error('Sign out and back in with Google to download files.');
-  const isGoogleDoc = file.mimeType?.startsWith('application/vnd.google-apps');
-  const url = isGoogleDoc
-    ? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}/export?mimeType=application%2Fpdf`
-    : `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`;
-  const res = await fetch(url, {headers: {Authorization: `Bearer ${token}`}});
-  if (res.status === 404) throw new Error('This file is no longer in your Google Drive.');
-  if (!res.ok) throw new Error(`Could not download (${res.status}).`);
-  const blob = await res.blob();
+export async function fetchDriveFile(
+  id: string,
+  opts: {format?: string; onProgress?: (fraction: number) => void; info?: DriveServedFile} = {},
+): Promise<{blob: Blob; info: DriveServedFile}> {
+  const info = opts.info || (await driveFileInfo(id, opts.format));
+  const base = `${driveFilePath(id)}${opts.format ? `?format=${encodeURIComponent(opts.format)}` : ''}`;
+  const parts: Blob[] = [];
+  let offset = 0;
+  let total = info.size ?? -1;
+  opts.onProgress?.(0);
+  for (;;) {
+    const res = await fetch(base, {headers: {Range: `bytes=${offset}-${offset + DRIVE_CHUNK - 1}`}});
+    if (!res.ok) throw await errorOf(res, 'Could not download');
+    const part = await res.blob();
+    parts.push(part);
+    if (res.status !== 206) break; // the whole file came at once
+    const range = res.headers.get('content-range')?.match(/\/(\d+)$/);
+    if (range) total = Number(range[1]);
+    offset += part.size;
+    if (total > 0) opts.onProgress?.(Math.min(0.99, offset / total));
+    if (!part.size || (total >= 0 && offset >= total)) break;
+  }
+  opts.onProgress?.(1);
+  return {blob: new Blob(parts, {type: info.mimeType}), info};
+}
+
+/** Hand a file to the browser to save. */
+export function saveBlob(blob: Blob, name: string) {
   const href = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = href;
-  a.download = isGoogleDoc && !/\.pdf$/i.test(file.name) ? `${file.name}.pdf` : file.name;
+  a.download = name;
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(href), 10_000);
+}
+
+/**
+ * Download a Drive file to the computer, through this site (works where Google Drive is blocked).
+ * Google Docs/Sheets/Slides come down as PDF unless another format is asked for.
+ */
+export async function downloadFromDrive(file: {id: string; name?: string; mimeType?: string}, opts: {format?: string; onProgress?: (fraction: number) => void} = {}) {
+  const {blob, info} = await fetchDriveFile(file.id, opts);
+  saveBlob(blob, info.name || file.name || 'download');
 }

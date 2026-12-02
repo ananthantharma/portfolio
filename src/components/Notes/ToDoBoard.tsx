@@ -37,6 +37,7 @@ import {
 } from '@heroicons/react/24/outline';
 import {INotePage} from '@/models/NotePage';
 import {CheckCircleIcon as CheckCircleSolid, StarIcon as StarIconSolid} from '@heroicons/react/24/solid';
+import {openLink} from '@/lib/driveFiles';
 
 interface ToDoBoardProps {
   todos: IToDo[];
@@ -1236,7 +1237,7 @@ const TaskCard = ({
                   <div className="flex items-center gap-1">
                     {todo.attachments.map((att, idx) => {
                       const isDrive = att.storageType === 'drive';
-                      const link = isDrive ? att.webViewLink : `/api/todos/attachment?todoId=${todo._id}&index=${idx}`;
+                      const link = isDrive ? openLink(att.webViewLink, att.fileId) : `/api/todos/attachment?todoId=${todo._id}&index=${idx}`;
                       return (
                         <a
                           key={idx}

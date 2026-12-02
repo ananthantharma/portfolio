@@ -31,6 +31,9 @@ import {
 import {useSession} from 'next-auth/react';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 
+import {driveViewPath} from '@/lib/driveFiles';
+import {downloadFromDrive, uploadToDrive} from '@/lib/driveTransfer';
+
 interface GoogleDriveModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -63,13 +66,12 @@ const EXPORT_AS: Record<string, {mime: string; ext: string}> = {
   'application/vnd.google-apps.drawing': {mime: 'image/png', ext: 'png'},
 };
 
-/** Where to download a file from, straight from Google (null for folders, forms, shortcuts). */
-function downloadOf(file: DriveFile): {url: string; ext?: string} | null {
-  if (file.webContentLink) return {url: file.webContentLink};
+/** How a file downloads through this site: Google Docs/Sheets/Slides as their Office equivalent (null for folders, forms, shortcuts). */
+function downloadOf(file: DriveFile): {format?: string; ext?: string} | null {
+  if (file.mimeType === FOLDER) return null;
   const target = EXPORT_AS[file.mimeType];
-  if (target && file.exportLinks?.[target.mime]) return {url: file.exportLinks[target.mime], ext: target.ext};
-  const pdf = file.exportLinks?.['application/pdf'];
-  return pdf ? {url: pdf, ext: 'pdf'} : null;
+  if (target) return {format: target.mime, ext: target.ext};
+  return file.mimeType.startsWith('application/vnd.google-apps') ? null : {};
 }
 
 /** A small icon + tint + label for each kind of file. */
@@ -128,6 +130,7 @@ const GoogleDriveModal: React.FC<GoogleDriveModalProps> = ({isOpen, onClose}) =>
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [uploading, setUploading] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<{key: SortKey; dir: 1 | -1}>({key: 'name', dir: 1});
@@ -196,20 +199,28 @@ const GoogleDriveModal: React.FC<GoogleDriveModalProps> = ({isOpen, onClose}) =>
     try {
       for (const file of picked) {
         setUploading(file.name);
-        const form = new FormData();
-        form.append('file', file);
-        form.append('parentId', folder.id);
-        const res = await fetch('/api/drive', {method: 'POST', body: form});
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          throw new Error(data.error || `Could not upload ${file.name}`);
-        }
+        // In pieces through this site, so big files fit and it works where Google Drive is blocked
+        await uploadToDrive(file, {parentId: folder.id});
       }
       await load({folderId: folder.id});
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Upload failed');
     } finally {
       setUploading(null);
+    }
+  };
+
+  // Downloads come through this site, so they work where Google Drive is blocked
+  const download = async (file: DriveFile, format?: string) => {
+    if (downloading) return;
+    setDownloading(file.id);
+    setError(null);
+    try {
+      await downloadFromDrive({id: file.id, name: file.name, mimeType: file.mimeType}, {format});
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Download failed');
+    } finally {
+      setDownloading(null);
     }
   };
 
@@ -362,7 +373,7 @@ const GoogleDriveModal: React.FC<GoogleDriveModalProps> = ({isOpen, onClose}) =>
                   : shown.map(file => {
                       const {Icon, tint, label} = kindOf(file.mimeType);
                       const isFolder = file.mimeType === FOLDER;
-                      const open = () => (isFolder ? openFolder([...crumbs, {id: file.id, name: file.name}]) : file.webViewLink && window.open(file.webViewLink, '_blank', 'noopener'));
+                      const open = () => (isFolder ? openFolder([...crumbs, {id: file.id, name: file.name}]) : downloadOf(file) ? window.open(driveViewPath(file.id), '_blank', 'noopener') : file.webViewLink && window.open(file.webViewLink, '_blank', 'noopener'));
                       return (
                         <tr className="group cursor-pointer" key={file.id} onClick={open}>
                           <td className="rounded-l-lg px-2 py-1.5 group-hover:bg-slate-50">
@@ -382,20 +393,22 @@ const GoogleDriveModal: React.FC<GoogleDriveModalProps> = ({isOpen, onClose}) =>
                               {(() => {
                                 const dl = downloadOf(file);
                                 return dl ? (
-                                  <a
+                                  <button
                                     aria-label={`Download ${file.name}`}
-                                    className="rounded-md p-1.5 text-slate-400 hover:bg-white hover:text-emerald-600"
-                                    href={dl.url}
-                                    onClick={e => e.stopPropagation()}
-                                    rel="noreferrer"
-                                    target="_blank"
-                                    title={dl.ext ? `Download as .${dl.ext}` : 'Download'}>
-                                    <Download className="h-3.5 w-3.5" />
-                                  </a>
+                                    className="rounded-md p-1.5 text-slate-400 hover:bg-white hover:text-emerald-600 disabled:opacity-50"
+                                    disabled={downloading === file.id}
+                                    onClick={e => {
+                                      e.stopPropagation();
+                                      void download(file, dl.format);
+                                    }}
+                                    title={dl.ext ? `Download as .${dl.ext}` : 'Download'}
+                                    type="button">
+                                    {downloading === file.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+                                  </button>
                                 ) : null;
                               })()}
-                              {file.webViewLink && (
-                                <a aria-label={`Open ${file.name} in a new tab`} className="rounded-md p-1.5 text-slate-400 hover:bg-white hover:text-slate-700" href={file.webViewLink} onClick={e => e.stopPropagation()} rel="noreferrer" target="_blank" title="Open in new tab">
+                              {(downloadOf(file) || file.webViewLink) && (
+                                <a aria-label={`Open ${file.name} in a new tab`} className="rounded-md p-1.5 text-slate-400 hover:bg-white hover:text-slate-700" href={downloadOf(file) ? driveViewPath(file.id) : file.webViewLink} onClick={e => e.stopPropagation()} rel="noreferrer" target="_blank" title="Open in new tab">
                                   <ExternalLink className="h-3.5 w-3.5" />
                                 </a>
                               )}

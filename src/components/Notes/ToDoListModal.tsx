@@ -25,6 +25,7 @@ import TaskFormModal, {TaskFormData} from './TaskFormModal';
 import SmartInput from './SmartInput';
 import ToDoBoard from './ToDoBoard';
 import EmailTaskModal from './EmailTaskModal';
+import {openLink} from '@/lib/driveFiles';
 
 interface ToDoListModalProps {
   isOpen: boolean;
@@ -1072,7 +1073,7 @@ const ToDoListModal: React.FC<ToDoListModalProps> = React.memo(
                             {todo.attachments.map((att, idx) => {
                               const isDrive = att.storageType === 'drive';
                               const link = isDrive
-                                ? att.webViewLink
+                                ? openLink(att.webViewLink, att.fileId)
                                 : `/api/todos/attachment?todoId=${todo._id}&index=${idx}`;
                               return (
                                 <a

@@ -34,6 +34,7 @@ import {
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 
+import {driveViewPath} from '@/lib/driveFiles';
 import {downloadFromDrive, uploadToDrive} from '@/lib/driveTransfer';
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -224,11 +225,11 @@ function FileChip({f, busy, onDownload, onRemove, compact}: {f: Attachment; busy
       </button>
       <a
         className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-900"
-        href={f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`}
+        href={driveViewPath(f.id)}
         onClick={e => e.stopPropagation()}
         rel="noopener noreferrer"
         target="_blank"
-        title="Open in Google Drive">
+        title="Open">
         <ExternalLink className="h-3.5 w-3.5" />
       </a>
       {onRemove && (

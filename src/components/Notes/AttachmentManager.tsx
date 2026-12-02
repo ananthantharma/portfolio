@@ -1,8 +1,9 @@
 /* eslint-disable react/jsx-sort-props */
 'use client';
-import {PaperClipIcon, TrashIcon, ArrowDownTrayIcon, CloudArrowUpIcon, ChevronUpIcon} from '@heroicons/react/24/outline';
-
+import {ArrowDownTrayIcon, ChevronUpIcon, CloudArrowUpIcon, PaperClipIcon, TrashIcon} from '@heroicons/react/24/outline';
 import React, {useCallback, useEffect, useState} from 'react';
+
+import {openLink} from '@/lib/driveFiles';
 
 interface Attachment {
   _id: string;
@@ -348,7 +349,7 @@ export const AttachmentManager: React.FC<AttachmentManagerProps> = React.memo(({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {attachments.map(file => {
             const isDrive = file.storageType === 'drive';
-            const link = isDrive || file.storageType === 'blob' ? file.webViewLink : `/api/attachments/${file._id}`;
+            const link = isDrive ? openLink(file.webViewLink, file.fileId) : file.storageType === 'blob' ? file.webViewLink : `/api/attachments/${file._id}`;
 
             return (
               <div

@@ -5,6 +5,8 @@ import {AlertCircle, Download, ExternalLink, File as FileIcon, FileArchive, File
 import React, {useEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {createPortal} from 'react-dom';
 
+import {driveIdOf, openLink} from '@/lib/driveFiles';
+
 import {api} from './api';
 import styles from './TaskWorkspace.module.css';
 import {Attachment, Task} from './types';
@@ -129,8 +131,9 @@ export function fileKind(name: string, type = ''): Kind {
 
 /** Where a click on the file goes: the Drive viewer for Drive files, the file itself for older embedded ones. */
 export function openUrl(att: Attachment, index: number, taskId: string) {
+  // Drive files open in this site's viewer, so they work where Google Drive is blocked
+  if (att.fileId || driveIdOf(att.webViewLink)) return openLink(att.webViewLink, att.fileId);
   if (att.webViewLink) return att.webViewLink;
-  if (att.fileId) return `https://drive.google.com/file/d/${att.fileId}/view`;
   if (att._id) return `/api/todos/${taskId}/attachments?attachmentId=${att._id}&inline=1`;
   return `/api/todos/attachment?todoId=${taskId}&index=${index}`;
 }

@@ -4,6 +4,8 @@
 import {ExternalLink, ImagePlus, Paperclip, X} from 'lucide-react';
 import React, {useState} from 'react';
 
+import {driveFilePath, driveIdOf, driveViewPath} from '@/lib/driveFiles';
+
 import {Attachment} from './types';
 
 interface AttachmentGalleryProps {
@@ -23,6 +25,9 @@ function isImage(att: Attachment): boolean {
  * works from any machine/browser (not just the one that originally pasted it in this session). */
 function resolveSrc(att: Attachment, idx: number, taskId?: string): string {
   if (att.data) return att.data;
+  // Drive files come through this site (works where Google Drive is blocked): images directly, others in the viewer
+  const driveId = att.fileId || driveIdOf(att.webViewLink);
+  if (driveId) return isImage(att) ? driveFilePath(driveId, true) : driveViewPath(driveId);
   if (att.webViewLink) return att.webViewLink;
   if (taskId) return `/api/todos/attachment?todoId=${taskId}&index=${idx}`;
   return '';

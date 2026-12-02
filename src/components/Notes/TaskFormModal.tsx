@@ -15,6 +15,8 @@ import {
 } from '@heroicons/react/24/outline';
 import React, {Fragment, useEffect, useState} from 'react';
 
+import {openLink} from '@/lib/driveFiles';
+
 export interface TaskFormData {
   title: string;
   priority: 'High' | 'Medium' | 'Low' | 'None';
@@ -681,7 +683,7 @@ const TaskFormModal: React.FC<TaskFormModalProps> = React.memo(
                                     <a
                                       href={
                                         (file as any).webViewLink
-                                          ? (file as any).webViewLink
+                                          ? openLink((file as any).webViewLink, (file as any).fileId)
                                           : `/api/todos/attachment?todoId=${(initialData as any)._id}&index=${idx}`
                                       }
                                       target="_blank"

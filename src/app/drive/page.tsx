@@ -5,6 +5,8 @@ import {useSession} from 'next-auth/react';
 import React, {useEffect, useRef, useState} from 'react';
 
 import Header from '@/components/Sections/Header';
+import {driveViewPath} from '@/lib/driveFiles';
+import {downloadFromDrive} from '@/lib/driveTransfer';
 
 /* eslint-disable react-memo/require-usememo */
 
@@ -284,22 +286,24 @@ export default function DrivePage() {
                       <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                         <a
                           className="p-1.5 hover:bg-neutral-700 rounded-md text-slate-400 hover:text-white"
-                          href={file.webViewLink}
+                          href={driveViewPath(file.id)}
                           onClick={e => e.stopPropagation()}
                           rel="noopener noreferrer"
                           target="_blank"
-                          title="View in Drive">
+                          title="Open">
                           <Eye className="w-4 h-4" />
                         </a>
-                        {file.webContentLink && (
-                          <a
-                            className="p-1.5 hover:bg-neutral-700 rounded-md text-slate-400 hover:text-white"
-                            href={file.webContentLink}
-                            onClick={e => e.stopPropagation()}
-                            title="Download">
-                            <Download className="w-4 h-4" />
-                          </a>
-                        )}
+                        <button
+                          className="p-1.5 hover:bg-neutral-700 rounded-md text-slate-400 hover:text-white"
+                          onClick={e => {
+                            e.stopPropagation();
+                            downloadFromDrive({id: file.id, name: file.name, mimeType: file.mimeType}).catch(err =>
+                              alert(err instanceof Error ? err.message : 'Download failed'),
+                            );
+                          }}
+                          title="Download">
+                          <Download className="w-4 h-4" />
+                        </button>
                         <button
                           className="p-1.5 hover:bg-red-900/50 rounded-md text-slate-400 hover:text-red-400"
                           onClick={e => {
