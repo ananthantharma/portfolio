@@ -16,7 +16,7 @@ import {ActivityItem, daysUntil, formatDate, initials, VendorPatch, VendorProfil
 import {noteDateOf} from './VendorNotes';
 import styles from './VendorPage.module.css';
 
-export type ProjectTab = 'overview' | 'notes' | 'tasks' | 'decisions' | 'attention' | 'documents' | 'contacts' | 'activity';
+export type ProjectTab = 'overview' | 'notes' | 'tasks' | 'decisions' | 'attention' | 'documents' | 'saved' | 'contacts' | 'activity';
 
 export interface SinceVisit {
   at: string;

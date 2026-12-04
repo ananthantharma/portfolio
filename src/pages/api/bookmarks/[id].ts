@@ -5,7 +5,7 @@ import type {NextApiRequest, NextApiResponse} from 'next';
 
 import clientPromise from '../../../lib/mongodb';
 import {authOptions} from '@/lib/auth';
-import {cleanAttachments, cleanTags, faviconFor} from '@/lib/bookmarkFields';
+import {cleanAttachments, cleanCover, cleanSectionId, cleanTags, cleanText, faviconFor} from '@/lib/bookmarkFields';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const {id} = req.query;
@@ -47,6 +47,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (b.tags !== undefined) set.tags = cleanTags(b.tags);
       if (typeof b.favorite === 'boolean') set.favorite = b.favorite;
       if (b.attachments !== undefined) set.attachments = cleanAttachments(b.attachments);
+      if (b.cover !== undefined) set.cover = cleanCover(b.cover);
+      if (b.siteName !== undefined) set.siteName = cleanText(b.siteName, 120);
+      if (b.sectionId !== undefined) set.sectionId = cleanSectionId(b.sectionId);
 
       // "opened": the bookmark was just opened, for "Recent" and "Most used"
       const update: Record<string, unknown> = b.opened === true ? {$set: {...set, lastOpenedAt: Date.now()}, $inc: {openCount: 1}} : {$set: set};

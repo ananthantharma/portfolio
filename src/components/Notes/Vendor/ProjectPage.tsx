@@ -3,6 +3,7 @@
 
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
+import {bmApi} from '@/lib/bookmarksClient';
 import {INoteCategory, INoteClass} from '@/models/NoteCategory';
 import {INotePage} from '@/models/NotePage';
 import {INoteSection} from '@/models/NoteSection';
@@ -21,6 +22,7 @@ import OrgChartCard from './OrgChartCard';
 import ProjectHeader from './ProjectHeader';
 import ProjectOverview, {ProjectTab, SinceVisit} from './ProjectOverview';
 import ProjectSearchResults, {SearchResult} from './ProjectSearch';
+import SavedBoard from './SavedBoard';
 import {
   ActivityItem,
   fetchActivity,
@@ -92,6 +94,18 @@ export default function ProjectPage(props: ProjectPageProps) {
   const [profile, setProfile] = useState<VendorProfile | null>(null);
   const [loadError, setLoadError] = useState('');
   const [tab, setTab] = useState<ProjectTab>('overview');
+  const [savedCount, setSavedCount] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    setSavedCount(0);
+    bmApi
+      .list(sectionId)
+      .then(list => alive && setSavedCount(list.length))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [sectionId]);
   const [query, setQuery] = useState('');
   const [focusId, setFocusId] = useState<string | null>(null);
   const [recent, setRecent] = useState<ActivityItem[] | null>(null);
@@ -254,6 +268,7 @@ export default function ProjectPage(props: ProjectPageProps) {
     ...(isVendor ? [] : [{key: 'decisions' as const, label: 'Decisions', count: decisions.length}]),
     {key: 'attention', label: 'Attention', count: openAttention, warn: hasSerious},
     {key: 'documents', label: 'Documents', count: profile.documents.length},
+    {key: 'saved', label: 'Saved', count: savedCount},
     {
       key: 'contacts',
       label: 'Contacts',
@@ -391,6 +406,7 @@ export default function ProjectPage(props: ProjectPageProps) {
                 <LinksCard links={profile.links} onPatch={patch} />
               </>
             )}
+            {activeTab === 'saved' && <SavedBoard kind={isVendor ? 'vendor' : 'project'} name={section.name} onCount={setSavedCount} sectionId={sectionId} />}
             {activeTab === 'contacts' &&
               (isVendor ? (
                 <>

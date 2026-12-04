@@ -4,7 +4,8 @@ import type {NextApiRequest, NextApiResponse} from 'next';
 
 import clientPromise from '../../lib/mongodb';
 import {authOptions} from '@/lib/auth';
-import {cleanAttachments, cleanTags, faviconFor} from '@/lib/bookmarkFields';
+import {ObjectId} from 'mongodb';
+import {cleanAttachments, cleanCover, cleanSectionId, cleanTags, cleanText, cleanThumb, faviconFor} from '@/lib/bookmarkFields';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
@@ -23,7 +24,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const userEmail = session.user.email;
 
     if (req.method === 'GET') {
-      const bookmarks = await collection.find({userEmail}).sort({category: 1, title: 1}).toArray();
+      // ?sectionId= → just what's saved to one project / vendor / person page.
+      // Picture previews are left out of the list (they load from /api/bookmarks/thumb/<id>).
+      const sectionId = cleanSectionId(req.query.sectionId);
+      const filter = sectionId ? {userEmail, sectionId} : {userEmail};
+      const bookmarks = await collection.find(filter, {projection: {thumb: 0}}).sort({category: 1, title: 1}).toArray();
       res.status(200).json({bookmarks});
     } else if (req.method === 'POST') {
       const {title, url, category, description, tags, notes, favorite} = req.body;
@@ -35,6 +40,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       // A bookmark can also be a document kept in Google Drive (downloaded from the bookmarks list)
       const {kind, driveFileId, fileName, mimeType, size} = req.body;
       const isFile = kind === 'file' && typeof driveFileId === 'string' && /^[A-Za-z0-9_-]+$/.test(driveFileId);
+      // A picture pasted or dropped in: the file is in Drive (attachments), with a small preview kept here
+      const isImage = kind === 'image';
+      const thumb = cleanThumb(req.body.thumb);
 
       const newBookmark = {
         userEmail,
@@ -49,7 +57,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         attachments: cleanAttachments(req.body.attachments),
         openCount: 0,
         added_timestamp: Math.floor(Date.now() / 1000).toString(),
-        icon: isFile ? '' : faviconFor(url),
+        icon: isFile || isImage ? '' : faviconFor(url),
+        // Link previews (from the page's own tags) and where it's saved
+        cover: cleanCover(req.body.cover),
+        siteName: cleanText(req.body.siteName, 120),
+        sectionId: cleanSectionId(req.body.sectionId),
+        ...(isImage ? {kind: 'image', width: Number(req.body.width) || 0, height: Number(req.body.height) || 0} : {}),
+        ...(thumb ? {thumb, hasThumb: true} : {}),
         ...(isFile
           ? {
               kind: 'file',
@@ -62,7 +76,29 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       };
 
       const result = await collection.insertOne(newBookmark);
-      res.status(201).json({success: true, id: result.insertedId, icon: newBookmark.icon});
+      res.status(201).json({success: true, id: result.insertedId, icon: newBookmark.icon, hasThumb: !!thumb});
+    } else if (req.method === 'PATCH' && (req.body?.action === 'bulkUpdate' || req.body?.action === 'bulkDelete')) {
+      // Several at once: move to a collection, save to a page, star, tag, or delete
+      const ids = (Array.isArray(req.body.ids) ? req.body.ids : []).filter((id: unknown) => typeof id === 'string' && ObjectId.isValid(id)).slice(0, 500);
+      if (!ids.length) return res.status(400).json({error: 'Nothing selected'});
+      const filter = {userEmail, _id: {$in: ids.map((id: string) => new ObjectId(id))}};
+      if (req.body.action === 'bulkDelete') {
+        const result = await collection.deleteMany(filter);
+        return res.status(200).json({success: true, deleted: result.deletedCount});
+      }
+      const p = req.body.set || {};
+      const set: Record<string, unknown> = {updated_timestamp: Math.floor(Date.now() / 1000).toString()};
+      if (typeof p.category === 'string' && p.category.trim()) {
+        set.category = p.category.trim().slice(0, 80);
+        set.path = [set.category];
+      }
+      if (p.sectionId !== undefined) set.sectionId = cleanSectionId(p.sectionId);
+      if (typeof p.favorite === 'boolean') set.favorite = p.favorite;
+      const update: Record<string, unknown> = {$set: set};
+      const addTags = cleanTags(p.addTags);
+      if (addTags.length) update.$addToSet = {tags: {$each: addTags}};
+      const result = await collection.updateMany(filter, update);
+      return res.status(200).json({success: true, modified: result.modifiedCount});
     } else if (req.method === 'PATCH') {
       // Rename a category on every bookmark in it (renaming onto an existing one merges them)
       const {action, from, to} = req.body || {};

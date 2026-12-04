@@ -37,3 +37,15 @@ export function faviconFor(url: unknown): string {
     return '';
   }
 }
+
+/** A link preview picture: http(s) only. */
+export const cleanCover = (v: unknown): string => (typeof v === 'string' && /^https?:\/\/\S{4,1500}$/i.test(v.trim()) ? v.trim() : '');
+
+/** The project / vendor / person page a bookmark is saved to (a notes section id), or null. */
+export const cleanSectionId = (v: unknown): string | null => (typeof v === 'string' && /^[0-9a-f]{24}$/i.test(v) ? v : null);
+
+/** A small preview of a saved picture, made in the browser (JPEG/PNG/WebP data URL, at most ~300 KB). */
+export const cleanThumb = (v: unknown): string =>
+  typeof v === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length <= 400_000 ? v : '';
+
+export const cleanText = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');

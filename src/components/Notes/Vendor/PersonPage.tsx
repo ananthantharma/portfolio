@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
+import {bmApi} from '@/lib/bookmarksClient';
 import {INoteCategory, INoteClass} from '@/models/NoteCategory';
 import {INotePage} from '@/models/NotePage';
 import {INoteSection} from '@/models/NoteSection';
@@ -39,6 +40,7 @@ import p from './PersonPage.module.css';
 import {InlineField} from './ProjectHeader';
 import {Card} from './ProjectOverview';
 import ProjectSearchResults, {SearchResult} from './ProjectSearch';
+import SavedBoard from './SavedBoard';
 import {
   ActivityItem,
   CHECK_IN_OPTIONS,
@@ -74,7 +76,7 @@ export interface PersonPageProps {
   onUpdateNotebook: (id: string, updates: {noteClasses?: INoteClass[]; noteSort?: string}) => Promise<INoteClass[] | void>;
 }
 
-type PersonTab = 'overview' | 'notes' | 'tasks' | 'documents' | 'activity';
+type PersonTab = 'overview' | 'notes' | 'tasks' | 'documents' | 'saved' | 'activity';
 const TAB_KEY = 'PERSON_PAGE_TAB';
 
 const EMPTY_PERSON: PersonInfo = {
@@ -132,6 +134,18 @@ export default function PersonPage(props: PersonPageProps) {
   const [profile, setProfile] = useState<VendorProfile | null>(null);
   const [loadError, setLoadError] = useState('');
   const [tab, setTab] = useState<PersonTab>('overview');
+  const [savedCount, setSavedCount] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    setSavedCount(0);
+    bmApi
+      .list(sectionId)
+      .then(list => alive && setSavedCount(list.length))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [sectionId]);
   const [query, setQuery] = useState('');
   const [recent, setRecent] = useState<ActivityItem[] | null>(null);
   const [activityKey, setActivityKey] = useState(0);
@@ -311,6 +325,7 @@ export default function PersonPage(props: PersonPageProps) {
     {key: 'notes', label: 'Notes', count: pages.length},
     {key: 'tasks', label: 'Tasks', count: openTasks.length},
     {key: 'documents', label: 'Documents', count: profile.documents.length + profile.links.length},
+    {key: 'saved', label: 'Saved', count: savedCount},
     {key: 'activity', label: 'Activity'},
   ];
   const searching = query.trim().length > 1;
@@ -665,6 +680,7 @@ export default function PersonPage(props: PersonPageProps) {
                 <LinksCard links={profile.links} onPatch={patch} />
               </>
             )}
+            {tab === 'saved' && <SavedBoard kind="person" name={name} onCount={setSavedCount} sectionId={sectionId} />}
             {tab === 'activity' && <ActivityView onJump={jumpToActivity} refreshKey={activityKey} sectionId={sectionId} />}
           </div>
         )}
