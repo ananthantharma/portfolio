@@ -1,47 +1,50 @@
 import type {NextApiRequest, NextApiResponse} from 'next';
+import {getServerSession} from 'next-auth/next';
+import {authOptions} from '@/lib/auth';
+import {checkRateLimit, getClientIp} from '@/lib/rate-limit';
 import dbConnect from '@/lib/dbConnect';
 import TableDoc from '@/models/TableDoc';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  const session = await getServerSession(req, res, authOptions);
+  if (!session?.user?.email) {
+    return res.status(401).json({error: 'Unauthorized'});
+  }
+  const rl = checkRateLimit(`tables:${getClientIp(req)}`, 120, 60_000);
+  if (rl.limited) {
+    return res.status(429).json({error: 'Too many requests. Please try again shortly.'});
+  }
+
   const {id} = req.query;
+  if (typeof id !== 'string') {
+    return res.status(400).json({error: 'id is required'});
+  }
+
   await dbConnect();
 
   if (req.method === 'GET') {
-    try {
-      const table = await TableDoc.findById(id);
-      if (!table) {
-        return res.status(404).json({success: false, error: 'Table not found'});
-      }
-      res.status(200).json({success: true, data: table});
-    } catch (error) {
-      res.status(500).json({success: false, error: 'Failed to fetch table'});
-    }
-  } else if (req.method === 'PUT') {
-    try {
-      const {name, columns, rows} = req.body;
-      const updatedTable = await TableDoc.findByIdAndUpdate(
-        id,
-        {name, columns, rows},
-        {new: true, runValidators: true},
-      );
-      if (!updatedTable) {
-        return res.status(404).json({success: false, error: 'Table not found'});
-      }
-      res.status(200).json({success: true, data: updatedTable});
-    } catch (error) {
-      res.status(400).json({success: false, error: 'Failed to update table'});
-    }
-  } else if (req.method === 'DELETE') {
-    try {
-      const deletedTable = await TableDoc.findByIdAndDelete(id);
-      if (!deletedTable) {
-        return res.status(404).json({success: false, error: 'Table not found'});
-      }
-      res.status(200).json({success: true, data: {}});
-    } catch (error) {
-      res.status(400).json({success: false, error: 'Failed to delete table'});
-    }
-  } else {
-    res.status(405).json({success: false, message: 'Method not allowed'});
+    const table = await TableDoc.findById(id).lean();
+    if (!table) return res.status(404).json({error: 'Table not found'});
+    return res.status(200).json(table);
   }
+
+  if (req.method === 'PUT') {
+    const {name, columns, rows, description, tags} = req.body || {};
+    const updated = await TableDoc.findByIdAndUpdate(
+      id,
+      {name, columns, rows, description, tags},
+      {new: true, runValidators: true},
+    ).lean();
+    if (!updated) return res.status(404).json({error: 'Table not found'});
+    return res.status(200).json(updated);
+  }
+
+  if (req.method === 'DELETE') {
+    const deleted = await TableDoc.findByIdAndDelete(id).lean();
+    if (!deleted) return res.status(404).json({error: 'Table not found'});
+    return res.status(200).json({ok: true});
+  }
+
+  res.setHeader('Allow', ['GET', 'PUT', 'DELETE']);
+  return res.status(405).end(`Method ${req.method} Not Allowed`);
 }

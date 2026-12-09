@@ -1,46 +1,43 @@
-import {NextApiRequest, NextApiResponse} from 'next';
-import {getServerSession} from 'next-auth';
-
-import dbConnect from '@/lib/dbConnect';
-import AccessLog from '@/models/AccessLog';
-
+import type {NextApiRequest, NextApiResponse} from 'next';
+import {getServerSession} from 'next-auth/next';
 import {authOptions} from '@/lib/auth';
+import {checkRateLimit, getClientIp} from '@/lib/rate-limit';
+import clientPromise from '@/lib/mongodb';
+
+interface SysPulseEntry {
+  path: string;
+  ts: number;
+  userEmail?: string | null;
+}
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') {
-    return res.status(405).json({error: 'Method Not Allowed'});
+    res.setHeader('Allow', ['POST']);
+    return res.status(405).end(`Method ${req.method} Not Allowed`);
   }
 
-  await dbConnect();
+  // This endpoint intentionally stays usable without a session (it logs
+  // client heartbeats). Abuse controls instead of full auth: rate limiting
+  // and a hard cap on the stored path length.
+  const rl = checkRateLimit(`sys-pulse:${getClientIp(req)}`, 30, 60_000);
+  if (rl.limited) {
+    return res.status(429).json({error: 'Too many requests. Please try again shortly.'});
+  }
+
   const session = await getServerSession(req, res, authOptions);
-
-  try {
-    const {path} = req.body;
-
-    // Extract IP robustly
-    const forwardedFor = req.headers['x-forwarded-for'];
-    let ip = 'unknown';
-    if (typeof forwardedFor === 'string') {
-      ip = forwardedFor.split(',')[0].trim();
-    } else if (Array.isArray(forwardedFor) && forwardedFor.length > 0) {
-      ip = forwardedFor[0].trim();
-    } else if (req.socket.remoteAddress) {
-      ip = req.socket.remoteAddress;
-    }
-
-    const userAgent = req.headers['user-agent'] || 'unknown';
-
-    await AccessLog.create({
-      ip,
-      path: path || 'unknown',
-      timestamp: new Date(),
-      userEmail: session?.user?.email || undefined,
-      userAgent,
-    });
-
-    return res.status(200).json({success: true});
-  } catch (error) {
-    console.error('Log Visit Error:', error);
-    return res.status(500).json({error: 'Failed to log visit'});
+  const userEmail = session?.user?.email ?? null;
+  const {path} = req.body || {};
+  if (typeof path !== 'string' || !path) {
+    return res.status(400).json({error: 'path is required'});
   }
+  if (path.length > 500) {
+    return res.status(400).json({error: 'path is too long'});
+  }
+
+  const client = await clientPromise;
+  const db = client.db('qt_portfolio');
+  const entry: SysPulseEntry = {path, ts: Date.now(), userEmail};
+  await db.collection('sys_pulse').insertOne(entry);
+
+  return res.status(200).json({ok: true});
 }
