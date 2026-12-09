@@ -177,7 +177,7 @@ export async function DELETE(_req: Request, {params}: {params: {id: string}}) {
     const {id} = params;
 
     // Direct delete (attachments are embedded, so no need to clean up external files)
-    const deletedToDo = await ToDo.findOneAndDelete({_id: id, userEmail: session.user.email}, {});
+    const deletedToDo = await ToDo.findOneAndDelete({_id: id, userEmail: session.user.email});
 
     if (!deletedToDo) {
       return NextResponse.json({success: false, error: 'To Do not found'}, {status: 404});

@@ -1,95 +1,113 @@
-import {NextRequest, NextResponse} from 'next/server';
-import {getServerSession} from 'next-auth';
-import {authOptions} from '@/lib/auth';
-import {checkRateLimit, getClientIp} from '@/lib/rate-limit';
-import {PDFDocument} from 'pdf-lib';
+export const dynamic = 'force-dynamic';
 
-// Env var only — a hardcoded fallback key was removed (it was committed to
-// the public repo and must be rotated in Google Cloud Console).
-const GEMINI_KEY = process.env.GEMINI_AUTOFILL_KEY || process.env.GEMINI_API_KEY || '';
-const GEMINI_MODEL = process.env.GEMINI_MODEL || process.env.GOOGLE_AI_MODEL || 'gemini-2.0-flash';
+import {GoogleGenerativeAI} from '@google/generative-ai';
+import {NextResponse} from 'next/server';
+import {requireUser, serverGeminiKey} from '@/lib/requireUser';
 
-const MAX_FILES = 5;
-const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const GEMINI_KEY = serverGeminiKey();
+const MODEL = 'gemini-flash-latest';
 
-export async function POST(req: NextRequest) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.email) {
-    return NextResponse.json({error: 'Unauthorized'}, {status: 401});
-  }
-  const rl = checkRateLimit(`pdf-autofill-map-fields:${getClientIp(req)}`, 10, 60_000);
-  if (rl.limited) {
-    return NextResponse.json({error: 'Too many requests. Please try again shortly.'}, {status: 429});
-  }
-  if (!GEMINI_KEY) {
-    return NextResponse.json({error: 'Gemini API key is not configured'}, {status: 503});
-  }
-
+function parseJsonArray(text: string): object[] {
   try {
-    const formData = await req.formData();
-    const files = formData.getAll('files') as File[];
-    const fieldsJson = formData.get('fields');
-    if (!files?.length) return NextResponse.json({error: 'No files'}, {status: 400});
-    if (files.length > MAX_FILES) {
-      return NextResponse.json({error: `Too many files (max ${MAX_FILES})`}, {status: 400});
-    }
-    for (const f of files) {
-      if (!f.name.toLowerCase().endsWith('.pdf')) {
-        return NextResponse.json({error: `Unsupported file type: ${f.name}`}, {status: 400});
-      }
-      if (f.size > MAX_FILE_BYTES) {
-        return NextResponse.json({error: `${f.name} is larger than 10 MB`}, {status: 400});
-      }
-    }
-    if (!fieldsJson || typeof fieldsJson !== 'string') return NextResponse.json({error: 'fields missing'}, {status: 400});
-    const fields = JSON.parse(fieldsJson);
-    const texts: {name: string; text: string}[] = [];
-    for (const f of files) {
-      const buf = Buffer.from(await f.arrayBuffer());
-      const doc = await PDFDocument.load(buf, {ignoreEncryption: true});
-      const form = doc.getForm();
-      const names = form.getFields().map(field => field.getName());
-      texts.push({name: f.name, text: `Fields in PDF: ${names.join(', ')}`});
-    }
-    const prompt = `You are a form-mapping assistant. A user uploaded PDF files with the following field names and extracted text:\n${JSON.stringify(texts, null, 2)}\n\nThe form fields to fill are:\n${JSON.stringify(fields, null, 2)}\n\nReturn a JSON object mapping each field name to the best matching value found in the uploaded documents. Use null for fields with no match. Return ONLY valid JSON, no markdown fences.`;
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(GEMINI_KEY)}`,
-      {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({
-          contents: [{parts: [{text: prompt}]}],
-          generationConfig: {temperature: 0.1},
-        }),
-      },
-    );
-    if (!res.ok) {
-      const err = await res.text();
-      return NextResponse.json({error: 'Gemini failed', detail: err.slice(0, 500)}, {status: 502});
-    }
-    const data = await res.json();
-    const text: string = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text).join('') || '';
-    const parsed = parseJsonObject(text);
-    return NextResponse.json({mapping: parsed});
-  } catch (err) {
-    console.error(err);
-    return NextResponse.json({error: 'Failed to map fields'}, {status: 500});
+    const m = text.match(/```(?:json)?\s*([\s\S]*?)```/) || text.match(/(\[[\s\S]*\])/);
+    const s = m ? m[1].trim() : text.trim();
+    const parsed = JSON.parse(s);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
   }
 }
 
-function parseJsonObject(raw: string): Record<string, any> {
+export async function POST(request: Request) {
+  const gate = await requireUser('formFillEnabled');
+  if (gate.error) return gate.error;
+
   try {
-    return JSON.parse(raw);
-  } catch {
-    const start = raw.indexOf('{');
-    const end = raw.lastIndexOf('}');
-    if (start >= 0 && end > start) {
-      try {
-        return JSON.parse(raw.slice(start, end + 1));
-      } catch {
-        return {};
+    const {facts, fields} = await request.json();
+
+    if (!fields?.length) {
+      return NextResponse.json({error: 'Fields are required'}, {status: 400});
+    }
+
+    const genAI = new GoogleGenerativeAI(GEMINI_KEY);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const model = genAI.getGenerativeModel({model: MODEL}) as any;
+
+    // Send a simplified field list so Gemini isn't confused by internal ids/coords
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const simplifiedFields = (fields as any[]).map((f: any) => ({
+      name: f.name,
+      label: f.label,
+      type: f.type,
+      description: f.description || '',
+    }));
+
+    const prompt = `You are an expert at mapping extracted facts to form fields.
+
+EXTRACTED FACTS FROM SOURCE DOCUMENTS:
+(Each fact includes a "role" field — "seller", "buyer", or "general" — indicating which party the document belongs to. Use this to match facts to the correct form fields, e.g. a fact with role "seller" should fill seller fields, role "buyer" should fill buyer fields.)
+${JSON.stringify(facts, null, 2)}
+
+TARGET FORM FIELDS (each has a "name" key and a human-readable "label"):
+${JSON.stringify(simplifiedFields, null, 2)}
+
+Rules:
+- Produce one entry for EVERY field listed above — no skipping.
+- The "fieldName" in your response MUST be the exact "name" value from the field list above (copy it character-for-character — do NOT use the label or invent a new name).
+- confidence 0.8-1.0: clear, unambiguous match
+- confidence 0.4-0.8: probable match with some uncertainty
+- confidence 0.0-0.4: no match found — still include the entry but set suggestedValue to ""
+- Format values correctly: dates as MM/DD/YYYY, amounts with $ prefix, checkboxes as "true"/"false"
+- Combine multiple facts when needed (e.g. full address from street + city + province)
+
+Return ONLY a valid JSON array — no markdown, no explanation outside the array:
+[{"fieldName":"<exact name value>","suggestedValue":"value or empty string","confidence":0.95,"explanation":"reason"}]`;
+
+    const result = await model.generateContent(prompt);
+    const text = result.response.text();
+    let mappings = parseJsonArray(text) as any[];
+
+    // Build lookup maps for validation / correction
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const nameSet = new Set((fields as any[]).map((f: any) => f.name));
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const labelToName = new Map((fields as any[]).map((f: any) => [String(f.label).toLowerCase().trim(), f.name]));
+
+    // Ensure every field has a mapping entry
+    if (mappings.length === 0) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      mappings = (fields as any[]).map((f: any) => ({
+        fieldName: f.name,
+        suggestedValue: '',
+        confidence: 0,
+        explanation: 'Could not determine mapping',
+      }));
+    } else {
+      // Fix any fieldName that Gemini got wrong: try label match, then skip unknowns
+      mappings = mappings
+        .map((m: any) => {
+          if (nameSet.has(m.fieldName)) return m; // correct already
+          // Try matching by label (case-insensitive)
+          const corrected = labelToName.get(String(m.fieldName).toLowerCase().trim());
+          if (corrected) return {...m, fieldName: corrected};
+          return null; // drop unrecognised entries
+        })
+        .filter(Boolean);
+
+      // Add blank entries for any fields Gemini missed entirely
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const covered = new Set(mappings.map((m: any) => m.fieldName));
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      for (const f of fields as any[]) {
+        if (!covered.has(f.name)) {
+          mappings.push({fieldName: f.name, suggestedValue: '', confidence: 0, explanation: 'No match found'});
+        }
       }
     }
-    return {};
+
+    return NextResponse.json({mappings});
+  } catch (error) {
+    console.error('Map fields error:', error);
+    return NextResponse.json({error: (error as Error).message}, {status: 500});
   }
 }

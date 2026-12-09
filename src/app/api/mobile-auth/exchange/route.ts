@@ -1,54 +1,81 @@
-import {NextRequest, NextResponse} from 'next/server';
+import {NextResponse} from 'next/server';
 import {encode} from 'next-auth/jwt';
+
+import {getGoogleTokensForUser} from '@/lib/googleTokens';
 import clientPromise from '@/lib/mongodb';
 
-const SESSION_SECONDS = 30 * 24 * 60 * 60;
+export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
 
-export async function GET(req: NextRequest) {
+const COLLECTION = 'mobile_auth_codes';
+const MAX_AGE_MS = 2 * 60 * 1000; // 2 minutes
+const SESSION_SECONDS = 60 * 60 * 24 * 30; // 30 days
+
+export async function GET(req: Request) {
   const url = new URL(req.url);
-  const code = url.searchParams.get('code');
-  const requestedTo = url.searchParams.get('to') || '/dashboard';
-  const to = requestedTo.startsWith('/') && !requestedTo.startsWith('//') ? requestedTo : '/dashboard';
-  if (!code) return NextResponse.redirect(new URL('/login?error=MissingMobileCode', url.origin));
+  const code = url.searchParams.get('code') || '';
+  const rawTo = url.searchParams.get('to') || '/tasks';
+  const safeTo = rawTo.startsWith('/') && !rawTo.startsWith('//') ? rawTo : '/tasks';
+
+  if (!code || code.length < 16) {
+    return NextResponse.redirect(new URL('/login?error=InvalidMobileCode', url.origin));
+  }
 
   const client = await clientPromise;
   const db = client.db('qt_portfolio');
-  const result = await db
-    .collection('mobile_auth')
-    .findOneAndDelete({code}, {projection: {userId: 1, userEmail: 1, createdAt: 1}});
+  const col = db.collection(COLLECTION);
 
-  // mongodb v6 returns the document directly; older shapes wrap it in {value}.
-  const doc = (result as any)?.value ?? result;
+  // Atomically consume the one-time handoff code
+  const result = await col.findOneAndDelete({code});
+  const doc = result?.value as
+    | {userId?: string; userEmail?: string; userName?: string | null; userImage?: string | null; createdAt?: Date}
+    | null
+    | undefined;
+
   if (!doc?.userId || !doc?.userEmail || !doc?.createdAt) {
     return NextResponse.redirect(new URL('/login?error=ExpiredMobileCode', url.origin));
   }
-  const ageMs = Date.now() - new Date(doc.createdAt).getTime();
-  if (ageMs > 15 * 60 * 1000) {
+
+  const age = Date.now() - new Date(doc.createdAt).getTime();
+  if (age > MAX_AGE_MS) {
     return NextResponse.redirect(new URL('/login?error=ExpiredMobileCode', url.origin));
   }
 
   const secret = process.env.NEXTAUTH_SECRET;
   if (!secret) {
+    console.error('mobile-auth: NEXTAUTH_SECRET is not set');
     return NextResponse.redirect(new URL('/login?error=Configuration', url.origin));
   }
 
-  // Mint a fresh session JWT server-side instead of copying a browser
-  // cookie value out of the database.
-  const token = await encode({
+  // Mint a fresh session for the app (the same encrypted, httpOnly JWT a web
+  // sign-in produces) instead of replaying a cookie copied into the database.
+  const google = await getGoogleTokensForUser(doc.userId);
+  const sessionToken = await encode({
     secret,
-    token: {uid: doc.userId, provider: 'google', email: doc.userEmail, name: doc.userEmail},
     maxAge: SESSION_SECONDS,
+    token: {
+      sub: doc.userId,
+      uid: doc.userId,
+      email: doc.userEmail,
+      name: doc.userName ?? doc.userEmail,
+      picture: doc.userImage ?? null,
+      ...(google
+        ? {provider: 'google', accessToken: google.accessToken, refreshToken: google.refreshToken, expiresAt: google.expiresAt}
+        : {provider: 'credentials'}),
+    },
   });
 
-  const res = NextResponse.redirect(new URL(to, url.origin));
-  const cookieName =
-    url.protocol === 'https:' ? '__Secure-next-auth.session-token' : 'next-auth.session-token';
-  res.cookies.set(cookieName, token, {
+  const res = NextResponse.redirect(new URL(safeTo, url.origin));
+  const isSecure = url.protocol === 'https:';
+  const cookieName = isSecure ? '__Secure-next-auth.session-token' : 'next-auth.session-token';
+
+  res.cookies.set(cookieName, sessionToken, {
     httpOnly: true,
-    secure: url.protocol === 'https:',
+    secure: isSecure,
     sameSite: 'lax',
     path: '/',
     maxAge: SESSION_SECONDS,
   });
+
   return res;
 }

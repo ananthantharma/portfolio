@@ -1,63 +1,97 @@
-import {NextRequest, NextResponse} from 'next/server';
-import {getServerSession} from 'next-auth';
-import {authOptions} from '@/lib/auth';
-import {checkRateLimit, getClientIp} from '@/lib/rate-limit';
-import {PDFDocument} from 'pdf-lib';
+export const dynamic = 'force-dynamic';
+
+import {GoogleGenerativeAI} from '@google/generative-ai';
+import mammoth from 'mammoth';
+import {NextResponse} from 'next/server';
+import {requireUser, serverGeminiKey} from '@/lib/requireUser';
 import * as XLSX from 'xlsx';
-import * as mammoth from 'mammoth';
 
-const MAX_FILES = 5;
-const MAX_FILE_BYTES = 10 * 1024 * 1024;
-const ALLOWED_EXTENSIONS = ['.pdf', '.xlsx', '.docx', '.txt', '.md'];
+const GEMINI_KEY = serverGeminiKey();
+const MODEL = 'gemini-flash-latest';
 
-export async function POST(req: NextRequest) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.email) {
-    return NextResponse.json({error: 'Unauthorized'}, {status: 401});
+function buildExtractPrompt(roleLabel: string): string {
+  const roleContext = roleLabel
+    ? `IMPORTANT CONTEXT: This document belongs to the ${roleLabel.toUpperCase()}. When naming keys, prefix person-specific facts accordingly (e.g. if the document is for the Seller, use keys like seller_name, seller_address, seller_phone, seller_dob, seller_license_number, etc.).\n\n`
+    : '';
+  return `${roleContext}Extract all factual data points from this document as a JSON array.
+Include: full names, dates, addresses, dollar amounts, phone numbers, emails, IDs, license numbers, legal descriptions, and every other concrete fact.
+Use descriptive snake_case keys that reflect who the fact belongs to (e.g. seller_name, buyer_name, purchase_price, completion_date, property_address).
+Return ONLY a valid JSON array, no markdown, no extra text:
+[{"key": "seller_name", "value": "John Smith", "confidence": 0.95}]`;
+}
+
+function parseJsonArray(text: string): object[] {
+  try {
+    const m = text.match(/```(?:json)?\s*([\s\S]*?)```/) || text.match(/(\[[\s\S]*\])/);
+    const s = m ? m[1].trim() : text.trim();
+    const parsed = JSON.parse(s);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
   }
-  const rl = checkRateLimit(`pdf-autofill-extract:${getClientIp(req)}`, 10, 60_000);
-  if (rl.limited) {
-    return NextResponse.json({error: 'Too many requests. Please try again shortly.'}, {status: 429});
+}
+
+async function extractFromFile(file: File, genAI: GoogleGenerativeAI, roleLabel: string): Promise<object[]> {
+  const name = file.name.toLowerCase();
+  const buffer = Buffer.from(await file.arrayBuffer());
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const model = genAI.getGenerativeModel({model: MODEL}) as any;
+  const prompt = buildExtractPrompt(roleLabel);
+
+  // Spreadsheets → convert to CSV text first
+  if (name.endsWith('.xlsx') || name.endsWith('.xls') || name.endsWith('.csv')) {
+    const workbook = XLSX.read(buffer, {type: 'buffer'});
+    let textContent = '';
+    workbook.SheetNames.forEach(sheetName => {
+      textContent += `Sheet: ${sheetName}\n${XLSX.utils.sheet_to_csv(workbook.Sheets[sheetName])}\n\n`;
+    });
+    const result = await model.generateContent(`${prompt}\n\nData:\n${textContent.substring(0, 12000)}`);
+    return parseJsonArray(result.response.text());
   }
 
-  const formData = await req.formData();
-  const files = formData.getAll('files') as File[];
-  if (!files || files.length === 0) {
-    return NextResponse.json({error: 'No files uploaded'}, {status: 400});
+  // Word documents → extract raw text
+  if (name.endsWith('.docx') || name.endsWith('.doc')) {
+    const {value: textContent} = await mammoth.extractRawText({buffer});
+    const result = await model.generateContent(`${prompt}\n\nDocument:\n${textContent.substring(0, 12000)}`);
+    return parseJsonArray(result.response.text());
   }
-  if (files.length > MAX_FILES) {
-    return NextResponse.json({error: `Too many files (max ${MAX_FILES})`}, {status: 400});
-  }
-  for (const f of files) {
-    const name = f.name.toLowerCase();
-    if (!ALLOWED_EXTENSIONS.some(ext => name.endsWith(ext))) {
-      return NextResponse.json({error: `Unsupported file type: ${f.name}`}, {status: 400});
+
+  // PDFs and images → send inline to Gemini
+  const mimeType = name.endsWith('.pdf') ? 'application/pdf' : name.endsWith('.png') ? 'image/png' : 'image/jpeg';
+
+  const result = await model.generateContent([{inlineData: {data: buffer.toString('base64'), mimeType}}, prompt]);
+  return parseJsonArray(result.response.text());
+}
+
+export async function POST(request: Request) {
+  const gate = await requireUser('formFillEnabled');
+  if (gate.error) return gate.error;
+
+  try {
+    const formData = await request.formData();
+    const files = formData.getAll('files') as File[];
+
+    if (!files.length) {
+      return NextResponse.json({error: 'No files provided'}, {status: 400});
     }
-    if (f.size > MAX_FILE_BYTES) {
-      return NextResponse.json({error: `${f.name} is larger than 10 MB`}, {status: 400});
-    }
-  }
 
-  const out: any[] = [];
-  for (const f of files) {
-    const buf = Buffer.from(await f.arrayBuffer());
-    let text = '';
-    if (f.name.toLowerCase().endsWith('.pdf')) {
-      const doc = await PDFDocument.load(buf, {ignoreEncryption: true});
-      const total = doc.getForm().getFields().length;
-      text = `PDF form with ${total} fields.`;
-    } else if (f.name.toLowerCase().endsWith('.xlsx')) {
-      const workbook = XLSX.read(buf, {type: 'buffer'});
-      const sheets = workbook.SheetNames;
-      text = `XLSX workbook with ${sheets.length} sheets: ${sheets.join(', ')}.`;
-    } else if (f.name.toLowerCase().endsWith('.docx')) {
-      const docx = await mammoth.extractRawText({buffer: buf});
-      text = docx.value.slice(0, 8000);
-    } else {
-      text = await f.text();
-    }
-    out.push({name: f.name, size: f.size, type: f.type, text});
-  }
+    const rolesRaw = formData.get('roles') as string | null;
+    const roles: string[] = rolesRaw ? JSON.parse(rolesRaw) : [];
 
-  return NextResponse.json({files: out});
+    const genAI = new GoogleGenerativeAI(GEMINI_KEY);
+    const allFacts: object[] = [];
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      const role = roles[i] || 'general';
+      const facts = await extractFromFile(file, genAI, role);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      facts.forEach((fact: any) => allFacts.push({...fact, source: file.name, role}));
+    }
+
+    return NextResponse.json({facts: allFacts});
+  } catch (error) {
+    console.error('Extract error:', error);
+    return NextResponse.json({error: (error as Error).message}, {status: 500});
+  }
 }

@@ -1,79 +1,72 @@
 import type {NextApiRequest, NextApiResponse} from 'next';
-import {checkRateLimit, getClientIp} from '@/lib/rate-limit';
 import nodemailer from 'nodemailer';
+
+import {checkRateLimit, getClientIp} from '@/lib/rate-limit';
+
+const escapeHtml = (s: string) =>
+  s.replace(/[&<>"']/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[ch] as string);
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') {
-    res.setHeader('Allow', ['POST']);
-    return res.status(405).end(`Method ${req.method} Not Allowed`);
+    return res.status(405).json({error: 'Method not allowed'});
   }
 
-  // Public contact form: rate limiting + a honeypot field + optional
-  // hCaptcha. To enable CAPTCHA, set HCAPTCHA_SECRET (and the matching
-  // site key in the form); when it is set, a valid captcha token is required.
-  const rl = checkRateLimit(`contact:${getClientIp(req)}`, 5, 60_000);
-  if (rl.limited) {
-    return res.status(429).json({error: 'Too many requests. Please try again shortly.'});
+  const {name, email, message} = req.body as {name?: string; email?: string; message?: string};
+
+  // Public form: limit how often one visitor can send, and how much
+  if (checkRateLimit(`contact:${getClientIp(req)}`, 5, 60_000).limited) {
+    return res.status(429).json({error: 'Too many messages. Please try again in a minute.'});
   }
 
-  const {name, email, message, website, captchaToken} = req.body || {};
-
-  // Honeypot: bots fill the hidden "website" field; silently pretend success.
-  if (typeof website === 'string' && website.trim()) {
-    return res.status(200).json({success: true});
+  if (!name?.trim() || !email?.trim() || !message?.trim()) {
+    return res.status(400).json({error: 'All fields are required'});
+  }
+  if (typeof name !== 'string' || typeof email !== 'string' || typeof message !== 'string' || name.length > 200 || email.length > 320 || message.length > 5000) {
+    return res.status(400).json({error: 'Message is too long'});
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({error: 'Please enter a valid email address'});
   }
 
-  if (!name || !email || !message) {
-    return res.status(400).json({error: 'name, email and message are required'});
-  }
-  if (typeof name !== 'string' || name.length > 200 || typeof message !== 'string' || message.length > 5000) {
-    return res.status(400).json({error: 'name or message is too long'});
-  }
-  if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return res.status(400).json({error: 'a valid email is required'});
-  }
+  const user = process.env.CONTACT_EMAIL_USER;
+  const pass = process.env.CONTACT_EMAIL_PASS;
 
-  if (process.env.HCAPTCHA_SECRET) {
-    if (!captchaToken) {
-      return res.status(400).json({error: 'Captcha verification is required'});
-    }
-    try {
-      const verify = await fetch('https://hcaptcha.com/siteverify', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-        body: new URLSearchParams({secret: process.env.HCAPTCHA_SECRET, response: String(captchaToken)}),
-      });
-      const verifyJson = await verify.json();
-      if (!verifyJson?.success) {
-        return res.status(400).json({error: 'Captcha verification failed'});
-      }
-    } catch (err) {
-      console.error('Contact form captcha verification error:', err);
-      return res.status(500).json({error: 'Captcha verification failed'});
-    }
+  if (!user || !pass) {
+    console.error('Missing CONTACT_EMAIL_USER or CONTACT_EMAIL_PASS env vars');
+    return res.status(500).json({error: 'Email service not configured'});
   }
 
   const transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST || 'smtp.gmail.com',
-    port: Number(process.env.SMTP_PORT || 465),
-    secure: true,
-    auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASS,
-    },
+    host: 'smtp-mail.outlook.com',
+    port: 587,
+    secure: false,
+    auth: {user, pass},
+    tls: {ciphers: 'SSLv3'},
   });
 
   try {
+    const safe = {name: escapeHtml(name), email: escapeHtml(email), message: escapeHtml(message)};
     await transporter.sendMail({
-      from: `"${name}" <${process.env.SMTP_USER || 'noreply@example.com'}>`,
-      to: process.env.CONTACT_EMAIL || 'lankanprinze@gmail.com',
-      subject: `New contact form message from ${name}`,
-      text: `${message}\n\nFrom: ${name} <${email}>`,
-      html: `<p>${message.replace(/\n/g, '<br>')}</p><p>From: ${name} &lt;${email}&gt;</p>`,
+      from: `"Portfolio Contact" <${user}>`,
+      to: 'ananthan@hotmail.ca',
+      replyTo: email,
+      subject: `New message from ${name.replace(/[\r\n]+/g, ' ').slice(0, 100)}`,
+      text: `Name: ${name}\nEmail: ${email}\n\n${message}`,
+      html: `
+        <div style="font-family:sans-serif;max-width:600px;margin:0 auto">
+          <h2 style="color:#333">New Portfolio Message</h2>
+          <table style="width:100%;border-collapse:collapse">
+            <tr><td style="padding:8px;font-weight:bold;color:#666">Name</td><td style="padding:8px">${safe.name}</td></tr>
+            <tr><td style="padding:8px;font-weight:bold;color:#666">Email</td><td style="padding:8px"><a href="mailto:${safe.email}">${safe.email}</a></td></tr>
+          </table>
+          <div style="margin-top:16px;padding:16px;background:#f5f5f5;border-radius:8px;white-space:pre-wrap">${safe.message}</div>
+        </div>
+      `,
     });
+
     return res.status(200).json({success: true});
-  } catch (error) {
-    console.error('Contact form error:', error);
-    return res.status(500).json({error: 'Failed to send message'});
+  } catch (err) {
+    console.error('Failed to send email:', err);
+    return res.status(500).json({error: 'Failed to send email'});
   }
 }

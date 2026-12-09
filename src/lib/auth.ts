@@ -150,6 +150,25 @@ export const authOptions: AuthOptions = {
           token.accessToken = account.access_token;
           token.refreshToken = account.refresh_token;
           token.expiresAt = account.expires_at; // Unix seconds
+
+          // The DB adapter only stores tokens the first time an account is linked.
+          // Server routes read tokens from the accounts collection (see
+          // src/lib/googleTokens.ts), so save the fresh ones from every sign-in.
+          try {
+            const client = await clientPromise;
+            const $set: Record<string, unknown> = {
+              access_token: account.access_token,
+              expires_at: account.expires_at,
+              scope: account.scope,
+            };
+            if (account.refresh_token) $set.refresh_token = account.refresh_token;
+            await client
+              .db('qt_portfolio')
+              .collection('accounts')
+              .updateOne({provider: 'google', providerAccountId: account.providerAccountId}, {$set});
+          } catch (err) {
+            console.error('JWT: Could not save Google tokens on sign-in', err);
+          }
         }
       }
 
@@ -239,6 +258,8 @@ export const authOptions: AuthOptions = {
       if (!userId) return session;
 
       if (token.error) session.error = token.error;
+      // A yes/no flag only — lets the UI show "connected" without the token itself
+      session.googleConnected = token.provider === 'google' && !!token.accessToken && token.error !== 'RefreshAccessTokenError';
 
       // Fetch current permissions from DB (cheap single query)
       const dbUser = await fetchPermissions(userId);

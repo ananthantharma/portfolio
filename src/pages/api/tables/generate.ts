@@ -1,100 +1,104 @@
-import type {NextApiRequest, NextApiResponse} from 'next';
-import {getServerSession} from 'next-auth/next';
-import {authOptions} from '@/lib/auth';
-import {checkRateLimit, getClientIp} from '@/lib/rate-limit';
+import {GoogleGenerativeAI} from '@google/generative-ai';
+import {requireApiUser} from '@/lib/requireUser';
+import {NextApiRequest, NextApiResponse} from 'next';
 
-const MODEL =
-  process.env.GEMINI_MODEL || process.env.GOOGLE_AI_MODEL || 'gemini-2.0-flash';
+export const config = {
+  api: {
+    bodyParser: {
+      sizeLimit: '10mb',
+    },
+  },
+};
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  const session = await requireApiUser(req, res);
+  if (!session) return;
+
   if (req.method !== 'POST') {
-    res.setHeader('Allow', ['POST']);
-    return res.status(405).end(`Method ${req.method} Not Allowed`);
+    return res.status(405).json({error: 'Method not allowed'});
   }
 
-  const session = await getServerSession(req, res, authOptions);
-  if (!session?.user?.email) {
-    return res.status(401).json({error: 'Unauthorized'});
-  }
-  // Gemini calls are expensive: 10 generations per minute per IP.
-  const rl = checkRateLimit(`tables-generate:${getClientIp(req)}`, 10, 60_000);
-  if (rl.limited) {
-    return res.status(429).json({error: 'Too many requests. Please try again shortly.'});
-  }
+  const {prompt, image, apiKey} = req.body;
 
-  const {columns, rows, apiKey, prompt} = req.body || {};
-  if (!Array.isArray(columns) || columns.length === 0) {
-    return res.status(400).json({error: 'columns must be a non-empty array'});
-  }
-  if (!Array.isArray(rows)) {
-    return res.status(400).json({error: 'rows must be an array'});
-  }
-  const key = typeof apiKey === 'string' && apiKey.trim() ? apiKey.trim() : process.env.GEMINI_API_KEY || '';
-  if (!key) {
-    return res.status(503).json({error: 'Gemini API key is not configured'});
-  }
+  // Use provided key or fallback to env
+  const keyToUse = apiKey || process.env.GOOGLE_API_KEY;
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(
-    key,
-  )}`;
-
-  const userPrompt =
-    typeof prompt === 'string' && prompt.trim()
-      ? prompt.trim().slice(0, 4000)
-      : 'Fill in missing or empty cells sensibly based on the other columns. Keep existing non-empty values unchanged.';
+  if (!keyToUse) {
+    return res.status(400).json({error: 'API Key is required'});
+  }
 
   try {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              {
-                text: `You are a table assistant. Columns: ${JSON.stringify(columns)}.
-User instruction: ${userPrompt}
-Current rows (JSON array of objects):
-${JSON.stringify(rows).slice(0, 20000)}
-Return ONLY a JSON array of row objects with exactly the given columns, same length as the input rows. Do not include markdown fences or commentary.`,
-              },
-            ],
-          },
-        ],
-        generationConfig: {temperature: 0.2},
-      }),
+    const genAI = new GoogleGenerativeAI(keyToUse);
+    const model = genAI.getGenerativeModel({
+      model: 'gemini-flash-latest',
+      generationConfig: {
+        responseMimeType: 'application/json',
+      },
     });
 
-    if (!response.ok) {
-      const text = await response.text();
-      return res.status(502).json({error: 'Gemini request failed', detail: text.slice(0, 500)});
-    }
-
-    const json = await response.json();
-    const text: string = json?.candidates?.[0]?.content?.parts?.map((p: any) => p.text).join('') || '';
-    const parsed = parseJsonArray(text);
-    return res.status(200).json({rows: parsed});
-  } catch (err) {
-    console.error('tables/generate error:', err);
-    return res.status(500).json({error: 'Internal error'});
-  }
-}
-
-function parseJsonArray(raw: string): unknown[] {
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    const start = raw.indexOf('[');
-    const end = raw.lastIndexOf(']');
-    if (start >= 0 && end > start) {
-      try {
-        const parsed = JSON.parse(raw.slice(start, end + 1));
-        return Array.isArray(parsed) ? parsed : [];
-      } catch {
-        return [];
+    const systemPrompt = `
+      You are an expert data structuring assistant. 
+      Your task is to convert the user's input (text or image) into a structured format compatible with a specific hierarchical table application.
+      
+      The structure consists of Columns and Rows.
+      
+      Return a JSON object with this exact schema:
+      {
+        "columns": [
+          { "id": "string", "label": "string", "type": "text" | "date" | "status" | "currency", "width": number }
+        ],
+        "rows": [
+          {
+            "id": "string",
+            "type": "stream" | "task",
+            "isExpanded": boolean (usually true for streams),
+            "data": { "key": "value" },
+            "children": [] (recursive array of rows)
+          }
+        ]
       }
+      
+      Rules:
+      1. Always include a column with id "name" for the main task/activity name. Label it "Activity" or "Name".
+      2. Infer meaningful columns types from the data (e.g. if you see dates, make a date column).
+      3. For "status" or "risk" columns, try to map values to: green, yellow, red, orange, gray if possible, but the app handles any string.
+      4. Structure the rows hierarchically if the data suggests it (e.g. Project -> Tasks).
+      5. "data" keys MUST match column "id"s.
+      6. Use type='stream' for top level items, and 'task' for children.
+      7. Return ONLY raw JSON.
+    `;
+
+    const parts: any[] = [systemPrompt, prompt || 'Analyze this data'];
+
+    if (image) {
+      // image is { base64: string, mimeType: string }
+      parts.push({
+        inlineData: {
+          data: image.base64,
+          mimeType: image.mimeType,
+        },
+      });
     }
-    return [];
+
+    const result = await model.generateContent(parts);
+    const response = await result.response;
+    const text = response.text();
+
+    // Clean markdown code blocks if present
+    const cleanText = text
+      .replace(/```json/g, '')
+      .replace(/```/g, '')
+      .trim();
+
+    try {
+      const json = JSON.parse(cleanText);
+      res.status(200).json({success: true, data: json});
+    } catch (e) {
+      console.error('JSON Parse Error', e, cleanText);
+      res.status(500).json({success: false, error: 'Failed to parse model output', raw: cleanText});
+    }
+  } catch (error: any) {
+    console.error('Gemini API Error:', error);
+    res.status(500).json({success: false, error: error.message});
   }
 }

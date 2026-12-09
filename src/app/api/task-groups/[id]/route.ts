@@ -35,7 +35,7 @@ export async function DELETE(_req: Request, {params}: {params: {id: string}}) {
     if (!session?.user?.email) return NextResponse.json({success: false, error: 'Unauthorized'}, {status: 401});
     if (!mongoose.isValidObjectId(params.id)) return NextResponse.json({success: false, error: 'Group not found'}, {status: 404});
     await dbConnect();
-    const group = await TaskGroup.findOneAndDelete({_id: params.id, userEmail: session.user.email}, {});
+    const group = await TaskGroup.findOneAndDelete({_id: params.id, userEmail: session.user.email});
     if (!group) return NextResponse.json({success: false, error: 'Group not found'}, {status: 404});
     await ToDo.updateMany({userEmail: session.user.email, taskGroupId: group._id}, {$set: {taskGroupId: null}});
     return NextResponse.json({success: true});
