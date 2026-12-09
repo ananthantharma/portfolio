@@ -15,7 +15,7 @@ interface DriveFile {
 interface GoogleDriveModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSelect: (file: DriveFile) => void;
+  onSelect?: (file: DriveFile) => void;
   folderId?: string;
 }
 
@@ -94,7 +94,7 @@ export default function GoogleDriveModal({isOpen, onClose, onSelect, folderId = 
                 {shown.map(file => (
                   <li
                     key={file.id}
-                    onClick={() => onSelect(file)}
+                    onClick={() => onSelect?.(file)}
                     className="flex items-center gap-3 p-2 rounded hover:bg-gray-100 cursor-pointer"
                   >
                     <span className="text-xl">{iconFor(file.mimeType)}</span>

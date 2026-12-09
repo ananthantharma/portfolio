@@ -17,7 +17,7 @@ async function getToken(): Promise<string | null> {
   return token;
 }
 
-export async function GET(req: NextRequest, {params}: {params: {id: string}}) {
+export async function GET(_req: NextRequest, {params}: {params: {id: string}}) {
   const token = await getToken();
   if (!token) {
     return NextResponse.json({error: 'No access token. Please re-sign in.'}, {status: 401});

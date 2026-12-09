@@ -6,7 +6,7 @@ import {getDriveClient} from '@/lib/googleDrive';
 import clientPromise from '@/lib/mongodb';
 import {ObjectId} from 'mongodb';
 
-export async function GET(req: NextRequest, {params}: {params: {id: string}}) {
+export async function GET(_req: NextRequest, {params}: {params: {id: string}}) {
   const session: any = await getServerSession(authOptions);
   if (!session?.user?.email) return NextResponse.json({error: 'Unauthorized'}, {status: 401});
 

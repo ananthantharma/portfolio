@@ -1,4 +1,3 @@
-import {useState} from 'react';
 import {useSession} from 'next-auth/react';
 import OrgCalendarView from '../Organization/OrgCalendarView';
 
@@ -11,14 +10,6 @@ export default function GoogleCalendarModal({isOpen, onClose}: GoogleCalendarMod
   const {data: session} = useSession();
   // Connected gate only — the access token is never exposed to the browser.
   const calendarConnected = !!session?.user?.googleApiEnabled;
-
-  const [draggedEvent, setDraggedEvent] = useState<any>(null);
-
-  const handleDragStart = (e: React.DragEvent, event: any) => {
-    setDraggedEvent(event);
-    e.dataTransfer.setData('text/plain', JSON.stringify(event));
-    e.dataTransfer.effectAllowed = 'copy';
-  };
 
   if (!isOpen) return null;
 

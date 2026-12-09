@@ -1,5 +1,6 @@
 import React from 'react';
 import {Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis} from 'recharts';
+import type {TooltipValueType} from 'recharts';
 
 interface FinanceChartsProps {
   data: {
@@ -29,7 +30,7 @@ const TICK_STYLE = {fill: '#9ca3af'};
 const LEGEND_WRAPPER_STYLE = {paddingTop: '20px'};
 
 const formatYAxisTick = (value: number | string) => `$${value}`;
-const formatTooltipValue = (value: number) => [`$${value}`, ''];
+const formatTooltipValue = (value: TooltipValueType | undefined) => [`$${Number(value ?? 0)}`, ''];
 
 const FinanceCharts: React.FC<FinanceChartsProps> = React.memo(({data, categories}) => {
   return (
