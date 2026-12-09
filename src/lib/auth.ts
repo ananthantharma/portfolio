@@ -15,7 +15,6 @@ export const ADMIN_EMAIL = 'lankanprinze@gmail.com';
  */
 const TRUSTED_EMAILS: Set<string> = new Set([
   ADMIN_EMAIL,
-  'davincii.040823@gmail.com',
   ...(process.env.TRUSTED_EMAILS
     ? process.env.TRUSTED_EMAILS.split(',').map(e => e.trim().toLowerCase())
     : []),
@@ -30,6 +29,15 @@ const ALL_PERMISSIONS = {
   invoiceEnabled: true,
   formFillEnabled: true,
 };
+
+/**
+ * Brute-force protection for the credentials login. In-memory per serverless
+ * instance: 5 failed attempts lock an email for 15 minutes. A persistent
+ * store and/or CAPTCHA is the follow-up if abuse is ever seen.
+ */
+const LOGIN_ATTEMPTS = new Map<string, {count: number; lockedUntil: number}>();
+const MAX_LOGIN_ATTEMPTS = 5;
+const LOGIN_LOCKOUT_MS = 15 * 60 * 1000;
 
 async function fetchPermissions(userId: string) {
   const {ObjectId} = await import('mongodb');
@@ -69,6 +77,13 @@ export const authOptions: AuthOptions = {
       async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) return null;
 
+        const loginId = credentials.email.toLowerCase();
+        const attempt = LOGIN_ATTEMPTS.get(loginId);
+        if (attempt && attempt.lockedUntil > Date.now()) {
+          console.log('CredentialsProvider: Account locked (too many failed attempts) for', loginId);
+          return null;
+        }
+
         const client = await clientPromise;
         const db = client.db('qt_portfolio');
 
@@ -76,8 +91,8 @@ export const authOptions: AuthOptions = {
           {
             isCredentialsUser: true,
             $or: [
-              {email: credentials.email.toLowerCase()},
-              {username: credentials.email.toLowerCase()},
+              {email: loginId},
+              {username: loginId},
             ],
           },
           {projection: {password: 1, name: 1, email: 1, image: 1, expiresAt: 1}},
@@ -91,8 +106,17 @@ export const authOptions: AuthOptions = {
         }
 
         const valid = await bcrypt.compare(credentials.password, user.password);
-        if (!valid) return null;
+        if (!valid) {
+          const next = {count: (attempt?.count || 0) + 1, lockedUntil: 0};
+          if (next.count >= MAX_LOGIN_ATTEMPTS) {
+            next.lockedUntil = Date.now() + LOGIN_LOCKOUT_MS;
+            console.log('CredentialsProvider: Locking account after failed attempts for', loginId);
+          }
+          LOGIN_ATTEMPTS.set(loginId, next);
+          return null;
+        }
 
+        LOGIN_ATTEMPTS.delete(loginId);
         await db.collection('users').updateOne({_id: user._id}, {$set: {lastLogin: new Date()}});
 
         return {
@@ -112,6 +136,8 @@ export const authOptions: AuthOptions = {
      * JWT callback — runs on every sign-in and every session access.
      * We store the DB user id, provider, and Google tokens here so the
      * session callback doesn't need extra DB round-trips for token data.
+     * The JWT lives in an httpOnly cookie: server-side only, never sent
+     * to the browser as readable data.
      */
     async jwt({token, user, account}) {
       // First sign-in: persist user id and provider into the token
@@ -202,17 +228,17 @@ export const authOptions: AuthOptions = {
     /**
      * Session callback — shape the session object that the client receives.
      * With JWT strategy, `token` holds everything; `user` is always undefined here.
+     *
+     * SECURITY: Google access/refresh tokens are NOT attached to the session.
+     * They stay server-side (in the JWT httpOnly cookie and the accounts
+     * collection). Server routes that need them use getGoogleTokensForUser()
+     * from @/lib/googleTokens instead.
      */
     async session({session, token}) {
       const userId = token.uid as string | undefined;
       if (!userId) return session;
 
-      // Attach tokens for Google API calls
-      if (token.provider === 'google') {
-        session.accessToken = token.accessToken;
-        session.refreshToken = token.refreshToken;
-        if (token.error) session.error = token.error;
-      }
+      if (token.error) session.error = token.error;
 
       // Fetch current permissions from DB (cheap single query)
       const dbUser = await fetchPermissions(userId);
