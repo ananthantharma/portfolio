@@ -2,7 +2,6 @@
 
 import React from 'react';
 import {Legend, PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer, Tooltip} from 'recharts';
-import type {TooltipValueType} from 'recharts';
 
 interface Props {
   financialRisk: number;
@@ -33,7 +32,7 @@ export const RiskRadarChart: React.FC<Props> = ({
           <PolarGrid />
           <PolarAngleAxis dataKey="subject" tick={{fontSize: 12}} />
           <Radar name="Risk Score" dataKey="score" stroke="#ef4444" fill="#ef4444" fillOpacity={0.25} strokeWidth={2} />
-          <Tooltip formatter={(v: TooltipValueType | undefined) => [`${Number(v ?? 0)}/100`, 'Score']} />
+          <Tooltip formatter={(v: number) => [`${v}/100`, 'Score']} />
           <Legend />
         </RadarChart>
       </ResponsiveContainer>

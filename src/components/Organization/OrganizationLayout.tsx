@@ -378,6 +378,7 @@ export default function OrganizationLayout() {
     setCurrentView(view);
   };
 
+  const googleConnected = !!session?.googleConnected;
 
   const geminiApiKey = session?.user && (session.user as any).googleApiEnabled ? 'GEMINI_SCOPED' : null;
   const openaiApiKey = session?.user && (session.user as any).openAiApiEnabled ? 'MANAGED' : null;
@@ -693,7 +694,7 @@ export default function OrganizationLayout() {
               />
             )}
             {currentView === 'contacts' && <OrgContactsView globalSearch={globalSearch} />}
-            {currentView === 'calendar' && <OrgCalendarView />}
+            {currentView === 'calendar' && <OrgCalendarView connected={googleConnected} />}
             {currentView === 'files' && (
               <OrgFilesView categories={categories} sections={sections} pages={pages} currentPageId={selectedPageId} />
             )}

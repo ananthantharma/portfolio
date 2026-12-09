@@ -1,37 +1,40 @@
 import type {NextApiRequest, NextApiResponse} from 'next';
-import {getServerSession} from 'next-auth/next';
-import {authOptions} from '@/lib/auth';
-import {checkRateLimit, getClientIp} from '@/lib/rate-limit';
-import clientPromise from '@/lib/mongodb';
+import {requireApiUser} from '@/lib/requireUser';
+
+import clientPromise from '../../../lib/mongodb';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  const session = await requireApiUser(req, res);
+  if (!session) return;
+
   if (req.method !== 'PUT') {
-    res.setHeader('Allow', ['PUT']);
-    return res.status(405).end(`Method ${req.method} Not Allowed`);
+    return res.status(405).json({error: 'Method not allowed'});
   }
 
-  const session = await getServerSession(req, res, authOptions);
-  if (!session?.user?.email) {
-    return res.status(401).json({error: 'Unauthorized'});
+  try {
+    const {oldCategory, newCategory} = req.body;
+
+    if (!oldCategory || !newCategory) {
+      return res.status(400).json({error: 'Missing required fields'});
+    }
+
+    if (!clientPromise) {
+      return res.status(503).json({error: 'Database not configured. Please set MONGODB_URI environment variable.'});
+    }
+
+    const client = await clientPromise;
+    const db = client.db(process.env.MONGODB_DB || 'qt_portfolio');
+
+    const result = await db
+      .collection('bookmarks')
+      .updateMany({userEmail: session.user.email, category: oldCategory}, {$set: {category: newCategory}});
+
+    res.status(200).json({
+      success: true,
+      modifiedCount: result.modifiedCount,
+    });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({error: 'Failed to update category'});
   }
-  const rl = checkRateLimit(`categories-update:${getClientIp(req)}`, 30, 60_000);
-  if (rl.limited) {
-    return res.status(429).json({error: 'Too many requests. Please try again shortly.'});
-  }
-
-  const {oldCategory, newCategory} = req.body || {};
-  if (!oldCategory || !newCategory || oldCategory === newCategory) {
-    return res.status(400).json({error: 'oldCategory and newCategory are required and must differ'});
-  }
-
-  const client = await clientPromise;
-  const db = client.db('qt_portfolio');
-
-  // Scope to the signed-in user's own bookmarks — the old version renamed
-  // categories on every user's bookmarks.
-  const result = await db
-    .collection('bookmarks')
-    .updateMany({userEmail: session.user.email, category: oldCategory}, {$set: {category: newCategory}});
-
-  return res.status(200).json({matched: result.matchedCount, modified: result.modifiedCount});
 }

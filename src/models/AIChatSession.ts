@@ -6,7 +6,7 @@ export interface IAIChatMessage {
   timestamp: number;
 }
 
-export interface IAIChatSession extends Omit<Document, 'model'> {
+export interface IAIChatSession extends Document {
   title: string;
   provider: 'gemini' | 'openai';
   model: string;

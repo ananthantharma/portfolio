@@ -3,6 +3,8 @@ import NextAuth, {DefaultSession} from 'next-auth';
 declare module 'next-auth' {
   interface Session {
     error?: string;
+    /** True when the user signed in with Google and the token is usable. Never the token itself. */
+    googleConnected?: boolean;
     user: {
       id?: string;
       isTrusted?: boolean;

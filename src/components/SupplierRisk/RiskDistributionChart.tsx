@@ -2,7 +2,6 @@
 
 import React from 'react';
 import {Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip} from 'recharts';
-import type {TooltipValueType} from 'recharts';
 
 interface Props {
   data: {Low: number; Medium: number; High: number; Critical: number};
@@ -37,7 +36,7 @@ export const RiskDistributionChart: React.FC<Props> = ({data}) => {
             <Cell key={entry.name} fill={COLORS[entry.name as keyof typeof COLORS]} />
           ))}
         </Pie>
-        <Tooltip formatter={(v: TooltipValueType | undefined) => [Number(v ?? 0), 'Suppliers']} />
+        <Tooltip formatter={(v: number) => [v, 'Suppliers']} />
         <Legend />
       </PieChart>
     </ResponsiveContainer>
