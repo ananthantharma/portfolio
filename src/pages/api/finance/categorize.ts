@@ -1,125 +1,113 @@
-import {NextApiRequest, NextApiResponse} from 'next';
+import type {NextApiRequest, NextApiResponse} from 'next';
+import {getServerSession} from 'next-auth/next';
+import {authOptions} from '@/lib/auth';
+import {checkRateLimit, getClientIp} from '@/lib/rate-limit';
 
-import {TRANSACTION_CATEGORIES} from '@/lib/categories';
-import {getChatResponse} from '@/lib/gemini';
+const MODEL =
+  process.env.GEMINI_MODEL || process.env.GOOGLE_AI_MODEL || 'gemini-2.0-flash';
+const API_KEY = process.env.GEMINI_API_KEY || '';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') {
-    return res.status(405).json({error: 'Method not allowed'});
+    res.setHeader('Allow', ['POST']);
+    return res.status(405).end(`Method ${req.method} Not Allowed`);
   }
 
+  const session = await getServerSession(req, res, authOptions);
+  if (!session?.user?.email) {
+    return res.status(401).json({error: 'Unauthorized'});
+  }
+  const rl = checkRateLimit(`finance-categorize:${getClientIp(req)}`, 10, 60_000);
+  if (rl.limited) {
+    return res.status(429).json({error: 'Too many requests. Please try again shortly.'});
+  }
+
+  const {items} = req.body || {};
+  if (!Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({error: 'items must be a non-empty array'});
+  }
+  if (items.length > 200) {
+    return res.status(400).json({error: 'Too many items (max 200)'});
+  }
+
+  if (!API_KEY) {
+    return res.status(503).json({error: 'Gemini API key is not configured'});
+  }
+
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(
+    API_KEY,
+  )}`;
+
   try {
-    const {transactions} = req.body;
-
-    if (!Array.isArray(transactions) || transactions.length === 0) {
-      console.warn('Categorize API: No transactions provided');
-      return res.status(400).json({error: 'Explore transactions to categorize'});
-    }
-
-    console.log(`Categorize API: Processing ${transactions.length} transactions`);
-
-    const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-    if (!apiKey) {
-      console.error('Categorize API: Missing GEMINI_API_KEY or GOOGLE_API_KEY');
-      return res.status(500).json({error: 'Gemini API key not configured'});
-    }
-    // Log masked key for verification
-    console.log(`Categorize API: Using Key ID: ${apiKey.substring(0, 4)}...`);
-
-    // Limit based on model context window and timeout risk
-    // Flash-Lite can handle large context, but Vercel functions have timeouts.
-    // 250 should be safe for a single batch.
-    const batch = transactions.slice(0, 250);
-
-    const prompt = `
-      You are a helpful financial assistant.
-      I have a list of transactions with descriptions.
-      Please categorize each transaction into EXACTLY one of the following categories, AND determine if it is "Income", "Expense", or "Transfer".
-
-      Categories:
-      ${JSON.stringify(TRANSACTION_CATEGORIES)}
-
-      Income Categories (Use positive sentiment or payroll clues):
-      "Salary", "Bonuses", "Commission", "Overtime", "Rental Income", "Investment Income", "Dividends", "Capital Gains", "Side Hustle", "Child Benefits (CCB)", "Tax Refunds", "Other"
-
-      **CRITICAL RULES & EDGE CASES (Follow strictly):**
-
-      1. **Rental Income**:
-         - IF description contains "Internet Banking E-TRANSFER", classify as **"Rental Income"** and type **"Income"**.
-
-      2. **Insurance Split ("SECURITY NATIONAL INSU")**:
-         - If multiple entries exist, the **HIGHER** amount is **"Car Insurance"**.
-         - The **LOWER** amount is **"House Insurance"**.
-         - If only one exists, make your best guess or default to "Car Insurance".
-         - Type is **"Expense"**.
-
-      3. **Mortgage**:
-         - IF description contains "Electronic Funds Transfer MORTGAG" (or similar mortgage keywords), classify as **"Mortgage/Rent"** and type **"Expense"**.
-         - Do NOT classify this as a "Transfer".
-
-      4. **Transfers (Excluded from Spend)**:
-         - Payments to Credit Cards (e.g., "Payment to VISA", "MBNA Payment").
-         - Loan Repayments (Student loan, Line of credit).
-         - Transfers between your own accounts.
-         - Classify these as **"Transfer"** (Category can be "Transfer" or "Credit Card Payment").
-         - Type MUST be **"Transfer"**.
-
-      Input Format:
-      [
-        { "id": "1", "description": "WALMART STORE #123", "amount": -50.00 },
-        ...
-      ]
-
-      Output Format:
-      A Valid JSON object mapping ID to an Object with "category" and "type".
-      Example:
-      {
-        "1": { "category": "Groceries", "type": "Expense" },
-        "2": { "category": "Salary", "type": "Income" },
-        "3": { "category": "Transfer", "type": "Transfer" }
-      }
-
-      Rules:
-      1. Only use the provided categories (or "Transfer" if applicable).
-      2. If uncertain, map to "Miscellaneous".
-      3. Return ONLY the JSON object.
-      4. "type" MUST be "Income", "Expense", or "Transfer".
-
-      Transactions to categorize:
-      ${JSON.stringify(batch.map(t => ({id: t._id, description: t.description, amount: t.amount})))}
-    `;
-
-    const responseText = await getChatResponse(
-      apiKey,
-      [],
-      prompt,
-      'gemini-flash-latest',
-    );
-
-    // Clean response of markdown if present
-    const cleanJson = responseText
-      .replace(/```json/g, '')
-      .replace(/```/g, '')
-      .trim();
-
-    let categorizationMap;
-    try {
-      categorizationMap = JSON.parse(cleanJson);
-    } catch (e) {
-      console.error('Failed to parse Gemini response', responseText);
-      return res.status(500).json({error: 'Failed to parse AI response'});
-    }
-
-    res.status(200).json({categorizations: categorizationMap});
-  } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : String(error);
-    const errorStack = error instanceof Error ? error.stack : 'No stack';
-    console.error('Categorization error details:', {message: errorMsg, stack: errorStack});
-
-    // Return detailed error in dev mode only
-    res.status(500).json({
-      error: 'Internal Server Error',
-      details: process.env.NODE_ENV === 'development' ? errorMsg : undefined,
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              {
+                text: `You are a finance assistant for a personal budgeting app. Given a list of transactions, return a JSON object mapping each 0-based index to a category. Categories: ${CATEGORIES.join(', ')}.
+Rules:
+- Map every index in the input. If uncertain, use the closest category.
+- Return ONLY a JSON object like {"0": "Dining & Coffee", "1": "Transport"}.
+- Do not include markdown fences or commentary.
+Transactions:
+${items.map((t, i) => `${i}. ${String(t).slice(0, 200)}`).join('\n')}`,
+              },
+            ],
+          },
+        ],
+        generationConfig: {temperature: 0.1},
+      }),
     });
+
+    if (!response.ok) {
+      const text = await response.text();
+      return res.status(502).json({error: 'Gemini request failed', detail: text.slice(0, 500)});
+    }
+
+    const json = await response.json();
+    const text: string = json?.candidates?.[0]?.content?.parts?.map((p: any) => p.text).join('') || '';
+    const parsed = parseJsonObject(text);
+    return res.status(200).json({categories: parsed});
+  } catch (err) {
+    console.error('finance/categorize error:', err);
+    return res.status(500).json({error: 'Internal error'});
+  }
+}
+
+const CATEGORIES = [
+  'Housing',
+  'Utilities',
+  'Transport',
+  'Groceries',
+  'Dining & Coffee',
+  'Shopping',
+  'Health & Fitness',
+  'Entertainment',
+  'Income',
+  'Transfers',
+  'Subscriptions',
+  'Travel',
+  'Education',
+  'Insurance',
+  'Other',
+];
+
+function parseJsonObject(raw: string): Record<string, string> {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    const start = raw.indexOf('{');
+    const end = raw.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      try {
+        return JSON.parse(raw.slice(start, end + 1));
+      } catch {
+        return {};
+      }
+    }
+    return {};
   }
 }

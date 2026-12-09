@@ -45,7 +45,7 @@ export async function DELETE(_request: Request, {params}: {params: {id: string}}
     await NotePage.deleteMany({sectionId: params.id});
 
     // Vendor sections also own a profile and its uploaded files
-    const vendor = await VendorProfile.findOneAndDelete({sectionId: params.id, userEmail: session.user?.email});
+    const vendor = await VendorProfile.findOneAndDelete({sectionId: params.id, userEmail: session.user?.email}, {});
     if (vendor) {
       const fileIds = [
         vendor.orgChart?.imageFileId,

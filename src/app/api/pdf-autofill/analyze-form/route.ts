@@ -1,106 +1,88 @@
-export const dynamic = 'force-dynamic';
-
-import {GoogleGenerativeAI} from '@google/generative-ai';
-import {NextResponse} from 'next/server';
+import {NextRequest, NextResponse} from 'next/server';
+import {getServerSession} from 'next-auth';
+import {authOptions} from '@/lib/auth';
+import {checkRateLimit, getClientIp} from '@/lib/rate-limit';
 import {PDFDocument} from 'pdf-lib';
 
-const GEMINI_KEY = process.env.GEMINI_AUTOFILL_KEY || 'AIzaSyATMjc_uNPt3L1gjfPgMGN68TOxBjSqZwo';
-const MODEL = 'gemini-flash-latest';
+// Env var only — a hardcoded fallback key was removed (it was committed to
+// the public repo and must be rotated in Google Cloud Console).
+const GEMINI_KEY = process.env.GEMINI_AUTOFILL_KEY || process.env.GEMINI_API_KEY || '';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || process.env.GOOGLE_AI_MODEL || 'gemini-2.0-flash';
 
-function parseJsonArray(text: string): object[] {
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+
+export async function POST(req: NextRequest) {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.email) {
+    return NextResponse.json({error: 'Unauthorized'}, {status: 401});
+  }
+  const rl = checkRateLimit(`pdf-autofill-analyze-form:${getClientIp(req)}`, 10, 60_000);
+  if (rl.limited) {
+    return NextResponse.json({error: 'Too many requests. Please try again shortly.'}, {status: 429});
+  }
+  if (!GEMINI_KEY) {
+    return NextResponse.json({error: 'Gemini API key is not configured'}, {status: 503});
+  }
+
   try {
-    const m = text.match(/```(?:json)?\s*([\s\S]*?)```/) || text.match(/(\[[\s\S]*\])/);
-    const s = m ? m[1].trim() : text.trim();
-    const parsed = JSON.parse(s);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
+    const formData = await req.formData();
+    const file = formData.get('file') as File | null;
+    if (!file) return NextResponse.json({error: 'No file provided'}, {status: 400});
+    if (!file.name.toLowerCase().endsWith('.pdf')) {
+      return NextResponse.json({error: `Unsupported file type: ${file.name}`}, {status: 400});
+    }
+    if (file.size > MAX_FILE_BYTES) {
+      return NextResponse.json({error: `${file.name} is larger than 10 MB`}, {status: 400});
+    }
+
+    const buf = Buffer.from(await file.arrayBuffer());
+    const doc = await PDFDocument.load(buf, {ignoreEncryption: true});
+    const form = doc.getForm();
+    const fields = form.getFields().map(f => ({
+      name: f.getName(),
+      type: f.constructor.name,
+      required: f.isRequired?.() ?? false,
+    }));
+
+    const prompt = `You are a form-analysis assistant. A user uploaded a PDF form with the following fields:\n${JSON.stringify(fields, null, 2)}\n\nReturn a JSON object with:\n- "summary": one-sentence description of what the form is for\n- "groups": an array of logical field groups, each with "title" and "fields" (array of field names)\n- "suggestions": an array of short autofill hints (one per field, keyed by field name)\nReturn ONLY valid JSON, no markdown fences.`;
+
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(GEMINI_KEY)}`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        contents: [{parts: [{text: prompt}]}],
+        generationConfig: {temperature: 0.2},
+      }),
+    });
+
+    if (!res.ok) {
+      const err = await res.text();
+      return NextResponse.json({error: 'Gemini failed', detail: err.slice(0, 500)}, {status: 502});
+    }
+
+    const data = await res.json();
+    const text: string = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text).join('') || '';
+    const parsed = parseJsonObject(text);
+    return NextResponse.json({fields, analysis: parsed});
+  } catch (err) {
+    console.error(err);
+    return NextResponse.json({error: 'Failed to analyze form'}, {status: 500});
   }
 }
 
-export async function POST(request: Request) {
+function parseJsonObject(raw: string): Record<string, any> {
   try {
-    const formData = await request.formData();
-    const file = formData.get('pdf') as File;
-
-    if (!file) {
-      return NextResponse.json({error: 'No PDF provided'}, {status: 400});
-    }
-
-    const buffer = Buffer.from(await file.arrayBuffer());
-
-    // Detect AcroForm fields using pdf-lib
-    let acroFields: Array<{name: string; type: string}> = [];
-    let isAcroForm = false;
-
-    try {
-      const pdfDoc = await PDFDocument.load(buffer, {ignoreEncryption: true, throwOnInvalidObject: false});
-      const form = pdfDoc.getForm();
-      const fields = form.getFields();
-
-      if (fields.length > 0) {
-        isAcroForm = true;
-        acroFields = fields.map(field => ({
-          name: field.getName(),
-          type: field.constructor.name.replace('PDF', '').replace('Field', '').toLowerCase(),
-        }));
+    return JSON.parse(raw);
+  } catch {
+    const start = raw.indexOf('{');
+    const end = raw.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      try {
+        return JSON.parse(raw.slice(start, end + 1));
+      } catch {
+        return {};
       }
-    } catch (e) {
-      console.warn('pdf-lib form detection:', e);
     }
-
-    // Enrich with Gemini
-    const genAI = new GoogleGenerativeAI(GEMINI_KEY);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const model = genAI.getGenerativeModel({model: MODEL}) as any;
-    const base64 = buffer.toString('base64');
-
-    let prompt: string;
-    if (isAcroForm) {
-      prompt = `This PDF has these AcroForm fields:\n${acroFields.map(f => `- ${f.name} (${f.type})`).join('\n')}
-
-Analyze the PDF and return enriched info for each field.
-Return ONLY valid JSON array, no markdown:
-[{"name":"exact_field_name","label":"Human Readable Label","type":"text|date|amount|checkbox|signature|other","description":"what goes here","required":true}]`;
-    } else {
-      prompt = `Analyze this PDF form and identify ALL blanks, underlines, and boxes where data should be entered.
-
-For each field return:
-- name: camelCase identifier
-- label: human-readable label from the form
-- type: "text", "date", "amount", "checkbox", or "other"
-- description: what information goes here
-- required: true/false
-- page: 0-indexed page number the field appears on
-- x: horizontal position as a fraction of page width (0.0 = left edge, 1.0 = right edge) — estimate where the BLANK/UNDERLINE starts
-- y: vertical position as a fraction of page height (0.0 = top, 1.0 = bottom) — estimate the vertical center of the blank
-
-Return ONLY a valid JSON array, no markdown:
-[{"name":"buyerName","label":"Buyer Full Name","type":"text","description":"Full legal names of all buyers","required":true,"page":0,"x":0.35,"y":0.18}]`;
-    }
-
-    let fields: object[] = [];
-    try {
-      const result = await model.generateContent([{inlineData: {data: base64, mimeType: 'application/pdf'}}, prompt]);
-      fields = parseJsonArray(result.response.text());
-    } catch (e) {
-      console.warn('Gemini form analysis failed:', e);
-    }
-
-    // Fallback to raw acro fields if Gemini fails
-    if (!fields.length && acroFields.length) {
-      fields = acroFields.map(f => ({
-        name: f.name,
-        label: f.name.replace(/[_\\.]/g, ' '),
-        type: f.type === 'checkbox' ? 'checkbox' : 'text',
-        description: '',
-        required: false,
-      }));
-    }
-
-    return NextResponse.json({fields, isAcroForm});
-  } catch (error) {
-    console.error('Analyze form error:', error);
-    return NextResponse.json({error: (error as Error).message}, {status: 500});
+    return {};
   }
 }

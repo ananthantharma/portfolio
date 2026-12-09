@@ -2,8 +2,6 @@ import NextAuth, {DefaultSession} from 'next-auth';
 
 declare module 'next-auth' {
   interface Session {
-    accessToken?: string;
-    refreshToken?: string;
     error?: string;
     user: {
       id?: string;
@@ -24,6 +22,9 @@ declare module 'next-auth/jwt' {
   interface JWT {
     uid?: string;
     provider?: string;
+    // Google tokens live in the JWT (httpOnly cookie) only — they are never
+    // copied onto the client session. Server code reads them via
+    // getGoogleTokensForUser() from the accounts collection.
     accessToken?: string;
     refreshToken?: string;
     expiresAt?: number;

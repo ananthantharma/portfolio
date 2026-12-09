@@ -1,5 +1,6 @@
 import React, {useMemo, useState} from 'react';
 import {Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis} from 'recharts';
+import type {TooltipValueType} from 'recharts';
 
 interface Transaction {
   amount: number;
@@ -52,9 +53,9 @@ const SpendTrendChart: React.FC<SpendTrendChartProps> = React.memo(({onMonthClic
   const formatYAxisTick = React.useCallback((val: number) => `$${val}`, []);
 
   const formatTooltipValue = React.useCallback(
-    (value: number) => {
+    (value: TooltipValueType | undefined) => {
       return [
-        new Intl.NumberFormat('en-CA', {style: 'currency', currency: 'CAD', maximumFractionDigits: 0}).format(value),
+        new Intl.NumberFormat('en-CA', {style: 'currency', currency: 'CAD', maximumFractionDigits: 0}).format(Number(value ?? 0)),
         filterType === 'Income' ? 'Earned' : 'Spent',
       ];
     },
