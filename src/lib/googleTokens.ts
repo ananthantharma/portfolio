@@ -13,7 +13,7 @@ import clientPromise from './mongodb';
  * automatically from the refresh token, so a stale access_token here is fine.
  */
 export async function getGoogleTokensForUser(
-  userId: string,
+  userId: string | undefined,
 ): Promise<{accessToken?: string; refreshToken?: string} | null> {
   if (!userId || !ObjectId.isValid(userId)) return null;
   const client = await clientPromise;

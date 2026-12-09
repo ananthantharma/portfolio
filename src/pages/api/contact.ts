@@ -1,6 +1,4 @@
 import type {NextApiRequest, NextApiResponse} from 'next';
-import {getServerSession} from 'next-auth/next';
-import {authOptions} from '@/lib/auth';
 import {checkRateLimit, getClientIp} from '@/lib/rate-limit';
 import nodemailer from 'nodemailer';
 

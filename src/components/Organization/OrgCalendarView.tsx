@@ -1,5 +1,4 @@
 import {useEffect, useState} from 'react';
-import {useSession} from 'next-auth/react';
 
 interface CalendarEvent {
   id: string;
@@ -11,7 +10,6 @@ interface CalendarEvent {
 }
 
 export default function OrgCalendarView() {
-  const {data: session} = useSession();
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [calError, setCalError] = useState<string | null>(null);

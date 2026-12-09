@@ -17,7 +17,7 @@ export async function POST(req: NextRequest, {params}: {params: {path: string[]}
   return handleProxy(req, params);
 }
 
-async function handleProxy(req: NextRequest, params: {params: {path: string[]}}) {
+async function handleProxy(req: NextRequest, params: {path: string[]}) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) {
     return NextResponse.json({error: 'Unauthorized'}, {status: 401});
