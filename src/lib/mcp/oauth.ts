@@ -159,13 +159,15 @@ export async function readAuthRequest(get: (k: string) => string | null, origin:
     return {redirect: u.toString()} as const;
   };
   if (get('response_type') !== 'code') return back('unsupported_response_type', 'Only response_type=code is supported');
+  if ((get('state') || '').length > 8000) return back('invalid_request', 'state is too long');
   const challenge = get('code_challenge') || '';
   if (!/^[\w-]{43,128}$/.test(challenge) || (get('code_challenge_method') || 'plain') !== 'S256') return back('invalid_request', 'PKCE with S256 is required');
   const req: AuthRequest = {
     clientId: client.clientId,
     redirectUri,
     codeChallenge: challenge,
-    state: (get('state') || '').slice(0, 500),
+    // Passed back untouched: apps like Gemini put a long encrypted value here and check it on return
+    state: get('state') || '',
     scope: SCOPE,
     resource: (get('resource') || resourceOf(origin)).slice(0, 300),
   };
