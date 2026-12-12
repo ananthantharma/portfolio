@@ -5,7 +5,8 @@ import {ObjectId} from 'mongodb';
 import {getClientPromise} from '@/lib/mongodb';
 
 import type {Closes, Quote, Txn, TxnType} from './calc';
-import {emptyQuote, FhEarning, FhMarketStatus, FhMetric, FhNews, FhProfile, FhQuote, FhRecommendation, finnhub, FinnhubError, METRIC_KEYS} from './finnhub';
+import {emptyQuote, FhEarning, FhMarketStatus, FhMetric, FhNews, FhProfile, FhQuote, FhRecommendation, finnhub, finnhubConfigured, FinnhubError, METRIC_KEYS} from './finnhub';
+import {tiingoConfigured, TiingoError, tiingoQuote} from './tiingo';
 
 /**
  * Stock tracker storage.
@@ -34,6 +35,10 @@ export interface Alert {
   seen?: boolean;
 }
 
+/** auto: Finnhub first, Tiingo for whatever Finnhub couldn't price. The others use one service only. */
+export type PriceMode = 'auto' | 'finnhub' | 'tiingo';
+export const PRICE_MODES: PriceMode[] = ['auto', 'finnhub', 'tiingo'];
+
 export interface RefreshResult {
   ok: boolean;
   at: string;
@@ -41,6 +46,8 @@ export interface RefreshResult {
   updated: number;
   failed: {symbol: string; error: string}[];
   message: string;
+  mode?: PriceMode;
+  sources?: {finnhub: number; tiingo: number};
 }
 
 /** YYYY-MM-DD in New York, the trading day a quote belongs to */
@@ -83,7 +90,7 @@ export async function trackedSymbols(): Promise<string[]> {
   return Array.from(new Set(rows.map(r => r.symbol as string))).sort();
 }
 
-/* ─── Refreshing from Finnhub ─────────────────────────────────────────── */
+/* ─── Price sources ───────────────────────────────────────────────────── */
 
 async function meta(key: string) {
   return (await col('stock_meta')).findOne({key});
@@ -91,6 +98,69 @@ async function meta(key: string) {
 async function setMeta(key: string, value: Record<string, unknown>) {
   await (await col('stock_meta')).updateOne({key}, {$set: {key, ...value}}, {upsert: true});
 }
+
+/** The chosen price source, shared by everyone (prices are shared). */
+export async function priceMode(): Promise<PriceMode> {
+  const m = await meta('priceSource');
+  return PRICE_MODES.includes(m?.mode) ? (m!.mode as PriceMode) : 'auto';
+}
+export async function setPriceMode(mode: PriceMode) {
+  await setMeta('priceSource', {mode, at: new Date()});
+}
+
+/** Which services have a key in the environment */
+export const providers = () => ({finnhub: finnhubConfigured(), tiingo: tiingoConfigured()});
+
+/** Which services an update may use under this mode */
+function sourcesFor(mode: PriceMode) {
+  const p = providers();
+  return {finnhub: p.finnhub && mode !== 'tiingo', tiingo: p.tiingo && mode !== 'finnhub'};
+}
+
+/** Whether prices can be fetched at all with the current mode and keys */
+export async function pricesReady() {
+  const use = sourcesFor(await priceMode());
+  return use.finnhub || use.tiingo;
+}
+
+// Tiingo's free plan allows 50 requests an hour and 1,000 a day; stop a little short of both
+export const TIINGO_HOURLY = 50;
+const TIINGO_HOURLY_CAP = 45;
+const TIINGO_DAILY_CAP = 950;
+const usageKeys = () => ({hour: new Date().toISOString().slice(0, 13), day: tradingDay(Date.now() / 1000)});
+
+/** Tiingo requests made this clock hour and this New York day */
+export async function tiingoUsage() {
+  const u = await meta('tiingoUsage');
+  const k = usageKeys();
+  return {hour: u?.hour === k.hour ? Number(u.hourCount) || 0 : 0, day: u?.day === k.day ? Number(u.dayCount) || 0 : 0};
+}
+/** How many more Tiingo requests fit right now */
+export async function tiingoAllowance() {
+  const u = await tiingoUsage();
+  return Math.max(0, Math.min(TIINGO_HOURLY_CAP - u.hour, TIINGO_DAILY_CAP - u.day));
+}
+export async function spendTiingo(n: number) {
+  if (!n) return;
+  const u = await tiingoUsage();
+  const k = usageKeys();
+  await setMeta('tiingoUsage', {hour: k.hour, hourCount: u.hour + n, day: k.day, dayCount: u.day + n});
+}
+
+/** Market hours from the New York clock, for when Finnhub's market status isn't available (ignores holidays). */
+function guessMarket(): FhMarketStatus {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'})
+      .formatToParts(new Date())
+      .map(p => [p.type, p.value]),
+  );
+  const mins = Number(parts.hour) * 60 + Number(parts.minute);
+  const weekday = !['Sat', 'Sun'].includes(parts.weekday);
+  const session = !weekday ? null : mins >= 570 && mins < 960 ? 'regular' : mins >= 240 && mins < 570 ? 'pre-market' : mins >= 960 && mins < 1200 ? 'post-market' : null;
+  return {exchange: 'US', holiday: null, isOpen: !!session, session, t: Math.floor(Date.now() / 1000), timezone: 'America/New_York'};
+}
+
+/* ─── Refreshing ──────────────────────────────────────────────────────── */
 
 /** One refresh at a time across all servers; a crashed one frees itself after 2 minutes. */
 async function takeLock(): Promise<boolean> {
@@ -115,34 +185,48 @@ export async function lastRefresh(): Promise<RefreshResult | null> {
   return m ? (m.result as RefreshResult) : null;
 }
 
-async function saveQuote(symbol: string, q: FhQuote) {
+async function saveQuote(symbol: string, q: FhQuote, src: 'finnhub' | 'tiingo') {
   const quote: Quote = {c: q.c, d: q.d, dp: q.dp, h: q.h, l: q.l, o: q.o, pc: q.pc, t: q.t};
   const now = new Date();
-  await (await col('stock_symbols')).updateOne({symbol}, {$set: {symbol, quote, quoteAt: now}, $setOnInsert: {createdAt: now}}, {upsert: true});
+  await (await col('stock_symbols')).updateOne({symbol}, {$set: {symbol, quote, quoteAt: now, quoteSource: src}, $setOnInsert: {createdAt: now}}, {upsert: true});
   if (q.t) {
     const snaps = await col('stock_quotes');
     if (!(await snaps.findOne({symbol, t: q.t}, {projection: {_id: 1}}))) {
-      await snaps.insertOne({symbol, at: new Date(q.t * 1000), ...quote, fetchedAt: now});
+      await snaps.insertOne({symbol, at: new Date(q.t * 1000), ...quote, src, fetchedAt: now});
     }
+    // One bar per trading day; a weekend timestamp is the Friday price seen again
     const date = tradingDay(q.t);
-    await (await col('stock_daily')).updateOne(
-      {symbol, date},
-      {$set: {symbol, date, o: q.o, h: q.h, l: q.l, c: q.c, pc: q.pc, updatedAt: now}},
-      {upsert: true},
-    );
+    const dow = new Date(`${date}T12:00:00Z`).getUTCDay();
+    if (dow !== 0 && dow !== 6) {
+      await (await col('stock_daily')).updateOne(
+        {symbol, date},
+        {$set: {symbol, date, o: q.o, h: q.h, l: q.l, c: q.c, pc: q.pc, updatedAt: now}},
+        {upsert: true},
+      );
+    }
   }
   await checkAlerts(symbol, q.c);
 }
 
 /** Company profile, key metrics, analyst ratings, earnings and peers: changes slowly, so daily. */
 export async function refreshExtras(symbol: string) {
+  let errors = 0;
+  let limited = false;
+  const safe = <T,>(p: Promise<T>, fallback: T) =>
+    p.catch(e => {
+      errors++;
+      if (e instanceof FinnhubError && e.status === 429) limited = true;
+      return fallback;
+    });
   const [profile, metric, recs, earnings, peers] = await Promise.all([
-    finnhub<FhProfile>('/stock/profile2', {symbol}).catch(() => ({}) as FhProfile),
-    finnhub<FhMetric>('/stock/metric', {symbol, metric: 'all'}).catch(() => ({}) as FhMetric),
-    finnhub<FhRecommendation[]>('/stock/recommendation', {symbol}).catch(() => [] as FhRecommendation[]),
-    finnhub<FhEarning[]>('/stock/earnings', {symbol}).catch(() => [] as FhEarning[]),
-    finnhub<string[]>('/stock/peers', {symbol}).catch(() => [] as string[]),
+    safe(finnhub<FhProfile>('/stock/profile2', {symbol}), {} as FhProfile),
+    safe(finnhub<FhMetric>('/stock/metric', {symbol, metric: 'all'}), {} as FhMetric),
+    safe(finnhub<FhRecommendation[]>('/stock/recommendation', {symbol}), [] as FhRecommendation[]),
+    safe(finnhub<FhEarning[]>('/stock/earnings', {symbol}), [] as FhEarning[]),
+    safe(finnhub<string[]>('/stock/peers', {symbol}), [] as string[]),
   ]);
+  // Finnhub out of calls, down or not set up: keep what's stored rather than blanking it
+  if (limited || errors === 5) throw new Error('Finnhub company data unavailable');
   const metrics: Record<string, number | string | null> = {};
   for (const k of METRIC_KEYS) if (metric.metric?.[k] != null) metrics[k] = metric.metric[k] as number | string;
   await (await col('stock_symbols')).updateOne(
@@ -171,10 +255,13 @@ export async function refreshExtras(symbol: string) {
   );
 }
 
+const both = (before: string | undefined, now: string) => (before ? `${before}. Tiingo: ${now}` : now);
+
 /**
- * Pulls the latest quote for every followed symbol (or just `only`), stores it, and refreshes
- * company facts for the few symbols whose facts are oldest. Stays well inside Finnhub's free
- * limit of 60 calls a minute.
+ * Pulls the latest quote for every followed symbol (or just `only`) and stores it, then refreshes
+ * company facts for the few symbols whose facts are oldest.
+ * Automatic mode asks Finnhub first (60 calls a minute) and sends whatever it couldn't price
+ * (out of calls, down, unknown symbol) to Tiingo, within Tiingo's hourly allowance.
  */
 export async function refreshPrices(source: 'cron' | 'manual' | 'auto' | 'add', only?: string[], extrasLimit = 3): Promise<RefreshResult> {
   const at = new Date().toISOString();
@@ -183,32 +270,76 @@ export async function refreshPrices(source: 'cron' | 'manual' | 'auto' | 'add', 
   }
   try {
     const symbols = only?.length ? only : await trackedSymbols();
-    const failed: {symbol: string; error: string}[] = [];
-    let updated = 0;
-    let limited = false;
+    const mode = await priceMode();
+    const use = sourcesFor(mode);
+    const errors = new Map<string, string>();
+    const sources = {finnhub: 0, tiingo: 0};
+    let pending = symbols;
+    let fhLimited = false;
+    let tgSkipped = 0;
 
-    try {
-      const status = await finnhub<FhMarketStatus>('/stock/market-status', {exchange: 'US'});
-      await setMeta('market', {status, at: new Date()});
-    } catch (e) {
-      if (e instanceof FinnhubError && e.status === 429) limited = true;
+    if (use.finnhub) {
+      try {
+        const status = await finnhub<FhMarketStatus>('/stock/market-status', {exchange: 'US'});
+        await setMeta('market', {status, at: new Date()});
+      } catch (e) {
+        if (e instanceof FinnhubError && e.status === 429) fhLimited = true;
+        await setMeta('market', {status: guessMarket(), at: new Date()});
+      }
+      const left: string[] = [];
+      await mapLimit(pending, 4, async symbol => {
+        if (fhLimited) {
+          left.push(symbol);
+          errors.set(symbol, 'Skipped: Finnhub rate limit');
+          return;
+        }
+        try {
+          const q = await finnhub<FhQuote>('/quote', {symbol});
+          if (emptyQuote(q)) {
+            left.push(symbol);
+            errors.set(symbol, 'No price from Finnhub (unknown symbol, or not a US listing)');
+            return;
+          }
+          await saveQuote(symbol, q, 'finnhub');
+          sources.finnhub++;
+        } catch (e) {
+          if (e instanceof FinnhubError && e.status === 429) fhLimited = true;
+          left.push(symbol);
+          errors.set(symbol, errText(e));
+        }
+      });
+      pending = left;
+    } else {
+      await setMeta('market', {status: guessMarket(), at: new Date()});
     }
 
-    await mapLimit(symbols, 4, async symbol => {
-      if (limited) return failed.push({symbol, error: 'Skipped: rate limit'});
-      try {
-        const q = await finnhub<FhQuote>('/quote', {symbol});
-        if (emptyQuote(q)) return failed.push({symbol, error: 'No price from Finnhub (unknown symbol, or not a US listing)'});
-        await saveQuote(symbol, q);
-        updated++;
-      } catch (e) {
-        if (e instanceof FinnhubError && e.status === 429) limited = true;
-        failed.push({symbol, error: errText(e)});
-      }
-      return 0;
-    });
+    if (use.tiingo && pending.length) {
+      const allowance = await tiingoAllowance();
+      const batch = pending.slice(0, allowance);
+      for (const symbol of pending.slice(allowance)) errors.set(symbol, both(errors.get(symbol), 'Skipped: Tiingo’s hourly limit'));
+      tgSkipped = pending.length - batch.length;
+      let calls = 0;
+      let stop = '';
+      await mapLimit(batch, 4, async symbol => {
+        if (stop) {
+          errors.set(symbol, both(errors.get(symbol), stop));
+          return;
+        }
+        calls++;
+        try {
+          await saveQuote(symbol, await tiingoQuote(symbol), 'tiingo');
+          sources.tiingo++;
+          errors.delete(symbol);
+        } catch (e) {
+          if (e instanceof TiingoError && (e.status === 429 || e.status === 401 || e.status === 500)) stop = e.message;
+          errors.set(symbol, both(errors.get(symbol), errText(e)));
+        }
+      });
+      await spendTiingo(calls);
+    }
 
-    if (!limited && extrasLimit > 0) {
+    // Company facts, ratings and news only come from Finnhub, whichever source priced the stocks
+    if (providers().finnhub && !fhLimited && extrasLimit > 0) {
       const docs = await (await col('stock_symbols')).find({symbol: {$in: symbols}}, {projection: {symbol: 1, extrasAt: 1}}).toArray();
       const at0 = new Map(docs.map(d => [d.symbol as string, d.extrasAt ? new Date(d.extrasAt).getTime() : 0]));
       const stale = symbols
@@ -218,18 +349,17 @@ export async function refreshPrices(source: 'cron' | 'manual' | 'auto' | 'add', 
       for (const s of stale) await refreshExtras(s).catch(() => undefined);
     }
 
-    const result: RefreshResult = {
-      ok: failed.length === 0,
-      at,
-      source,
-      updated,
-      failed,
-      message: limited
-        ? `Updated ${updated} of ${symbols.length}. Finnhub's rate limit was reached; the rest update next time.`
-        : failed.length
-          ? `Updated ${updated} of ${symbols.length}.`
-          : `Updated ${updated} ${updated === 1 ? 'stock' : 'stocks'}.`,
-    };
+    const updated = sources.finnhub + sources.tiingo;
+    const failed = Array.from(errors, ([symbol, error]) => ({symbol, error}));
+    let message = failed.length ? `Updated ${updated} of ${symbols.length}.` : `Updated ${updated} ${updated === 1 ? 'stock' : 'stocks'}.`;
+    if (sources.tiingo && sources.finnhub) message += ` Tiingo filled in ${sources.tiingo} that Finnhub couldn’t price.`;
+    else if (sources.tiingo && mode === 'auto') {
+      message += fhLimited ? ' Finnhub was out of calls, so prices came from Tiingo.' : use.finnhub ? ' Finnhub didn’t answer, so prices came from Tiingo.' : ' Prices came from Tiingo (Finnhub isn’t set up).';
+    } else if (sources.tiingo) message += ' Prices from Tiingo.';
+    if (fhLimited && !use.tiingo && failed.length) message += ' Finnhub’s rate limit was reached; the rest update next time.';
+    if (tgSkipped) message += ` Tiingo’s hourly allowance ran out before ${tgSkipped} ${tgSkipped === 1 ? 'stock' : 'stocks'}.`;
+
+    const result: RefreshResult = {ok: failed.length === 0, at, source, updated, failed, message, mode, sources};
     if (source !== 'add') {
       await setMeta('lastRefresh', {result});
       await (await col('stock_refresh_log')).insertOne({...result, at: new Date(at)});
@@ -384,6 +514,7 @@ export async function detail(userEmail: string, symbol: string) {
     },
     quote: (doc?.quote as Quote) ?? null,
     quoteAt: doc?.quoteAt ? new Date(doc.quoteAt).toISOString() : null,
+    quoteSource: (doc?.quoteSource as 'finnhub' | 'tiingo' | undefined) ?? null,
     metrics: (doc?.metrics as Record<string, number | string>) ?? {},
     recommendations: (doc?.recommendations as FhRecommendation[]) ?? [],
     earnings: (doc?.earnings as FhEarning[]) ?? [],

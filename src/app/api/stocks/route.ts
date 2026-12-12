@@ -1,8 +1,8 @@
 import {NextResponse} from 'next/server';
 
+import {ADMIN_EMAIL} from '@/lib/auth';
 import {requireUser} from '@/lib/requireUser';
-import {finnhubConfigured} from '@/lib/stocks/finnhub';
-import {overview} from '@/lib/stocks/store';
+import {overview, priceMode, pricesReady, providers, tiingoUsage} from '@/lib/stocks/store';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,8 +11,12 @@ export async function GET() {
   const {session, error} = await requireUser('stocksEnabled');
   if (error) return error;
   try {
-    const data = await overview(session.user!.email!.toLowerCase());
-    return NextResponse.json({...data, configured: finnhubConfigured()}, {headers: {'Cache-Control': 'no-store'}});
+    const email = session.user!.email!.toLowerCase();
+    const [data, mode, ready, usage] = await Promise.all([overview(email), priceMode(), pricesReady(), tiingoUsage()]);
+    return NextResponse.json(
+      {...data, configured: ready, source: {mode, ...providers(), canChange: email === ADMIN_EMAIL, tiingoUsed: usage.hour}},
+      {headers: {'Cache-Control': 'no-store'}},
+    );
   } catch (e) {
     console.error('stocks overview failed', e);
     return NextResponse.json({error: 'Could not load your stocks. Try again.'}, {status: 503});

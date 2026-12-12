@@ -1,6 +1,6 @@
 /* eslint-disable react-memo/require-memo, react-memo/require-usememo, react/jsx-sort-props */
 'use client';
-import {AlertTriangle, BellRing, Download, Home, Pencil, Plus, RefreshCw, Trash2, X} from 'lucide-react';
+import {AlertTriangle, BellRing, Download, Home, Pencil, Plus, RefreshCw, SlidersHorizontal, Trash2, X} from 'lucide-react';
 import Link from 'next/link';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {Cell, Pie, PieChart, ResponsiveContainer} from 'recharts';
@@ -11,6 +11,7 @@ import type {Alert, OverviewItem, RefreshResult} from '@/lib/stocks/store';
 
 import {AddStockSheet, TxnSheet} from './Forms';
 import PriceChart from './PriceChart';
+import {SourceInfo, SourceSheet} from './SourceSheet';
 import {ago, api, card, Change, ghostBtn, Logo, primaryBtn, Segmented, shortDate, Spark, tone, useToast} from './ui';
 
 interface Overview {
@@ -20,6 +21,7 @@ interface Overview {
   lastRefresh: RefreshResult | null;
   market: {isOpen: boolean; session: string | null; holiday: string | null; checkedAt: string} | null;
   configured: boolean;
+  source: SourceInfo;
 }
 
 type Tab = 'holdings' | 'watchlist' | 'activity' | 'allocation';
@@ -36,10 +38,12 @@ function MarketPill({market}: {market: Overview['market']}) {
   if (!market) return null;
   const open = market.isOpen;
   const text = open ? (market.session === 'regular' ? 'Market open' : market.session === 'pre-market' ? 'Pre-market' : 'After hours') : market.holiday ? `Closed: ${market.holiday}` : 'Market closed';
+  const short = open ? (market.session === 'regular' ? 'Open' : market.session === 'pre-market' ? 'Pre' : 'After') : 'Closed';
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 px-2.5 py-1 text-[11.5px] font-medium text-slate-300">
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/10 px-2.5 py-1 text-[11.5px] font-medium text-slate-300" title={text}>
       <span className={`h-1.5 w-1.5 rounded-full ${open ? 'bg-[#3ddc97]' : 'bg-slate-500'}`} />
-      {text}
+      <span className="hidden sm:inline">{text}</span>
+      <span className="sm:hidden">{short}</span>
     </span>
   );
 }
@@ -48,7 +52,7 @@ export default function StocksApp() {
   const [data, setData] = useState<Overview | null>(null);
   const [loadError, setLoadError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
-  const [tab, setTab] = useState<Tab>('holdings');
+  const [tab, setTab] = useState<Tab>('watchlist');
   const [range, setRange] = useState<Range>('3M');
   const [account, setAccount] = useState('All');
   const [show, setShow] = useState<'day' | 'total'>('day');
@@ -57,6 +61,7 @@ export default function StocksApp() {
   const [txnOpen, setTxnOpen] = useState(false);
   const [editing, setEditing] = useState<Txn | null>(null);
   const [fabOpen, setFabOpen] = useState(false);
+  const [sourceOpen, setSourceOpen] = useState(false);
   const {toast, toastNode} = useToast();
 
   const load = useCallback(async () => {
@@ -196,8 +201,16 @@ export default function StocksApp() {
         <>
           <MarketPill market={data.market} />
           <button
+            aria-label="Price source"
+            className="rounded-full border border-white/10 bg-white/[0.04] p-2 text-slate-300 hover:bg-white/[0.08] hover:text-white"
+            onClick={() => setSourceOpen(true)}
+            title={`Price source: ${data.source.mode === 'auto' ? 'automatic' : data.source.mode === 'finnhub' ? 'Finnhub only' : 'Tiingo only'}`}
+            type="button">
+            <SlidersHorizontal size={14} />
+          </button>
+          <button
             aria-label="Update prices now"
-            className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[12.5px] font-medium text-slate-200 hover:bg-white/[0.08] disabled:opacity-60"
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[12.5px] font-medium text-slate-200 hover:bg-white/[0.08] disabled:opacity-60"
             disabled={refreshing || !data.configured}
             onClick={() => refresh(false)}
             title={last ? `Last update ${new Date(last.at).toLocaleString()}` : 'Never updated'}
@@ -211,7 +224,7 @@ export default function StocksApp() {
       {!data.configured && (
         <div className="mb-4 flex gap-3 rounded-2xl border border-amber-300/20 bg-amber-300/[0.06] p-4 text-[13.5px] text-amber-100">
           <AlertTriangle className="mt-0.5 shrink-0 text-amber-300" size={18} />
-          <p>Prices aren’t connected yet. Add FINNHUB_API_KEY in Vercel → Settings → Environment Variables, then redeploy.</p>
+          <p>Prices aren’t connected. Add FINNHUB_API_KEY or TIINGO_API_KEY in Vercel → Settings → Environment Variables and redeploy, or pick a connected source under Price source.</p>
         </div>
       )}
       {last && !last.ok && last.failed.length > 0 && (
@@ -296,8 +309,8 @@ export default function StocksApp() {
               label="View"
               onChange={setTab}
               options={[
-                {value: 'holdings', label: 'Holdings'},
                 {value: 'watchlist', label: 'Watchlist'},
+                {value: 'holdings', label: 'Holdings'},
                 {value: 'activity', label: 'Activity'},
                 {value: 'allocation', label: 'Allocation'},
               ]}
@@ -445,6 +458,17 @@ export default function StocksApp() {
         }}
         open={txnOpen}
         symbols={data.items.map(i => i.symbol).sort()}
+      />
+      <SourceSheet
+        info={data.source}
+        last={last}
+        onChanged={mode => {
+          setData(d => (d ? {...d, source: {...d.source, mode}} : d));
+          toast(mode === 'auto' ? 'Prices: automatic' : mode === 'finnhub' ? 'Prices: Finnhub only' : 'Prices: Tiingo only');
+          load();
+        }}
+        onClose={() => setSourceOpen(false)}
+        open={sourceOpen}
       />
       {toastNode}
     </Shell>

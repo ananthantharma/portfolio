@@ -20,6 +20,7 @@ interface Detail {
   profile: {name: string | null; logo: string | null; exchange: string | null; industry: string | null; weburl: string | null; ipo: string | null; country: string | null; currency: string; marketCap: number | null; sharesOutstanding: number | null};
   quote: Quote | null;
   quoteAt: string | null;
+  quoteSource?: 'finnhub' | 'tiingo' | null;
   metrics: Record<string, number | string>;
   recommendations: FhRecommendation[];
   earnings: FhEarning[];
@@ -195,7 +196,7 @@ export default function StockDetail({symbol}: {symbol: string}) {
             </p>
             <p className="mt-1 text-[12px] text-slate-500">
               {q?.t ? `Last trade ${new Date(q.t * 1000).toLocaleString('en-US', {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short'})}` : 'No price stored yet'}
-              {d.quoteAt ? ` · fetched ${ago(d.quoteAt)}` : ''}
+              {d.quoteAt ? ` · fetched ${ago(d.quoteAt)}${d.quoteSource ? ` from ${d.quoteSource === 'tiingo' ? 'Tiingo' : 'Finnhub'}` : ''}` : ''}
             </p>
             <div className="mt-4">
               <PriceChart baseline={range === '1D' ? q?.pc : undefined} height={230} intraday={range === '1D' || range === '1W'} points={points} />

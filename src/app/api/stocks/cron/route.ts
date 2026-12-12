@@ -2,8 +2,7 @@ import crypto from 'node:crypto';
 
 import {NextResponse} from 'next/server';
 
-import {finnhubConfigured} from '@/lib/stocks/finnhub';
-import {lastRefresh, refreshPrices} from '@/lib/stocks/store';
+import {lastRefresh, pricesReady, refreshPrices} from '@/lib/stocks/store';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -19,7 +18,7 @@ async function run(req: Request) {
   const sent = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
   const ok = !!secret && sent.length === secret.length && crypto.timingSafeEqual(Buffer.from(sent), Buffer.from(secret));
   if (!ok) return NextResponse.json({error: 'Unauthorized'}, {status: 401});
-  if (!finnhubConfigured()) return NextResponse.json({error: 'FINNHUB_API_KEY is not set.'}, {status: 503});
+  if (!(await pricesReady())) return NextResponse.json({error: 'No price source: set FINNHUB_API_KEY or TIINGO_API_KEY.'}, {status: 503});
   const last = await lastRefresh();
   if (last && Date.now() - Date.parse(last.at) < 20 * 60_000) return NextResponse.json({skipped: true, last});
   const result = await refreshPrices('cron');

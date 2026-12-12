@@ -1,20 +1,19 @@
 import {NextResponse} from 'next/server';
 
 import {requireUser} from '@/lib/requireUser';
-import {finnhubConfigured} from '@/lib/stocks/finnhub';
-import {lastRefresh, refreshPrices} from '@/lib/stocks/store';
+import {lastRefresh, pricesReady, refreshPrices} from '@/lib/stocks/store';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 /**
  * Update prices now. The page calls this when you press Refresh, and on its own (auto) when the
- * last update is more than 3 hours old. At most one update a minute, to stay inside Finnhub's free limit.
+ * last update is more than 3 hours old. At most one update a minute, to stay inside the free limits.
  */
 export async function POST(req: Request) {
   const {error} = await requireUser('stocksEnabled');
   if (error) return error;
-  if (!finnhubConfigured()) return NextResponse.json({error: 'Add FINNHUB_API_KEY in Vercel to get prices.'}, {status: 503});
+  if (!(await pricesReady())) return NextResponse.json({error: 'Add FINNHUB_API_KEY or TIINGO_API_KEY in Vercel to get prices.'}, {status: 503});
   const body = await req.json().catch(() => ({}));
   const auto = body?.auto === true;
   const last = await lastRefresh();
