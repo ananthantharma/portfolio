@@ -609,6 +609,10 @@ export interface OverviewItem {
   notes: string;
   alerts: Alert[];
   addedAt: string;
+  /** Your position in the watchlist when you've arranged it yourself */
+  order: number | null;
+  /** Latest analyst ratings count */
+  rating: FhRecommendation | null;
 }
 
 export async function overview(userEmail: string) {
@@ -625,7 +629,7 @@ export async function overview(userEmail: string) {
   const yearAgo = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
   const since = txns.reduce((m, t) => (t.date < m ? t.date : m), yearAgo);
   const [symDocs, closes, rate] = await Promise.all([
-    symbols.length ? (await col('stock_symbols')).find({symbol: {$in: symbols}}, {projection: {symbol: 1, name: 1, logo: 1, industry: 1, quote: 1, quoteAt: 1}}).toArray() : [],
+    symbols.length ? (await col('stock_symbols')).find({symbol: {$in: symbols}}, {projection: {symbol: 1, name: 1, logo: 1, industry: 1, quote: 1, quoteAt: 1, recommendations: 1}}).toArray() : [],
     dailyCloses(symbols, since),
     fx(),
   ]);
@@ -644,6 +648,8 @@ export async function overview(userEmail: string) {
       notes: (w?.notes as string) ?? '',
       alerts: (w?.alerts as Alert[]) ?? [],
       addedAt: w?.addedAt ? new Date(w.addedAt).toISOString() : new Date(0).toISOString(),
+      order: typeof w?.order === 'number' ? w.order : null,
+      rating: ((s?.recommendations as FhRecommendation[] | undefined) ?? [])[0] ?? null,
     };
   });
   return {
@@ -710,6 +716,12 @@ export async function detail(userEmail: string, symbol: string) {
 }
 
 /* ─── Writing ─────────────────────────────────────────────────────────── */
+
+/** Saves the watchlist order you arranged: each listed symbol gets its position. */
+export async function saveOrder(userEmail: string, symbols: string[]) {
+  const watch = await col('stock_watch');
+  await Promise.all(symbols.map((symbol, i) => watch.updateOne({userEmail, symbol}, {$set: {order: i}})));
+}
 
 export async function follow(userEmail: string, symbol: string, name?: string) {
   const watch = await col('stock_watch');

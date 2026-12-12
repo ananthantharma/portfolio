@@ -14,6 +14,7 @@ import type {FinancialYear, PriceTarget} from '@/lib/stocks/yahoo';
 import {AlertSheet, TxnSheet} from './Forms';
 import {Fundamentals} from './Fundamentals';
 import PriceChart, {ChartPoint, TrendLine} from './PriceChart';
+import {consensus, RatingBar, RatingMix} from './Ratings';
 import {ago, api, card, Change, ghostBtn, inputCls, Logo, primaryBtn, Segmented, shortDate, useToast, useWide} from './ui';
 
 interface Detail {
@@ -421,11 +422,17 @@ export default function StockDetail({symbol}: {symbol: string}) {
           {/* Analysts */}
           {rec && (
             <section className={`${card} p-5`}>
-              <h2 className="text-[15px] font-semibold text-slate-900">Analyst ratings</h2>
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="text-[15px] font-semibold text-slate-900">Analyst ratings</h2>
+                {consensus(rec) && <span className={`text-[13px] font-semibold ${consensus(rec)!.color}`}>{consensus(rec)!.label}</span>}
+              </div>
               <p className="mt-0.5 text-[12px] text-slate-500">
-                {rec.strongBuy + rec.buy + rec.hold + rec.sell + rec.strongSell} analysts, {new Date(`${rec.period}T12:00:00`).toLocaleDateString('en-US', {month: 'long', year: 'numeric'})}
+                {rec.strongBuy + rec.buy + rec.hold + rec.sell + rec.strongSell} analysts, {new Date(`${rec.period}T12:00:00`).toLocaleDateString('en-US', {month: 'long', year: 'numeric'})}. Share of analysts in
+                each category, with the number of analysts below.
               </p>
-              <Ratings rec={rec} />
+              <div className="mt-3">
+                <RatingMix counts rec={rec} />
+              </div>
               {d.recommendations.length > 1 && (
                 <div className="mt-4 space-y-1.5">
                   {d.recommendations.slice(1, 4).map(r => (
@@ -598,39 +605,6 @@ function RangeBar({label, low, high, value}: {label: string; low: number; high: 
         <span>{money(low)}</span>
         <span>{money(high)}</span>
       </div>
-    </div>
-  );
-}
-
-const REC_PARTS = [
-  {k: 'strongBuy', label: 'Strong buy', color: '#0a8754'},
-  {k: 'buy', label: 'Buy', color: '#6cc79c'},
-  {k: 'hold', label: 'Hold', color: '#cbd5e1'},
-  {k: 'sell', label: 'Sell', color: '#f08a99'},
-  {k: 'strongSell', label: 'Strong sell', color: '#d1344b'},
-] as const;
-
-function RatingBar({rec, thin}: {rec: FhRecommendation; thin?: boolean}) {
-  const total = REC_PARTS.reduce((s, p) => s + rec[p.k], 0) || 1;
-  return (
-    <div className={`flex flex-1 overflow-hidden rounded-full ${thin ? 'h-1.5' : 'h-2.5'}`}>
-      {REC_PARTS.map(p => (rec[p.k] ? <span key={p.k} style={{width: `${(rec[p.k] / total) * 100}%`, background: p.color}} /> : null))}
-    </div>
-  );
-}
-
-function Ratings({rec}: {rec: FhRecommendation}) {
-  return (
-    <div className="mt-3">
-      <RatingBar rec={rec} />
-      <ul className="mt-3 grid grid-cols-5 gap-1 text-center">
-        {REC_PARTS.map(p => (
-          <li key={p.k}>
-            <p className="text-[15px] font-semibold tabular-nums text-slate-900">{rec[p.k]}</p>
-            <p className="text-[10.5px] leading-tight text-slate-500">{p.label}</p>
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

@@ -1,18 +1,20 @@
 /* eslint-disable react-memo/require-memo, react-memo/require-usememo, react/jsx-sort-props */
 'use client';
-import {AlertTriangle, BellRing, Download, Eye, EyeOff, Home, Pencil, Plus, RefreshCw, SlidersHorizontal, Trash2, X} from 'lucide-react';
+import {AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, BellRing, ChevronsUp, Download, Eye, EyeOff, GripVertical, Home, Pencil, Plus, RefreshCw, SlidersHorizontal, Trash2, X} from 'lucide-react';
 import Link from 'next/link';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {Cell, Pie, PieChart, ResponsiveContainer} from 'recharts';
 
 import type {Closes, Currency, Position, Quote, Range, Txn} from '@/lib/stocks/calc';
 import {currencyOf, fxFactor, money, num, pct, portfolioHistory, position, RANGES, rangeStart, scalePosition, totals} from '@/lib/stocks/calc';
+import type {FhRecommendation} from '@/lib/stocks/finnhub';
 import type {Alert, OverviewItem, PriceMode, RefreshResult} from '@/lib/stocks/store';
 
 import {AddStockSheet, TxnSheet} from './Forms';
 import PriceChart, {ChartPoint} from './PriceChart';
+import {buyShare, consensus, RatingMix} from './Ratings';
 import {SourceInfo, SourceSheet} from './SourceSheet';
-import {ago, api, card, Change, ghostBtn, Logo, primaryBtn, Segmented, shortDate, Spark, tone, useToast, useWide} from './ui';
+import {ago, api, card, Change, ghostBtn, Logo, primaryBtn, Segmented, shortDate, tone, useToast, useWide} from './ui';
 
 interface Overview {
   items: OverviewItem[];
@@ -68,7 +70,11 @@ export default function StocksApp() {
   const [trendRange, setTrendRange] = useState<TrendRange>('3M');
   const [account, setAccount] = useState('All');
   const [show, setShow] = useState<'day' | 'total'>('day');
-  const [sort, setSort] = useState<'mine' | 'az' | 'change' | 'trend' | 'price'>('mine');
+  const [sort, setSort] = useState<'mine' | 'az' | 'change' | 'trend' | 'rating' | 'price'>('mine');
+  // Arranging the watchlist: the working order, saved on "Done"
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [savingOrder, setSavingOrder] = useState(false);
   const [adding, setAdding] = useState(false);
   const [txnOpen, setTxnOpen] = useState(false);
   const [editing, setEditing] = useState<Txn | null>(null);
@@ -180,14 +186,50 @@ export default function StocksApp() {
     if (sort === 'az') s.sort((a, b) => a.item.symbol.localeCompare(b.item.symbol));
     else if (sort === 'change') s.sort((a, b) => (b.item.quote?.dp ?? -999) - (a.item.quote?.dp ?? -999));
     else if (sort === 'trend') s.sort((a, b) => (b.trendChange ?? -999) - (a.trendChange ?? -999));
+    else if (sort === 'rating') s.sort((a, b) => (buyShare(b.item.rating) ?? -1) - (buyShare(a.item.rating) ?? -1));
     else if (sort === 'price') s.sort((a, b) => (b.item.quote?.c ?? 0) - (a.item.quote?.c ?? 0));
-    else s.sort((a, b) => a.item.addedAt.localeCompare(b.item.addedAt));
+    else s.sort((a, b) => (a.item.order ?? 1e9) - (b.item.order ?? 1e9) || a.item.addedAt.localeCompare(b.item.addedAt));
     return s;
   }, [rows, sort]);
 
   const dismissAlert = async (a: Alert & {symbol: string}) => {
     setData(d => d && {...d, items: d.items.map(i => (i.symbol === a.symbol ? {...i, alerts: i.alerts.map(x => (x.id === a.id ? {...x, seen: true} : x))} : i))});
     await api('/api/stocks/alerts', {method: 'PATCH', json: {symbol: a.symbol, id: a.id, action: 'seen'}}).catch(() => undefined);
+  };
+
+  const startArranging = () => {
+    setSort('mine');
+    const mine = [...rows.filter(r => r.item.addedAt !== new Date(0).toISOString() || r.pos.shares > 0)].sort(
+      (a, b) => (a.item.order ?? 1e9) - (b.item.order ?? 1e9) || a.item.addedAt.localeCompare(b.item.addedAt),
+    );
+    setDraft(mine.map(r => r.item.symbol));
+  };
+  /** Moves `symbol` to position `to` in the working order */
+  const moveTo = (symbol: string, to: number) =>
+    setDraft(list => {
+      if (!list) return list;
+      const from = list.indexOf(symbol);
+      const target = Math.max(0, Math.min(list.length - 1, to));
+      if (from < 0 || from === target) return list;
+      const next = [...list];
+      next.splice(from, 1);
+      next.splice(target, 0, symbol);
+      return next;
+    });
+  const saveArrangement = async () => {
+    if (!draft) return;
+    setSavingOrder(true);
+    try {
+      await api('/api/stocks/order', {method: 'PUT', json: {symbols: draft}});
+      const pos = new Map(draft.map((sym, i) => [sym, i]));
+      setData(d => d && {...d, items: d.items.map(i => (pos.has(i.symbol) ? {...i, order: pos.get(i.symbol)!} : i))});
+      setDraft(null);
+      toast('Order saved');
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setSavingOrder(false);
+    }
   };
 
   const deleteTxn = async (t: Txn) => {
@@ -306,33 +348,59 @@ export default function StocksApp() {
             <div>
               <h2 className="text-[22px] font-semibold tracking-tight text-slate-900">Watchlist</h2>
               <p className="text-[13px] text-slate-500">
-                {watchRows.length} {watchRows.length === 1 ? 'stock' : 'stocks'}, trends over the past {trendRange === 'YTD' ? 'year to date' : trendRange}
+                {watchRows.length} {watchRows.length === 1 ? 'stock' : 'stocks'}, change over the past {trendRange === 'YTD' ? 'year to date' : trendRange}
               </p>
             </div>
             <div className="flex items-center gap-2">
               <button className={`${ghostBtn} hidden py-2 sm:inline-flex`} onClick={() => setAdding(true)} type="button">
                 <Plus size={16} /> Add stock
               </button>
-              <button className={`${ghostBtn} py-2`} onClick={() => setShowPortfolio(true)} type="button">
+              <button className={`${ghostBtn} py-2`} onClick={() => (setDraft(null), setShowPortfolio(true))} type="button">
                 <Eye size={16} /> Show portfolio
               </button>
             </div>
           </div>
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="w-full sm:w-[22rem]">
-              <Segmented label="Trend range" onChange={chooseTrend} options={TREND_RANGES} size="sm" value={trendRange} />
+
+          {draft ? (
+            <div className="sticky top-16 z-20 mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-3">
+              <p className="text-[13.5px] text-indigo-900">
+                <span className="font-semibold">Arrange your watchlist.</span> <span className="hidden lg:inline">Drag a card to its new place, or use</span>
+                <span className="lg:hidden">Use</span> the arrows.
+              </p>
+              <div className="flex gap-2">
+                <button className={`${ghostBtn} bg-white py-2`} disabled={savingOrder} onClick={() => setDraft(null)} type="button">
+                  Cancel
+                </button>
+                <button className={`${primaryBtn} py-2`} disabled={savingOrder} onClick={saveArrangement} type="button">
+                  {savingOrder ? 'Saving…' : 'Done'}
+                </button>
+              </div>
             </div>
-            <label className="flex items-center gap-2 text-[12.5px] text-slate-500">
-              Sort
-              <select className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[13px] text-slate-700" onChange={e => setSort(e.target.value as typeof sort)} value={sort}>
-                <option value="mine">Date added</option>
-                <option value="az">A–Z</option>
-                <option value="change">Today’s change</option>
-                <option value="trend">Change over {trendRange}</option>
-                <option value="price">Price</option>
-              </select>
-            </label>
-          </div>
+          ) : (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="w-full sm:w-[22rem]">
+                <Segmented label="Change over" onChange={chooseTrend} options={TREND_RANGES} size="sm" value={trendRange} />
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="flex items-center gap-2 text-[12.5px] text-slate-500">
+                  Sort
+                  <select className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[13px] text-slate-700" onChange={e => setSort(e.target.value as typeof sort)} value={sort}>
+                    <option value="mine">My order</option>
+                    <option value="az">A–Z</option>
+                    <option value="change">Today’s change</option>
+                    <option value="trend">Change over {trendRange}</option>
+                    <option value="rating">Most analyst buys</option>
+                    <option value="price">Price</option>
+                  </select>
+                </label>
+                {watchRows.length > 1 && (
+                  <button className={`${ghostBtn} px-3 py-1.5 text-[13px]`} onClick={startArranging} type="button">
+                    <ArrowUpDown size={14} /> Arrange
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           {watchRows.length === 0 ? (
             <div className={card}>
@@ -346,21 +414,39 @@ export default function StocksApp() {
                 title="Your watchlist is empty"
               />
             </div>
-          ) : wide ? (
-            <div className="grid grid-cols-[minmax(0,1fr)_17.5rem] items-start gap-5">
-              <ul className="grid grid-cols-2 gap-4 xl:grid-cols-3">
-                {watchRows.map(r => (
-                  <TrendCard key={r.item.symbol} change={r.trendChange} item={r.item} points={r.trend} range={trendRange} />
-                ))}
-              </ul>
-              <Movers range={trendRange} rows={watchRows.map(r => ({symbol: r.item.symbol, change: r.trendChange}))} />
-            </div>
           ) : (
-            <ul className={`${card} divide-y divide-slate-100 overflow-hidden`}>
-              {watchRows.map(r => (
-                <WatchRow change={r.trendChange} item={r.item} key={r.item.symbol} range={trendRange} spark={r.trend.map(p => p.y)} />
-              ))}
-            </ul>
+            (() => {
+              const bySym = new Map(watchRows.map(r => [r.item.symbol, r]));
+              const shown = draft ? draft.map(sym => bySym.get(sym)).filter((r): r is (typeof watchRows)[number] => !!r) : watchRows;
+              const arrange = (sym: string, i: number) =>
+                draft
+                  ? {
+                      index: i,
+                      count: shown.length,
+                      onMove: (to: number) => moveTo(sym, to),
+                      dragging: dragging === sym,
+                      onDragStart: () => setDragging(sym),
+                      onDragEnter: () => dragging && dragging !== sym && moveTo(dragging, i),
+                      onDragEnd: () => setDragging(null),
+                    }
+                  : undefined;
+              return wide ? (
+                <div className="grid grid-cols-[minmax(0,1fr)_17.5rem] items-start gap-5">
+                  <ul className="grid grid-cols-2 gap-4 xl:grid-cols-3">
+                    {shown.map((r, i) => (
+                      <WatchCard key={r.item.symbol} arrange={arrange(r.item.symbol, i)} change={r.trendChange} item={r.item} points={r.trend} range={trendRange} />
+                    ))}
+                  </ul>
+                  <Movers range={trendRange} rows={watchRows.map(r => ({symbol: r.item.symbol, change: r.trendChange}))} />
+                </div>
+              ) : (
+                <ul className={`${card} divide-y divide-slate-100 overflow-hidden`}>
+                  {shown.map((r, i) => (
+                    <WatchRow key={r.item.symbol} arrange={arrange(r.item.symbol, i)} change={r.trendChange} item={r.item} range={trendRange} />
+                  ))}
+                </ul>
+              );
+            })()
           )}
         </>
       ) : (
@@ -612,46 +698,121 @@ function Empty({title, text, action}: {title: string; text: string; action?: Rea
   );
 }
 
-/** Desktop watchlist card: price, today's move and a trend chart for the chosen range */
-function TrendCard({item, points, change, range}: {item: OverviewItem; points: ChartPoint[]; change: number | null; range: TrendRange}) {
+interface Arrange {
+  index: number;
+  count: number;
+  onMove: (to: number) => void;
+  dragging: boolean;
+  onDragStart: () => void;
+  onDragEnter: () => void;
+  onDragEnd: () => void;
+}
+
+/** Up, down and to-the-top buttons shown while arranging */
+function MoveButtons({arrange, symbol}: {arrange: Arrange; symbol: string}) {
+  const btn = 'rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-30';
+  return (
+    <div className="flex shrink-0 gap-1">
+      <button aria-label={`Move ${symbol} to the top`} className={btn} disabled={arrange.index === 0} onClick={() => arrange.onMove(0)} title="Move to the top" type="button">
+        <ChevronsUp size={15} />
+      </button>
+      <button aria-label={`Move ${symbol} up`} className={btn} disabled={arrange.index === 0} onClick={() => arrange.onMove(arrange.index - 1)} title="Move up" type="button">
+        <ArrowUp size={15} />
+      </button>
+      <button aria-label={`Move ${symbol} down`} className={btn} disabled={arrange.index === arrange.count - 1} onClick={() => arrange.onMove(arrange.index + 1)} title="Move down" type="button">
+        <ArrowDown size={15} />
+      </button>
+    </div>
+  );
+}
+
+/** Analyst consensus and the share of analysts in each category */
+function AnalystBlock({rating, compact}: {rating: FhRecommendation | null; compact?: boolean}) {
+  const c = rating ? consensus(rating) : null;
+  if (!rating || !c) return <p className="text-[12px] text-slate-400">No analyst ratings</p>;
+  return (
+    <div>
+      <p className="mb-1.5 flex items-baseline justify-between gap-2 text-[12px]">
+        <span className="text-slate-500">
+          Analysts <span className={`font-semibold ${c.color}`}>{c.label}</span>
+        </span>
+        <span className="tabular-nums text-slate-400">{c.total} analysts</span>
+      </p>
+      <RatingMix compact={compact} rec={rating} />
+    </div>
+  );
+}
+
+/** Desktop watchlist card: price, today's move, change over the range and analyst ratings */
+function WatchCard({item, points, change, range, arrange}: {item: OverviewItem; points: ChartPoint[]; change: number | null; range: TrendRange; arrange?: Arrange}) {
   const currency = currencyOf(item.symbol);
   const active = item.alerts.filter(a => !a.triggeredAt).length;
   const ys = points.map(p => p.y);
+  const body = (
+    <>
+      <div className="flex items-start gap-3">
+        {arrange ? <GripVertical aria-hidden className="mt-2 shrink-0 cursor-grab text-slate-400" size={18} /> : null}
+        <Logo size={34} src={item.logo} symbol={item.symbol} />
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-1.5 text-[15px] font-semibold leading-tight text-slate-900">
+            {item.symbol}
+            {active > 0 && <BellRing aria-label={`${active} alert${active > 1 ? 's' : ''} set`} className="text-indigo-600" size={12} />}
+          </p>
+          <p className="truncate text-[12.5px] text-slate-500">{item.name ?? '—'}</p>
+        </div>
+        <div className="text-right">
+          <p className="text-[15px] font-semibold leading-tight tabular-nums text-slate-900">{item.quote ? money(item.quote.c, {currency}) : '—'}</p>
+          <p className="text-[12.5px]">
+            <Change value={item.quote?.dp ?? null} /> <span className="text-slate-400">today</span>
+          </p>
+        </div>
+      </div>
+      <div className="mt-2.5 flex items-baseline justify-between text-[12px] tabular-nums">
+        <span>
+          <span className="text-slate-500">{range} </span>
+          <Change value={change} />
+        </span>
+        {ys.length > 1 && (
+          <span className="text-slate-400">
+            {money(Math.min(...ys), {currency})} – {money(Math.max(...ys), {currency})}
+          </span>
+        )}
+      </div>
+      <div className="mt-3 border-t border-slate-100 pt-3">
+        <AnalystBlock compact rating={item.rating} />
+      </div>
+    </>
+  );
+  if (arrange) {
+    return (
+      <li
+        className={`${card} min-w-0 cursor-grab select-none p-4 transition active:cursor-grabbing ${arrange.dragging ? 'opacity-40 ring-2 ring-indigo-400' : 'hover:border-indigo-300'}`}
+        draggable
+        onDragEnd={arrange.onDragEnd}
+        onDragEnter={arrange.onDragEnter}
+        onDragOver={e => e.preventDefault()}
+        onDragStart={e => {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', item.symbol);
+          arrange.onDragStart();
+        }}
+        onDrop={e => e.preventDefault()}>
+        {body}
+        <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
+          <span className="text-[12px] tabular-nums text-slate-400">
+            {arrange.index + 1} of {arrange.count}
+          </span>
+          <MoveButtons arrange={arrange} symbol={item.symbol} />
+        </div>
+      </li>
+    );
+  }
   return (
     <li className="min-w-0">
       <Link
         className={`${card} block p-4 transition hover:border-slate-300 hover:shadow-[0_6px_20px_rgba(15,23,42,0.07)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500`}
         href={`/stocks/${item.symbol}`}>
-        <div className="flex items-start gap-3">
-          <Logo size={34} src={item.logo} symbol={item.symbol} />
-          <div className="min-w-0 flex-1">
-            <p className="flex items-center gap-1.5 text-[15px] font-semibold leading-tight text-slate-900">
-              {item.symbol}
-              {active > 0 && <BellRing aria-label={`${active} alert${active > 1 ? 's' : ''} set`} className="text-indigo-600" size={12} />}
-            </p>
-            <p className="truncate text-[12.5px] text-slate-500">{item.name ?? '—'}</p>
-          </div>
-          <div className="text-right">
-            <p className="text-[15px] font-semibold leading-tight tabular-nums text-slate-900">{item.quote ? money(item.quote.c, {currency}) : '—'}</p>
-            <p className="text-[12.5px]">
-              <Change value={item.quote?.dp ?? null} /> <span className="text-slate-400">today</span>
-            </p>
-          </div>
-        </div>
-        <div className="mt-3">
-          <PriceChart compact currency={currency} height={96} points={points} />
-        </div>
-        <div className="mt-2 flex items-baseline justify-between text-[12px] tabular-nums">
-          <span>
-            <span className="text-slate-500">{range} </span>
-            <Change value={change} />
-          </span>
-          {ys.length > 1 && (
-            <span className="text-slate-400">
-              {money(Math.min(...ys), {currency})} – {money(Math.max(...ys), {currency})}
-            </span>
-          )}
-        </div>
+        {body}
       </Link>
     </li>
   );
@@ -719,11 +880,11 @@ function HoldingRow({item, pos, show, share, currency}: {item: OverviewItem; pos
   );
 }
 
-function WatchRow({item, spark, change, range}: {item: OverviewItem; spark: number[]; change: number | null; range: TrendRange}) {
+function WatchRow({item, change, range, arrange}: {item: OverviewItem; change: number | null; range: TrendRange; arrange?: Arrange}) {
   const active = item.alerts.filter(a => !a.triggeredAt).length;
-  return (
-    <li>
-      <Link className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-slate-50 focus-visible:bg-slate-100 focus-visible:outline-none" href={`/stocks/${item.symbol}`}>
+  const body = (
+    <>
+      <div className="flex items-center gap-3">
         <Logo size={38} src={item.logo} symbol={item.symbol} />
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-1.5 text-[15px] font-semibold text-slate-900">
@@ -734,13 +895,29 @@ function WatchRow({item, spark, change, range}: {item: OverviewItem; spark: numb
             {range} <Change value={change} />
           </p>
         </div>
-        <Spark points={spark} />
-        <div className="w-[5.4rem] text-right">
-          <p className="text-[15px] font-semibold tabular-nums text-slate-900">{item.quote ? money(item.quote.c, {currency: currencyOf(item.symbol)}) : '—'}</p>
-          <div className="mt-0.5">
-            <Change pill value={item.quote?.dp ?? null} />
+        {arrange ? (
+          <MoveButtons arrange={arrange} symbol={item.symbol} />
+        ) : (
+          <div className="w-[5.4rem] text-right">
+            <p className="text-[15px] font-semibold tabular-nums text-slate-900">{item.quote ? money(item.quote.c, {currency: currencyOf(item.symbol)}) : '—'}</p>
+            <div className="mt-0.5">
+              <Change pill value={item.quote?.dp ?? null} />
+            </div>
           </div>
+        )}
+      </div>
+      {!arrange && (
+        <div className="mt-2.5 pl-[3.125rem]">
+          <AnalystBlock compact rating={item.rating} />
         </div>
+      )}
+    </>
+  );
+  if (arrange) return <li className="px-4 py-3">{body}</li>;
+  return (
+    <li>
+      <Link className="block px-4 py-3 transition-colors hover:bg-slate-50 focus-visible:bg-slate-100 focus-visible:outline-none" href={`/stocks/${item.symbol}`}>
+        {body}
       </Link>
     </li>
   );
