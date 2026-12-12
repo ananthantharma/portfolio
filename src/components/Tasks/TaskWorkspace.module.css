@@ -278,6 +278,13 @@
 .editor .subtask input:not([type=checkbox]) { font-size:12.5px; padding:7px 8px; }
 .editor .subtask input[data-done=true] { color:#98a38f; text-decoration:line-through; }
 .editor .addSubtask input { font-size:12.5px; }
+/* Checklist items wrap onto more lines instead of being cut off */
+.editor .subtask { align-items:flex-start; }
+.editor .subtask input[type=checkbox] { margin-top:8px; flex-shrink:0; }
+.editor .subtask button { flex-shrink:0; margin-top:3px; }
+.editor .subtask textarea,
+.editor[data-variant=panel] .subtask textarea:not(.titleInput) { flex:1; min-width:0; min-height:0; resize:none; overflow:hidden; line-height:1.45; border-color:transparent; background:#f5f7ef; padding:7px 8px; font-size:12.5px; }
+.editor .subtask textarea[data-done=true] { color:#98a38f; text-decoration:line-through; }
 
 /* Files */
 .files { position:relative; margin-top:18px; padding:10px 10px 8px; border:1px solid #e6eadf; border-radius:12px; background:#fafbf6; transition:border-color .15s, background .15s; }

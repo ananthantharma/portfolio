@@ -7,6 +7,7 @@ import React, {useContext, useEffect, useId, useMemo, useRef, useState} from 're
 
 import AssignWorkWindow from '../Notes/AssignWorkWindow';
 import {api} from './api';
+import AutoGrowText, {oneLine} from './AutoGrowText';
 import CaptureModal, {CaptureSeed} from './CaptureModal';
 import {CategoryListWindow, GroupListWindow} from './ListEditors';
 import NoteLinkModal from './NoteLinkModal';
@@ -227,7 +228,7 @@ export function TaskEditor({task, note, onClose, draftKey, defaults, onCreated, 
           {steps.length > 0 && <i className={styles.stepBar}><b style={{width: `${Math.round((stepsDone / steps.length) * 100)}%`}} /></i>}
           <span>{stepsDone}/{steps.length}</span>
         </div>
-        {steps.map((item, index) => <div className={styles.subtask} key={item._id || index}><input aria-label={`Complete ${item.title}`} checked={item.isCompleted} onChange={e => change({subtasks: steps.map((entry, i) => i === index ? {...entry, isCompleted: e.target.checked} : entry)})} type="checkbox"/><input aria-label={`Checklist item ${index+1}`} data-done={item.isCompleted} onChange={e => change({subtasks: steps.map((entry, i) => i === index ? {...entry, title: e.target.value} : entry)})} value={item.title}/><button aria-label={`Remove ${item.title}`} onClick={() => change({subtasks: steps.filter((_, i) => i !== index)})} type="button"><X size={14}/></button></div>)}
+        {steps.map((item, index) => <div className={styles.subtask} key={item._id || index}><input aria-label={`Complete ${item.title}`} checked={item.isCompleted} onChange={e => change({subtasks: steps.map((entry, i) => i === index ? {...entry, isCompleted: e.target.checked} : entry)})} type="checkbox"/><AutoGrowText aria-label={`Checklist item ${index+1}`} data-done={item.isCompleted} onChange={e => change({subtasks: steps.map((entry, i) => i === index ? {...entry, title: oneLine(e.target.value)} : entry)})} value={item.title}/><button aria-label={`Remove ${item.title}`} onClick={() => change({subtasks: steps.filter((_, i) => i !== index)})} type="button"><X size={14}/></button></div>)}
         <div className={styles.addSubtask}>
           <input
             aria-label="New checklist item"

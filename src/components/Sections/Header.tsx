@@ -2,6 +2,7 @@
 'use client';
 
 import Link from 'next/link';
+import {useSession} from 'next-auth/react';
 import {FC, memo, useCallback, useEffect, useRef, useState} from 'react';
 
 import {SectionId} from '../../data/data';
@@ -12,12 +13,22 @@ export const headerID = 'headerNav';
 
 // ─── Data ──────────────────────────────────────────────────────────────────────
 
-const topLevelItems = [
+type Permission = 'googleApiEnabled' | 'openAiApiEnabled' | 'invoiceEnabled';
+
+// Tools show only to a signed-in user with access to them (the same check each page makes)
+const topLevelItems: {label: string; href: string; needs?: Permission}[] = [
   {label: 'Home', href: '/'},
-  {label: 'AI Chat', href: '/chat'},
-  {label: 'Open', href: '/open'},
-  {label: 'Invoices', href: '/smart-invoices'},
+  {label: 'AI Chat', href: '/chat', needs: 'googleApiEnabled'},
+  {label: 'Open', href: '/open', needs: 'openAiApiEnabled'},
+  {label: 'Invoices', href: '/smart-invoices', needs: 'invoiceEnabled'},
 ];
+
+/** The top-level links this visitor may see. */
+const useTopLevelItems = () => {
+  const {data: session} = useSession();
+  const user = session?.user as Partial<Record<Permission, boolean>> | undefined;
+  return topLevelItems.filter(item => !item.needs || !!user?.[item.needs]);
+};
 
 const ananthanItems = [
   {label: 'Drive', href: '/drive', emoji: '☁️', desc: 'File storage'},
@@ -53,6 +64,7 @@ const Header: FC = memo(() => {
 // ─── Desktop ───────────────────────────────────────────────────────────────────
 
 const DesktopNav: FC<{currentSection: SectionId | null}> = memo(({currentSection: _cs}) => {
+  const visibleItems = useTopLevelItems();
   const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -142,7 +154,7 @@ const DesktopNav: FC<{currentSection: SectionId | null}> = memo(({currentSection
 
           {/* ── Nav links ── */}
           <div className="flex items-center gap-0.5 flex-1">
-            {topLevelItems.map(item => {
+            {visibleItems.map(item => {
               const isActive =
                 item.href === '/'
                   ? pathname === '/'
@@ -336,6 +348,7 @@ const DesktopNav: FC<{currentSection: SectionId | null}> = memo(({currentSection
 // ─── Mobile ────────────────────────────────────────────────────────────────────
 
 const MobileNav: FC = memo(() => {
+  const visibleItems = useTopLevelItems();
   const [isOpen, setIsOpen] = useState(false);
   const [appsExpanded, setAppsExpanded] = useState(false);
   const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
@@ -427,7 +440,7 @@ const MobileNav: FC = memo(() => {
             Navigation
           </p>
 
-          {topLevelItems.map(item => {
+          {visibleItems.map(item => {
             const isActive =
               item.href === '/'
                 ? pathname === '/'

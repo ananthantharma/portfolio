@@ -5,6 +5,7 @@ import {Check, Plus, Trash2} from 'lucide-react';
 import React, {useEffect, useState} from 'react';
 
 import {api} from './api';
+import AutoGrowText, {oneLine} from './AutoGrowText';
 import {Subtask, Task} from './types';
 
 /** A task's checklist, opened under its row: tick, rename, delete and add steps. Saves as you go. */
@@ -44,23 +45,23 @@ export default function TaskChecklist({task}: {task: Task}) {
       )}
       <ul className="space-y-0.5">
         {items.map((item, i) => (
-          <li className="group/item flex items-center gap-2 rounded-md px-1 py-0.5 hover:bg-white" key={item._id || `${i}-${item.title}`}>
+          <li className="group/item flex items-start gap-2 rounded-md px-1 py-0.5 hover:bg-white" key={item._id || `${i}-${item.title}`}>
             <button
               aria-label={`${item.isCompleted ? 'Not done' : 'Done'}: ${item.title}`}
               aria-pressed={item.isCompleted}
-              className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border-[1.5px] transition ${item.isCompleted ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-slate-300 text-transparent hover:border-emerald-500'}`}
+              className={`mt-[3px] flex h-4 w-4 shrink-0 items-center justify-center rounded border-[1.5px] transition ${item.isCompleted ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-slate-300 text-transparent hover:border-emerald-500'}`}
               onClick={() => save(items.map((x, j) => (j === i ? {...x, isCompleted: !x.isCompleted} : x)))}
               type="button">
               <Check className="h-3 w-3" strokeWidth={3} />
             </button>
-            <input
+            <AutoGrowText
               aria-label={`Checklist item ${i + 1}`}
-              className={`min-w-0 flex-1 rounded border-0 bg-transparent px-1 py-0.5 text-[12.5px] outline-none focus:bg-white focus:ring-1 focus:ring-[#cfe0c2] ${item.isCompleted ? 'text-slate-400 line-through' : 'text-slate-700'}`}
+              className={`min-w-0 flex-1 rounded border-0 bg-transparent px-1 py-0.5 text-[12.5px] leading-[1.45] outline-none focus:bg-white focus:ring-1 focus:ring-[#cfe0c2] ${item.isCompleted ? 'text-slate-400 line-through' : 'text-slate-700'}`}
               defaultValue={item.title}
               key={item.title}
               maxLength={300}
               onBlur={e => {
-                const title = e.target.value.trim();
+                const title = oneLine(e.target.value).trim();
                 if (!title) e.target.value = item.title;
                 else if (title !== item.title) save(items.map((x, j) => (j === i ? {...x, title} : x)));
               }}
@@ -74,7 +75,7 @@ export default function TaskChecklist({task}: {task: Task}) {
             />
             <button
               aria-label={`Delete ${item.title}`}
-              className="rounded p-1 text-slate-300 opacity-0 transition hover:bg-rose-50 hover:text-rose-600 focus:opacity-100 group-hover/item:opacity-100"
+              className="shrink-0 rounded p-1 text-slate-300 opacity-0 transition hover:bg-rose-50 hover:text-rose-600 focus:opacity-100 group-hover/item:opacity-100"
               onClick={() => save(items.filter((_, j) => j !== i))}
               title="Delete this item"
               type="button">
