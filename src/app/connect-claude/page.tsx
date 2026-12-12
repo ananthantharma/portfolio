@@ -15,7 +15,7 @@ type CallInfo = {tool: string; summary: string; ok: boolean; error?: string; at:
 
 const CAN = [
   ['Notes', 'search and read notes, see your notebooks, create notes, add to a note'],
-  ['Tasks', 'list tasks (due today, overdue, by project…), create tasks, mark tasks done'],
+  ['Tasks', 'list and read tasks, create and change them with every field (category, group, assignee, steps, tags, repeat…), mark them done'],
   ['Bookmarks', 'search bookmarks and save links (with their preview)'],
   ['Contacts', 'look people up'],
 ];

@@ -1,7 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-// What an AI app (Claude) can do in your workspace through /api/mcp. Everything is limited to the
+// What an AI app (Claude, Gemini) can do in your workspace through /api/mcp. Everything is limited to the
 // signed-in owner of the token, and nothing here deletes anything.
-import mongoose from 'mongoose';
 
 import {cleanTags, faviconFor} from '@/lib/bookmarkFields';
 import dbConnect from '@/lib/dbConnect';
@@ -12,78 +11,12 @@ import Contact from '@/models/Contact';
 import NoteCategory from '@/models/NoteCategory';
 import NotePage from '@/models/NotePage';
 import NoteSection from '@/models/NoteSection';
-import ToDo from '@/models/ToDo';
 
+import {idOf, KIND_LABEL, num, pick, profilePages, str, type Tool, ToolError} from './helpers';
+import {TASK_TOOLS} from './taskTools';
 import {escapeRegex, htmlToText, markdownToHtml, shortDate, snippetAround} from './text';
 
-/** A problem the AI should see and can fix (wrong name, missing field…). */
-export class ToolError extends Error {}
-
-type Args = Record<string, unknown>;
-export interface ToolResult {
-  text: string;
-  /** One line for the activity log */
-  summary: string;
-}
-export interface Tool {
-  name: string;
-  title: string;
-  description: string;
-  inputSchema: Record<string, unknown>;
-  annotations: {readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean};
-  run: (args: Args, userEmail: string) => Promise<ToolResult>;
-}
-
-// ── Reading arguments ─────────────────────────────────────────────────────────
-const str = (a: Args, key: string, {required = false, max = 2000} = {}) => {
-  const v = a[key];
-  if (v === undefined || v === null || v === '') {
-    if (required) throw new ToolError(`"${key}" is required.`);
-    return '';
-  }
-  if (typeof v !== 'string') throw new ToolError(`"${key}" must be text.`);
-  return v.trim().slice(0, max);
-};
-const num = (a: Args, key: string, fallback: number, min: number, max: number) => {
-  const v = Number(a[key]);
-  return Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : fallback;
-};
-const idOf = (a: Args, key: string) => {
-  const v = str(a, key, {required: true, max: 40});
-  if (!mongoose.isValidObjectId(v)) throw new ToolError(`"${key}" is not a valid id. Use an id returned by another tool.`);
-  return v;
-};
-
-// ── Finding notebooks, sections and pages by name ─────────────────────────────
-type Named = {_id: any; name: string};
-/** By id, exact name (any case), or a unique partial match; otherwise a helpful error listing the choices. */
-function pick<T extends Named>(list: T[], want: string, what: string): T {
-  const w = want.trim().toLowerCase();
-  const byId = list.find(x => String(x._id) === want.trim());
-  if (byId) return byId;
-  const exact = list.filter(x => x.name.trim().toLowerCase() === w);
-  if (exact.length === 1) return exact[0];
-  const partial = list.filter(x => x.name.toLowerCase().includes(w));
-  if (partial.length === 1) return partial[0];
-  const options = (partial.length ? partial : list).slice(0, 40).map(x => `"${x.name}"`);
-  throw new ToolError(
-    partial.length > 1 ? `More than one ${what} matches "${want}": ${options.join(', ')}. Be more specific.` : `No ${what} called "${want}". ${list.length ? `Choices: ${options.join(', ')}.` : `There are no ${what}s yet.`}`,
-  );
-}
-
-const KIND_LABEL: Record<string, string> = {vendor: 'vendor', project: 'project', people: 'person', standard: 'notebook'};
-
-/** Every project, vendor and person page (sections of those notebooks). */
-async function profilePages(userEmail: string) {
-  const books = await NoteCategory.find({userEmail, kind: {$in: ['vendor', 'project', 'people']}})
-    .select('name kind')
-    .lean();
-  const kind = new Map(books.map(b => [String(b._id), b.kind as string]));
-  const sections = await NoteSection.find({userEmail, categoryId: {$in: books.map(b => b._id)}})
-    .select('name categoryId')
-    .lean();
-  return sections.map(s => ({_id: s._id, name: s.name, kind: kind.get(String(s.categoryId)) || 'vendor'}));
-}
+export {ToolError};
 
 /** "Notebook › Section" for a list of pages. */
 async function locations(userEmail: string, pages: any[]) {
@@ -109,7 +42,6 @@ const linkKey = (url: string) => {
     return url.trim().toLowerCase();
   }
 };
-const taskIsOpen = {isCompleted: {$ne: true}, status: {$ne: 'done'}};
 const pageCollection = (kind: string) => (kind === 'project' ? 'Projects' : kind === 'people' ? 'People' : 'Vendors');
 
 // ── Tools ─────────────────────────────────────────────────────────────────────
@@ -266,133 +198,7 @@ export const TOOLS: Tool[] = [
       return {text: `Added to "${page.title}" (tab "${tab.title}").`, summary: page.title};
     },
   },
-  {
-    name: 'list_tasks',
-    title: 'List tasks',
-    description: 'List tasks. By default the open ones, soonest due first. Can filter by when they are due, by words, or by the project / vendor / person they are linked to.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        status: {type: 'string', enum: ['open', 'done', 'all'], description: 'open (default), done (finished in the last 30 days) or all'},
-        due: {type: 'string', enum: ['any', 'overdue', 'today', 'week'], description: 'Only tasks overdue, due today, or due in the next 7 days'},
-        search: {type: 'string', description: 'Words in the title or notes'},
-        page: {type: 'string', description: 'A project, vendor or person (name or id)'},
-        limit: {type: 'number', description: 'Most tasks to return (default 40, max 100)'},
-      },
-      additionalProperties: false,
-    },
-    annotations: {readOnlyHint: true},
-    async run(a, userEmail) {
-      await dbConnect();
-      const status = str(a, 'status') || 'open';
-      const due = str(a, 'due') || 'any';
-      const limit = num(a, 'limit', 40, 1, 100);
-      const and: any[] = [{userEmail, isArchived: {$ne: true}, isTemplate: {$ne: true}}];
-      if (status === 'open') and.push(taskIsOpen);
-      if (status === 'done') and.push({$or: [{isCompleted: true}, {status: 'done'}]}, {$or: [{completedAt: {$gte: new Date(Date.now() - 30 * 864e5)}}, {completedAt: null, updatedAt: {$gte: new Date(Date.now() - 30 * 864e5)}}]});
-      const today = new Date();
-      const endOfToday = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate(), 23, 59, 59));
-      const startOfToday = new Date(endOfToday.getTime() - 864e5 + 1000);
-      if (due === 'overdue') and.push({dueDate: {$lt: startOfToday}});
-      if (due === 'today') and.push({dueDate: {$gte: startOfToday, $lte: endOfToday}});
-      if (due === 'week') and.push({dueDate: {$lte: new Date(endOfToday.getTime() + 7 * 864e5)}});
-      const search = str(a, 'search', {max: 200});
-      if (search) {
-        const rx = {$regex: escapeRegex(search), $options: 'i'};
-        and.push({$or: [{title: rx}, {notes: rx}, {tags: rx}]});
-      }
-      let pageName = '';
-      if (str(a, 'page')) {
-        const p = pick(await profilePages(userEmail), str(a, 'page'), 'project, vendor or person');
-        pageName = p.name;
-        and.push({$or: [{vendorSectionId: p._id}, {alsoLinkedTo: p._id}]});
-      }
-      const tasks: any[] = await ToDo.find({$and: and})
-        .select('title dueDate priority status isCompleted completedAt vendorSectionId assignedTo notes subtasks')
-        .populate({path: 'vendorSectionId', select: 'name', match: {userEmail}})
-        .limit(500)
-        .lean();
-      const far = 8.64e15;
-      tasks.sort((x, y) =>
-        status === 'done'
-          ? new Date(y.completedAt || 0).getTime() - new Date(x.completedAt || 0).getTime()
-          : (x.dueDate ? new Date(x.dueDate).getTime() : far) - (y.dueDate ? new Date(y.dueDate).getTime() : far),
-      );
-      const shown = tasks.slice(0, limit);
-      if (!shown.length) return {text: `No ${status === 'all' ? '' : `${status} `}tasks${pageName ? ` for ${pageName}` : ''} match.`, summary: '0 tasks'};
-      const text = shown
-        .map(t => {
-          const bits = [
-            t.dueDate ? `due ${shortDate(t.dueDate)}` : 'no due date',
-            t.priority && t.priority !== 'None' ? `${t.priority} priority` : '',
-            t.vendorSectionId?.name || '',
-            t.assignedTo?.name ? `assigned to ${t.assignedTo.name}` : '',
-            t.isCompleted || t.status === 'done' ? `done${t.completedAt ? ` ${shortDate(t.completedAt)}` : ''}` : '',
-            t.subtasks?.length ? `${t.subtasks.filter((s: any) => s.isCompleted).length}/${t.subtasks.length} steps done` : '',
-          ].filter(Boolean);
-          return `- ${t.title} — ${bits.join(', ')} — id ${t._id}`;
-        })
-        .join('\n');
-      return {text: `${text}${tasks.length > shown.length ? `\n\n(${tasks.length - shown.length} more not shown)` : ''}`, summary: `${shown.length} tasks`};
-    },
-  },
-  {
-    name: 'create_task',
-    title: 'Create a task',
-    description: 'Add a task to the task list, optionally with a due date, priority, notes, and the project / vendor / person it belongs to.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        title: {type: 'string', description: 'What needs doing'},
-        notes: {type: 'string', description: 'Optional details'},
-        due_date: {type: 'string', description: 'Optional due date as YYYY-MM-DD'},
-        priority: {type: 'string', enum: ['High', 'Medium', 'Low', 'None']},
-        page: {type: 'string', description: 'Optional project, vendor or person (name or id)'},
-      },
-      required: ['title'],
-      additionalProperties: false,
-    },
-    annotations: {readOnlyHint: false, destructiveHint: false},
-    async run(a, userEmail) {
-      await dbConnect();
-      const title = str(a, 'title', {required: true, max: 300});
-      const dueRaw = str(a, 'due_date', {max: 10});
-      if (dueRaw && !/^\d{4}-\d{2}-\d{2}$/.test(dueRaw)) throw new ToolError('"due_date" must look like 2027-01-31.');
-      const dueDate = dueRaw ? new Date(`${dueRaw}T17:00:00Z`) : null;
-      if (dueDate && isNaN(dueDate.getTime())) throw new ToolError('"due_date" is not a real date.');
-      const priority = ['High', 'Medium', 'Low', 'None'].includes(str(a, 'priority')) ? str(a, 'priority') : 'None';
-      const page = str(a, 'page') ? pick(await profilePages(userEmail), str(a, 'page'), 'project, vendor or person') : null;
-      const task = await ToDo.create({
-        userEmail,
-        title,
-        notes: str(a, 'notes', {max: 20000}),
-        dueDate,
-        priority,
-        status: 'todo',
-        vendorSectionId: page?._id || null,
-        aiGenerated: true,
-        aiContext: 'Created from Claude',
-      });
-      if (page) await logActivity(userEmail, page._id, {type: 'task', action: 'created', label: 'Task created', title, refId: String(task._id)}, {knownProject: true});
-      return {text: `Created task "${title}"${dueDate ? `, due ${shortDate(dueDate)}` : ''}${page ? ` for ${page.name}` : ''} (id ${task._id}).`, summary: title};
-    },
-  },
-  {
-    name: 'complete_task',
-    title: 'Mark a task done',
-    description: 'Mark a task as done, by id (from list_tasks).',
-    inputSchema: {type: 'object', properties: {id: {type: 'string', description: 'The task id'}}, required: ['id'], additionalProperties: false},
-    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true},
-    async run(a, userEmail) {
-      await dbConnect();
-      const task: any = await ToDo.findOne({_id: idOf(a, 'id'), userEmail}).select('title isCompleted status vendorSectionId').lean();
-      if (!task) throw new ToolError('No task with that id.');
-      if (task.isCompleted || task.status === 'done') return {text: `"${task.title}" was already done.`, summary: task.title};
-      await ToDo.updateOne({_id: task._id, userEmail}, {$set: {isCompleted: true, status: 'done', completedAt: new Date()}});
-      if (task.vendorSectionId) await logActivity(userEmail, task.vendorSectionId, {type: 'task', action: 'completed', label: 'Task completed', title: task.title, refId: String(task._id)});
-      return {text: `Marked "${task.title}" done.`, summary: task.title};
-    },
-  },
+  ...TASK_TOOLS,
   {
     name: 'search_bookmarks',
     title: 'Search bookmarks',
