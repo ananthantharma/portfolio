@@ -16,6 +16,7 @@ declare module 'next-auth' {
       financeEnabled?: boolean;
       invoiceEnabled?: boolean;
       formFillEnabled?: boolean;
+      stocksEnabled?: boolean;
     } & DefaultSession['user'];
   }
 }

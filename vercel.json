@@ -1,1 +1,1 @@
-{"buildCommand":"npm run build","framework":"nextjs","outputDirectory":".next"}
+{"buildCommand":"npm run build","framework":"nextjs","outputDirectory":".next","crons":[{"path":"/api/stocks/cron","schedule":"30 21 * * 1-5"}]}

@@ -11,7 +11,8 @@ type Permission =
   | 'secureLoginEnabled'
   | 'financeEnabled'
   | 'invoiceEnabled'
-  | 'formFillEnabled';
+  | 'formFillEnabled'
+  | 'stocksEnabled';
 
 /**
  * App Router guard. Returns {session} for a signed-in user (with the permission,

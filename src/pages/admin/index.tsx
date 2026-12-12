@@ -19,6 +19,7 @@ const PERMISSION_FIELDS = [
   {field: 'financeEnabled', label: 'Finance'},
   {field: 'invoiceEnabled', label: 'Invoices'},
   {field: 'formFillEnabled', label: 'Form Fill'},
+  {field: 'stocksEnabled', label: 'Stocks'},
 ];
 
 const ADMIN_EMAIL = 'lankanprinze@gmail.com';
@@ -162,6 +163,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({users: initialUsers, acc
         openAiApiEnabled: true,
         invoiceEnabled: true,
         formFillEnabled: true,
+        stocksEnabled: true,
         lastLogin: null,
         expiresAt: newUser.expiresAt || null,
       }]);

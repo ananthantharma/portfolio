@@ -54,6 +54,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       financeEnabled:    permissions?.financeEnabled    ?? true,
       invoiceEnabled:    permissions?.invoiceEnabled    ?? true,
       formFillEnabled:   permissions?.formFillEnabled   ?? true,
+      stocksEnabled:     permissions?.stocksEnabled     ?? true,
       // Optional expiry
       ...(expiresAt ? {expiresAt: new Date(expiresAt)} : {}),
     };

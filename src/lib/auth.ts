@@ -31,6 +31,7 @@ const ALL_PERMISSIONS = {
   financeEnabled: true,
   invoiceEnabled: true,
   formFillEnabled: true,
+  stocksEnabled: true,
 };
 
 /**
@@ -281,6 +282,7 @@ export const authOptions: AuthOptions = {
               financeEnabled: dbUser.financeEnabled || false,
               invoiceEnabled: dbUser.invoiceEnabled || false,
               formFillEnabled: dbUser.formFillEnabled || false,
+              stocksEnabled: dbUser.stocksEnabled || false,
             };
 
         session.user = {

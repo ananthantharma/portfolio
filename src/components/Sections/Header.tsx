@@ -13,7 +13,7 @@ export const headerID = 'headerNav';
 
 // ─── Data ──────────────────────────────────────────────────────────────────────
 
-type Permission = 'googleApiEnabled' | 'openAiApiEnabled' | 'invoiceEnabled';
+type Permission = 'googleApiEnabled' | 'openAiApiEnabled' | 'invoiceEnabled' | 'stocksEnabled';
 
 // Tools show only to a signed-in user with access to them (the same check each page makes)
 const topLevelItems: {label: string; href: string; needs?: Permission}[] = [
@@ -21,6 +21,7 @@ const topLevelItems: {label: string; href: string; needs?: Permission}[] = [
   {label: 'AI Chat', href: '/chat', needs: 'googleApiEnabled'},
   {label: 'Open', href: '/open', needs: 'openAiApiEnabled'},
   {label: 'Invoices', href: '/smart-invoices', needs: 'invoiceEnabled'},
+  {label: 'Stocks', href: '/stocks', needs: 'stocksEnabled'},
 ];
 
 /** The top-level links this visitor may see. */

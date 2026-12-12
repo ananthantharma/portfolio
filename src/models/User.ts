@@ -15,6 +15,7 @@ export interface IUser extends Document {
   financeEnabled?: boolean;
   invoiceEnabled?: boolean;
   formFillEnabled?: boolean;
+  stocksEnabled?: boolean;
   organizePrompt?: string; // Custom prompt for Note Organize feature
   systemInstruction?: string; // Custom prompt for Chat Interface
   badgeSettings?: {
@@ -60,6 +61,7 @@ const UserSchema: Schema = new Schema(
     financeEnabled: {type: Boolean, default: false},
     invoiceEnabled: {type: Boolean, default: false},
     formFillEnabled: {type: Boolean, default: false},
+    stocksEnabled: {type: Boolean, default: false},
     organizePrompt: {type: String},
 
     systemInstruction: {type: String},

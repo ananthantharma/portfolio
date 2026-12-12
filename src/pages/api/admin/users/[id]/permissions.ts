@@ -27,6 +27,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         financeEnabled,
         invoiceEnabled,
         formFillEnabled,
+        stocksEnabled,
       } = req.body;
 
       const updatedUser = await User.findByIdAndUpdate(
@@ -40,6 +41,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             financeEnabled,
             invoiceEnabled,
             formFillEnabled,
+            stocksEnabled,
           },
         },
         {new: true}, // Return updated document

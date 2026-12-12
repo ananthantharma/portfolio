@@ -45,6 +45,15 @@ const UserProfileMenu = memo(() => {
               )}
             </Menu.Item>
           )}
+          {session.user?.stocksEnabled && (
+            <Menu.Item>
+              {({active}) => (
+                <a className={`${active ? 'bg-gray-100' : ''} block px-4 py-2 text-sm text-gray-700`} href="/stocks">
+                  Stocks
+                </a>
+              )}
+            </Menu.Item>
+          )}
           {session.user?.notesEnabled && (
             <Menu.Item>
               {({active}) => (
