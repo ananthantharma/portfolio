@@ -55,17 +55,24 @@ export function RatingMix({rec, counts, compact}: {rec: FhRecommendation; counts
   return (
     <div>
       <RatingBar rec={rec} thin={compact} />
-      <ul className={`grid grid-cols-5 gap-1 text-center ${compact ? 'mt-1.5' : 'mt-3'}`}>
-        {REC_PARTS.map((p, i) => (
-          <li key={p.k} className="min-w-0">
-            <p className={`font-semibold tabular-nums ${compact ? 'text-[12.5px]' : 'text-[15px]'} ${shares[i] ? 'text-slate-900' : 'text-slate-400'}`}>{shares[i]}%</p>
-            <p className={`flex items-center justify-center gap-1 truncate leading-tight text-slate-500 ${compact ? 'text-[10.5px]' : 'text-[11px]'}`}>
-              <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{background: p.color}} />
-              {compact ? p.short : p.label}
-            </p>
-            {counts && <p className="text-[10.5px] tabular-nums text-slate-400">{rec[p.k]}</p>}
-          </li>
-        ))}
+      <ul className={`grid grid-cols-5 text-center ${compact ? 'mt-1.5 gap-1' : 'mt-3 gap-1.5'}`}>
+        {REC_PARTS.map((p, i) =>
+          compact ? (
+            <li key={p.k} className="min-w-0">
+              <p className={`text-[12.5px] font-semibold tabular-nums ${shares[i] ? 'text-slate-900' : 'text-slate-400'}`}>{shares[i]}%</p>
+              <p className="flex items-center justify-center gap-1 truncate text-[10.5px] leading-tight text-slate-500">
+                <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{background: p.color}} />
+                {p.short}
+              </p>
+            </li>
+          ) : (
+            <li key={p.k} className="min-w-0 border-t-2 pt-1.5" style={{borderColor: p.color}}>
+              <p className={`text-[15px] font-semibold tabular-nums ${shares[i] ? 'text-slate-900' : 'text-slate-400'}`}>{shares[i]}%</p>
+              <p className="text-[11.5px] leading-tight text-slate-500">{p.label}</p>
+              {counts && <p className="mt-0.5 text-[11px] tabular-nums text-slate-400">{rec[p.k]} analysts</p>}
+            </li>
+          ),
+        )}
       </ul>
     </div>
   );

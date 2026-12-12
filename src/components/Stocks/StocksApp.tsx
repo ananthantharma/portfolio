@@ -431,8 +431,8 @@ export default function StocksApp() {
                     }
                   : undefined;
               return wide ? (
-                <div className="grid grid-cols-[minmax(0,1fr)_17.5rem] items-start gap-5">
-                  <ul className="grid grid-cols-2 gap-4 xl:grid-cols-3">
+                <div className="grid grid-cols-[minmax(0,1fr)_20rem] items-start gap-6">
+                  <ul className="grid gap-5 [grid-template-columns:repeat(auto-fill,minmax(22rem,1fr))]">
                     {shown.map((r, i) => (
                       <WatchCard key={r.item.symbol} arrange={arrange(r.item.symbol, i)} change={r.trendChange} item={r.item} points={r.trend} range={trendRange} />
                     ))}
@@ -666,7 +666,7 @@ function Shell({children, actions}: {children: React.ReactNode; actions?: React.
   return (
     <div className="min-h-[100svh] bg-[#f3f5f8] font-sans text-slate-700">
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-[#f3f5f8]/85 backdrop-blur-xl">
-        <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4 sm:px-6">
+        <div className="mx-auto flex h-14 max-w-[1720px] items-center gap-3 px-4 sm:px-6 lg:px-10">
           <Link aria-label="Home" className="rounded-full p-1.5 text-slate-500 hover:bg-slate-900/[0.06] hover:text-slate-900" href="/">
             <Home size={18} />
           </Link>
@@ -674,7 +674,7 @@ function Shell({children, actions}: {children: React.ReactNode; actions?: React.
           <div className="ml-auto flex items-center gap-2">{actions}</div>
         </div>
       </header>
-      <main className="mx-auto max-w-7xl px-4 pb-28 pt-5 sm:px-6 sm:pb-12 sm:pt-7">{children}</main>
+      <main className="mx-auto max-w-[1720px] px-4 pb-28 pt-5 sm:px-6 sm:pb-12 sm:pt-8 lg:px-10">{children}</main>
     </div>
   );
 }
@@ -732,7 +732,7 @@ function AnalystBlock({rating, compact}: {rating: FhRecommendation | null; compa
   if (!rating || !c) return <p className="text-[12px] text-slate-400">No analyst ratings</p>;
   return (
     <div>
-      <p className="mb-1.5 flex items-baseline justify-between gap-2 text-[12px]">
+      <p className={`flex items-baseline justify-between gap-2 ${compact ? 'mb-1.5 text-[12px]' : 'mb-2.5 text-[13px]'}`}>
         <span className="text-slate-500">
           Analysts <span className={`font-semibold ${c.color}`}>{c.label}</span>
         </span>
@@ -750,43 +750,46 @@ function WatchCard({item, points, change, range, arrange}: {item: OverviewItem; 
   const ys = points.map(p => p.y);
   const body = (
     <>
-      <div className="flex items-start gap-3">
-        {arrange ? <GripVertical aria-hidden className="mt-2 shrink-0 cursor-grab text-slate-400" size={18} /> : null}
-        <Logo size={34} src={item.logo} symbol={item.symbol} />
+      <div className="flex items-start gap-3.5">
+        {arrange ? <GripVertical aria-hidden className="mt-2.5 shrink-0 cursor-grab text-slate-400" size={18} /> : null}
+        <Logo size={42} src={item.logo} symbol={item.symbol} />
         <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-1.5 text-[15px] font-semibold leading-tight text-slate-900">
+          <p className="flex items-center gap-1.5 text-[17px] font-semibold leading-tight text-slate-900">
             {item.symbol}
-            {active > 0 && <BellRing aria-label={`${active} alert${active > 1 ? 's' : ''} set`} className="text-indigo-600" size={12} />}
+            {active > 0 && <BellRing aria-label={`${active} alert${active > 1 ? 's' : ''} set`} className="text-indigo-600" size={13} />}
           </p>
-          <p className="truncate text-[12.5px] text-slate-500">{item.name ?? '—'}</p>
+          <p className="mt-0.5 truncate text-[13px] text-slate-500" title={item.name ?? undefined}>
+            {item.name ?? '—'}
+          </p>
         </div>
-        <div className="text-right">
-          <p className="text-[15px] font-semibold leading-tight tabular-nums text-slate-900">{item.quote ? money(item.quote.c, {currency}) : '—'}</p>
-          <p className="text-[12.5px]">
+        <div className="shrink-0 text-right">
+          <p className="text-[18px] font-semibold leading-tight tabular-nums text-slate-900">{item.quote ? money(item.quote.c, {currency}) : '—'}</p>
+          <p className="mt-0.5 text-[13px]">
             <Change value={item.quote?.dp ?? null} /> <span className="text-slate-400">today</span>
           </p>
         </div>
       </div>
-      <div className="mt-2.5 flex items-baseline justify-between text-[12px] tabular-nums">
-        <span>
-          <span className="text-slate-500">{range} </span>
-          <Change value={change} />
-        </span>
-        {ys.length > 1 && (
-          <span className="text-slate-400">
-            {money(Math.min(...ys), {currency})} – {money(Math.max(...ys), {currency})}
-          </span>
-        )}
-      </div>
-      <div className="mt-3 border-t border-slate-100 pt-3">
-        <AnalystBlock compact rating={item.rating} />
+      <dl className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 px-3.5 py-2.5">
+        <div>
+          <dt className="text-[11.5px] text-slate-500">Change, {range === 'YTD' ? 'year to date' : `past ${range}`}</dt>
+          <dd className="mt-0.5 text-[15px] font-semibold tabular-nums">{change == null ? <span className="text-slate-400">—</span> : <Change value={change} />}</dd>
+        </div>
+        <div className="text-right">
+          <dt className="text-[11.5px] text-slate-500">Low – high, {range}</dt>
+          <dd className="mt-0.5 text-[13.5px] tabular-nums text-slate-700">
+            {ys.length > 1 ? `${money(Math.min(...ys), {currency})} – ${money(Math.max(...ys), {currency})}` : '—'}
+          </dd>
+        </div>
+      </dl>
+      <div className="mt-4 flex-1">
+        <AnalystBlock rating={item.rating} />
       </div>
     </>
   );
   if (arrange) {
     return (
       <li
-        className={`${card} min-w-0 cursor-grab select-none p-4 transition active:cursor-grabbing ${arrange.dragging ? 'opacity-40 ring-2 ring-indigo-400' : 'hover:border-indigo-300'}`}
+        className={`${card} flex min-w-0 cursor-grab select-none flex-col p-5 transition active:cursor-grabbing ${arrange.dragging ? 'opacity-40 ring-2 ring-indigo-400' : 'hover:border-indigo-300'}`}
         draggable
         onDragEnd={arrange.onDragEnd}
         onDragEnter={arrange.onDragEnter}
@@ -808,9 +811,9 @@ function WatchCard({item, points, change, range, arrange}: {item: OverviewItem; 
     );
   }
   return (
-    <li className="min-w-0">
+    <li className="flex min-w-0">
       <Link
-        className={`${card} block p-4 transition hover:border-slate-300 hover:shadow-[0_6px_20px_rgba(15,23,42,0.07)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500`}
+        className={`${card} flex w-full flex-col p-5 transition hover:border-slate-300 hover:shadow-[0_6px_20px_rgba(15,23,42,0.07)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500`}
         href={`/stocks/${item.symbol}`}>
         {body}
       </Link>
@@ -823,13 +826,13 @@ function Movers({rows, range}: {rows: {symbol: string; change: number | null}[];
   const list = rows.filter((r): r is {symbol: string; change: number} => r.change != null).sort((a, b) => b.change - a.change);
   const max = Math.max(1, ...list.map(r => Math.abs(r.change)));
   return (
-    <aside className={`${card} sticky top-20 p-4`}>
-      <h3 className="text-[14px] font-semibold text-slate-900">Biggest moves, {range}</h3>
+    <aside className={`${card} sticky top-20 p-5`}>
+      <h3 className="text-[15px] font-semibold text-slate-900">Biggest moves, {range}</h3>
       <p className="mt-0.5 text-[12px] text-slate-500">Best to worst over the range.</p>
       <ul className="mt-3 space-y-1">
         {list.map(r => (
           <li key={r.symbol}>
-            <Link className="grid grid-cols-[4.2rem_minmax(0,1fr)_3.6rem] items-center gap-2 rounded-lg px-1.5 py-1 text-[12.5px] hover:bg-slate-50" href={`/stocks/${r.symbol}`}>
+            <Link className="grid grid-cols-[5.6rem_minmax(0,1fr)_4rem] items-center gap-2.5 rounded-lg px-2 py-1.5 text-[13px] hover:bg-slate-50" href={`/stocks/${r.symbol}`}>
               <span className="truncate font-semibold text-slate-800">{r.symbol}</span>
               <span className="relative h-2">
                 <span className="absolute inset-y-0 left-1/2 w-px bg-slate-200" />
