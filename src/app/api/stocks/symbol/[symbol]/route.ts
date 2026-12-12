@@ -4,7 +4,7 @@ import {requireUser} from '@/lib/requireUser';
 import {detail, setNotes, SYMBOL_RE} from '@/lib/stocks/store';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 /** One stock: price history we've stored, company facts, analyst ratings, earnings, news, and your trades. */
 export async function GET(_req: Request, {params}: {params: {symbol: string}}) {

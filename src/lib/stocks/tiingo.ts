@@ -1,4 +1,5 @@
 import type {FhQuote} from './finnhub';
+import type {DailyBar} from './yahoo';
 
 /**
  * Minimal Tiingo client, the backup price source. The key comes from TIINGO_API_KEY and is sent
@@ -91,4 +92,31 @@ export async function tiingoSearch(query: string) {
   return (Array.isArray(rows) ? rows : [])
     .filter(r => r.isActive !== false && ['Stock', 'ETF'].includes(r.assetType) && !r.ticker.includes('-') && (!r.countryCode || r.countryCode === 'US'))
     .map(r => ({symbol: r.ticker.toUpperCase(), name: r.name, type: r.assetType === 'ETF' ? 'ETP' : 'Common Stock'}));
+}
+
+interface TgDaily {
+  date: string;
+  open?: number;
+  high?: number;
+  low?: number;
+  close?: number;
+  splitFactor?: number;
+}
+
+/**
+ * Daily bars since `from` (YYYY-MM-DD), one request. `c` is the price as traded that day; `ac`
+ * divides out later splits so a price chart doesn't drop off a cliff at each split.
+ */
+export async function tiingoHistory(symbol: string, from: string): Promise<DailyBar[]> {
+  const rows = await tiingo<TgDaily[]>(`/tiingo/daily/${encodeURIComponent(toTiingo(symbol))}/prices`, {startDate: from});
+  const sorted = (Array.isArray(rows) ? rows : []).filter(r => r.close && r.date).sort((a, b) => a.date.localeCompare(b.date));
+  const out: DailyBar[] = new Array(sorted.length);
+  let later = 1;
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const r = sorted[i];
+    const c = r.close!;
+    out[i] = {date: r.date.slice(0, 10), o: r.open || c, h: r.high || c, l: r.low || c, c, ac: c / later};
+    later *= r.splitFactor || 1;
+  }
+  return out;
 }

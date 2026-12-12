@@ -183,14 +183,35 @@ export function rangeStart(range: Range, now = new Date()): string | null {
   return d.toISOString().slice(0, 10);
 }
 
-export const money = (n: number, opts: {sign?: boolean; compact?: boolean} = {}) => {
+export type Currency = 'USD' | 'CAD';
+
+/** Toronto (.TO), TSX Venture (.V), Cboe Canada (.NE) and CSE (.CN) listings trade in Canadian dollars */
+export const currencyOf = (symbol: string): Currency => (/\.(TO|V|NE|CN)$/i.test(symbol) ? 'CAD' : 'USD');
+
+/** Multiply an amount in `from` by this to get `to`. usdcad is Canadian dollars per US dollar. */
+export const fxFactor = (from: Currency, to: Currency, usdcad: number) => (from === to || !usdcad ? 1 : from === 'USD' ? usdcad : 1 / usdcad);
+
+export interface MoneyOpts {
+  sign?: boolean;
+  compact?: boolean;
+  /** CAD amounts show as C$; USD as $ */
+  currency?: Currency;
+}
+
+export const money = (n: number, opts: MoneyOpts = {}) => {
   if (!Number.isFinite(n)) return '—';
   const s = Math.abs(n).toLocaleString('en-US', opts.compact && Math.abs(n) >= 1e6
     ? {notation: 'compact', maximumFractionDigits: 2}
     : {minimumFractionDigits: 2, maximumFractionDigits: 2});
   const sign = n < 0 ? '−' : opts.sign && n > 0 ? '+' : '';
-  return `${sign}$${s}`;
+  return `${sign}${opts.currency === 'CAD' ? 'C$' : '$'}${s}`;
 };
+
+/** A position's money amounts converted by `f` (shares and percentages unchanged) */
+export const scalePosition = (p: Position, f: number): Position =>
+  f === 1
+    ? p
+    : {...p, cost: p.cost * f, avgCost: p.avgCost * f, value: p.value * f, dayChange: p.dayChange * f, gain: p.gain * f, realized: p.realized * f, dividends: p.dividends * f, totalReturn: p.totalReturn * f};
 export const pct = (n: number | null | undefined, sign = true) =>
   n == null || !Number.isFinite(n) ? '—' : `${n < 0 ? '−' : sign && n > 0 ? '+' : ''}${Math.abs(n).toFixed(2)}%`;
 export const num = (n: number, digits = 2) =>

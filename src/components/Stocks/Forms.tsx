@@ -4,7 +4,7 @@ import {Loader2, Plus, Search} from 'lucide-react';
 import {FormEvent, useEffect, useState} from 'react';
 
 import type {Txn, TxnType} from '@/lib/stocks/calc';
-import {money} from '@/lib/stocks/calc';
+import {currencyOf, money} from '@/lib/stocks/calc';
 
 import {api, ghostBtn, inputCls, labelCls, primaryBtn, Segmented, Sheet} from './ui';
 
@@ -14,7 +14,7 @@ const today = () => new Date().toLocaleDateString('en-CA');
 /* ─── Add a stock ─────────────────────────────────────────────────────── */
 export function AddStockSheet({open, onClose, onAdded, following}: {open: boolean; onClose: () => void; onAdded: (symbol: string) => void; following: Set<string>}) {
   const [q, setQ] = useState('');
-  const [results, setResults] = useState<{symbol: string; name: string; type: string}[]>([]);
+  const [results, setResults] = useState<{symbol: string; name: string; type: string; exchange?: string}[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState('');
@@ -79,7 +79,10 @@ export function AddStockSheet({open, onClose, onAdded, following}: {open: boolea
           <li key={r.symbol} className="flex items-center justify-between gap-3 py-2.5">
             <div className="min-w-0">
               <p className="text-[15px] font-semibold text-white">{r.symbol}</p>
-              <p className="truncate text-[12.5px] text-slate-400">{r.name}</p>
+              <p className="truncate text-[12.5px] text-slate-400">
+                {r.name}
+                {r.exchange ? <span className="ml-1.5 rounded bg-white/[0.07] px-1.5 py-0.5 text-[11px] text-slate-300">{r.exchange}</span> : null}
+              </p>
             </div>
             {following.has(r.symbol) ? (
               <span className="text-[12.5px] text-slate-500">In your tracker</span>
@@ -98,7 +101,7 @@ export function AddStockSheet({open, onClose, onAdded, following}: {open: boolea
           Add {typed}
         </button>
       )}
-      <p className="mt-4 text-[12px] text-slate-500">Finnhub’s free plan has prices for US-listed stocks and ETFs.</p>
+      <p className="mt-4 text-[12px] text-slate-500">US and Canadian stocks and ETFs. For Toronto listings, search the company or add .TO (RY.TO).</p>
     </Sheet>
   );
 }
@@ -132,6 +135,7 @@ export function TxnSheet({
   currentPrice?: number;
 }) {
   const [f, setF] = useState({symbol: '', type: 'buy' as TxnType, quantity: '', price: '', fees: '', date: today(), account: '', notes: ''});
+  const cur = currencyOf(symbol ?? f.symbol);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -183,7 +187,7 @@ export function TxnSheet({
             <label className={labelCls} htmlFor="tx-symbol">
               Stock
             </label>
-            <input className={inputCls} id="tx-symbol" list="tx-symbols" onChange={e => setF(p => ({...p, symbol: e.target.value.toUpperCase()}))} placeholder="AAPL" required value={f.symbol} />
+            <input className={inputCls} id="tx-symbol" list="tx-symbols" onChange={e => setF(p => ({...p, symbol: e.target.value.toUpperCase()}))} placeholder="AAPL or RY.TO" required value={f.symbol} />
             <datalist id="tx-symbols">{symbols?.map(s => <option key={s} value={s} />)}</datalist>
           </div>
         )}
@@ -199,7 +203,7 @@ export function TxnSheet({
           {f.type !== 'split' && (
             <div>
               <label className={labelCls} htmlFor="tx-price">
-                {f.type === 'dividend' ? 'Amount received ($)' : 'Price per share ($)'}
+                {f.type === 'dividend' ? `Amount received (${cur})` : `Price per share (${cur})`}
               </label>
               <input className={inputCls} id="tx-price" inputMode="decimal" min="0" onChange={set('price')} placeholder="0.00" required step="any" type="number" value={f.price} />
             </div>
@@ -213,7 +217,7 @@ export function TxnSheet({
           {f.type !== 'split' && (
             <div>
               <label className={labelCls} htmlFor="tx-fees">
-                {f.type === 'dividend' ? 'Tax withheld ($)' : 'Fees ($)'}
+                {f.type === 'dividend' ? `Tax withheld (${cur})` : `Fees (${cur})`}
               </label>
               <input className={inputCls} id="tx-fees" inputMode="decimal" min="0" onChange={set('fees')} placeholder="0.00" step="any" type="number" value={f.fees} />
             </div>
@@ -238,7 +242,7 @@ export function TxnSheet({
         </div>
         {isTrade && Number.isFinite(total) && total > 0 && (
           <p className="text-[13px] text-slate-400">
-            {f.type === 'buy' ? 'Total cost' : 'Proceeds'}: <span className="font-semibold tabular-nums text-white">{money(total)}</span>
+            {f.type === 'buy' ? 'Total cost' : 'Proceeds'}: <span className="font-semibold tabular-nums text-white">{money(total, {currency: cur})}</span>
           </p>
         )}
         {error && <p className="rounded-xl bg-[#ff6b81]/10 px-3 py-2 text-[13px] text-[#ffb3bf]">{error}</p>}
@@ -290,7 +294,7 @@ export function AlertSheet({open, onClose, onSaved, symbol, price}: {open: boole
         />
         <div>
           <label className={labelCls} htmlFor="al-price">
-            Price ($){price ? <span className="ml-1 text-slate-500">· now {money(price)}</span> : null}
+            Price ({currencyOf(symbol)}){price ? <span className="ml-1 text-slate-500">· now {money(price, {currency: currencyOf(symbol)})}</span> : null}
           </label>
           <input className={inputCls} id="al-price" inputMode="decimal" min="0" onChange={e => setValue(e.target.value)} required step="any" type="number" value={value} />
         </div>

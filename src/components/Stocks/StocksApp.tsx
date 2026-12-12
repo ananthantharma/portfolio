@@ -5,8 +5,8 @@ import Link from 'next/link';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {Cell, Pie, PieChart, ResponsiveContainer} from 'recharts';
 
-import type {Closes, Position, Quote, Range, Txn} from '@/lib/stocks/calc';
-import {money, num, pct, portfolioHistory, position, RANGES, rangeStart, totals} from '@/lib/stocks/calc';
+import type {Closes, Currency, Position, Quote, Range, Txn} from '@/lib/stocks/calc';
+import {currencyOf, fxFactor, money, num, pct, portfolioHistory, position, RANGES, rangeStart, scalePosition, totals} from '@/lib/stocks/calc';
 import type {Alert, OverviewItem, RefreshResult} from '@/lib/stocks/store';
 
 import {AddStockSheet, TxnSheet} from './Forms';
@@ -22,6 +22,7 @@ interface Overview {
   market: {isOpen: boolean; session: string | null; holiday: string | null; checkedAt: string} | null;
   configured: boolean;
   source: SourceInfo;
+  fx: {usdcad: number; at: string} | null;
 }
 
 type Tab = 'holdings' | 'watchlist' | 'activity' | 'allocation';
@@ -62,6 +63,16 @@ export default function StocksApp() {
   const [editing, setEditing] = useState<Txn | null>(null);
   const [fabOpen, setFabOpen] = useState(false);
   const [sourceOpen, setSourceOpen] = useState(false);
+  // Currency for portfolio totals and charts; each stock still shows its own currency
+  const [display, setDisplay] = useState<Currency>('CAD');
+  useEffect(() => {
+    const saved = localStorage.getItem('stocks-currency');
+    if (saved === 'USD' || saved === 'CAD') setDisplay(saved);
+  }, []);
+  const chooseDisplay = (c: Currency) => {
+    setDisplay(c);
+    localStorage.setItem('stocks-currency', c);
+  };
   const {toast, toastNode} = useToast();
 
   const load = useCallback(async () => {
@@ -98,7 +109,7 @@ export default function StocksApp() {
   // Prices older than 3 hours (e.g. the schedule hasn't run yet): update in the background
   const [autoTried, setAutoTried] = useState(false);
   useEffect(() => {
-    if (!data || autoTried || !data.configured) return;
+    if (!data || autoTried) return;
     setAutoTried(true);
     const age = data.lastRefresh ? Date.now() - Date.parse(data.lastRefresh.at) : Infinity;
     if (age > 3 * 3600e3) refresh(true);
@@ -107,24 +118,36 @@ export default function StocksApp() {
   const accounts = useMemo(() => Array.from(new Set((data?.transactions ?? []).map(t => t.account).filter(Boolean))).sort(), [data]);
   const txns = useMemo(() => (data?.transactions ?? []).filter(t => account === 'All' || t.account === account), [data, account]);
 
+  const rate = data?.fx?.usdcad ?? 0;
   const rows = useMemo(() => {
     if (!data) return [];
     return data.items.map(item => {
       const p = position(txns.filter(t => t.symbol === item.symbol), item.quote);
-      return {item, pos: p, spark: sparkFor(data.closes[item.symbol], item.quote)};
+      const cur = currencyOf(item.symbol);
+      // `pos` is in the stock's own currency; `disp` in the currency chosen for totals
+      return {item, cur, pos: p, disp: scalePosition(p, fxFactor(cur, display, rate)), spark: sparkFor(data.closes[item.symbol], item.quote)};
     });
-  }, [data, txns]);
+  }, [data, txns, display, rate]);
 
   const holdings = useMemo(() => rows.filter(r => r.pos.shares > 0), [rows]);
-  const sum = useMemo(() => totals(rows.map(r => r.pos)), [rows]);
+  const mixed = useMemo(() => new Set(rows.map(r => r.cur)).size > 1 || rows.some(r => r.cur !== display), [rows, display]);
+  const sum = useMemo(() => totals(rows.map(r => r.disp)), [rows]);
   const history = useMemo(() => {
     if (!data) return [];
-    const h = portfolioHistory(txns, data.closes);
+    // Converted at today's rate throughout
+    const conv = (sym: string) => fxFactor(currencyOf(sym), display, rate);
+    const convTxns = txns.map(t => (conv(t.symbol) === 1 || t.type === 'split' ? t : {...t, price: t.price * conv(t.symbol), fees: t.fees * conv(t.symbol)}));
+    const convCloses: Closes = {};
+    for (const [sym, list] of Object.entries(data.closes)) {
+      const f = conv(sym);
+      convCloses[sym] = f === 1 ? list : list.map(([d, c]) => [d, c * f]);
+    }
+    const h = portfolioHistory(convTxns, convCloses);
     const start = rangeStart(range);
     const pts = h.filter(p => !start || p.date >= start).map(p => ({x: Date.parse(`${p.date}T21:00:00Z`), y: p.value, y2: p.cost}));
     if (sum.value > 0) pts.push({x: Date.now(), y: sum.value, y2: sum.cost});
     return pts;
-  }, [data, txns, range, sum]);
+  }, [data, txns, range, sum, display, rate]);
 
   const triggered = useMemo(
     () => (data?.items ?? []).flatMap(i => i.alerts.filter(a => a.triggeredAt && !a.seen).map(a => ({...a, symbol: i.symbol}))),
@@ -211,7 +234,7 @@ export default function StocksApp() {
           <button
             aria-label="Update prices now"
             className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[12.5px] font-medium text-slate-200 hover:bg-white/[0.08] disabled:opacity-60"
-            disabled={refreshing || !data.configured}
+            disabled={refreshing}
             onClick={() => refresh(false)}
             title={last ? `Last update ${new Date(last.at).toLocaleString()}` : 'Never updated'}
             type="button">
@@ -224,7 +247,7 @@ export default function StocksApp() {
       {!data.configured && (
         <div className="mb-4 flex gap-3 rounded-2xl border border-amber-300/20 bg-amber-300/[0.06] p-4 text-[13.5px] text-amber-100">
           <AlertTriangle className="mt-0.5 shrink-0 text-amber-300" size={18} />
-          <p>Prices aren’t connected. Add FINNHUB_API_KEY or TIINGO_API_KEY in Vercel → Settings → Environment Variables and redeploy, or pick a connected source under Price source.</p>
+          <p>US prices aren’t connected. Add FINNHUB_API_KEY, TIINGO_API_KEY or TWELVEDATA_API_KEY in Vercel → Settings → Environment Variables and redeploy, or pick a connected source under Price source. Canadian stocks work without a key.</p>
         </div>
       )}
       {last && !last.ok && last.failed.length > 0 && (
@@ -259,10 +282,13 @@ export default function StocksApp() {
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-[13px] text-slate-400">{account === 'All' ? 'Portfolio value' : `${account} value`}</p>
-              <p className="mt-1 text-[clamp(2rem,8vw,2.6rem)] font-semibold leading-none tracking-tight tabular-nums text-white">{money(sum.value)}</p>
+              <p className="mt-1 text-[clamp(2rem,8vw,2.6rem)] font-semibold leading-none tracking-tight tabular-nums text-white">{money(sum.value, {currency: display})}</p>
               <p className="mt-2 text-[14px]">
-                <Change value={sum.dayChange}>{money(sum.dayChange, {sign: true})}</Change> <Change value={sum.dayChangePct} /> <span className="text-slate-500">today</span>
+                <Change value={sum.dayChange}>{money(sum.dayChange, {sign: true, currency: display})}</Change> <Change value={sum.dayChangePct} /> <span className="text-slate-500">today</span>
               </p>
+            </div>
+            <div className="w-[7.5rem] shrink-0">
+              <Segmented label="Show totals in" onChange={chooseDisplay} options={['CAD', 'USD'] as const} size="sm" value={display} />
             </div>
           </div>
           <div className="mt-4">
@@ -272,13 +298,18 @@ export default function StocksApp() {
             <Segmented label="Chart range" onChange={setRange} options={RANGES} size="sm" value={range} />
           </div>
           <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-white/[0.06] pt-4 text-[13px]">
-            <Stat label="Unrealised gain" value={<Change value={sum.gain}>{`${money(sum.gain, {sign: true})} (${pct(sum.gainPct)})`}</Change>} />
-            <Stat label="Invested" value={money(sum.cost)} />
-            <Stat label="Realised gain" value={<Change value={sum.realized}>{money(sum.realized, {sign: true})}</Change>} />
-            <Stat label="Dividends" value={money(sum.dividends)} />
-            <Stat label="Total return" value={<Change value={sum.totalReturn}>{money(sum.totalReturn, {sign: true})}</Change>} />
+            <Stat label="Unrealised gain" value={<Change value={sum.gain}>{`${money(sum.gain, {sign: true, currency: display})} (${pct(sum.gainPct)})`}</Change>} />
+            <Stat label="Invested" value={money(sum.cost, {currency: display})} />
+            <Stat label="Realised gain" value={<Change value={sum.realized}>{money(sum.realized, {sign: true, currency: display})}</Change>} />
+            <Stat label="Dividends" value={money(sum.dividends, {currency: display})} />
+            <Stat label="Total return" value={<Change value={sum.totalReturn}>{money(sum.totalReturn, {sign: true, currency: display})}</Change>} />
             <Stat label="Holdings" value={String(holdings.length)} />
           </dl>
+          {mixed && (
+            <p className="mt-3 text-[11.5px] text-slate-500">
+              {rate ? `Totals in ${display === 'CAD' ? 'Canadian' : 'US'} dollars at US$1 = C$${rate.toFixed(4)}, also used for past values.` : 'Exchange rate not loaded yet, so amounts are added without converting.'}
+            </p>
+          )}
           {accounts.length > 0 && (
             <div className="mt-4 flex flex-wrap gap-2">
               {['All', ...accounts].map(a => (
@@ -349,9 +380,9 @@ export default function StocksApp() {
                   </div>
                   <ul>
                     {[...holdings]
-                      .sort((a, b) => b.pos.value - a.pos.value)
-                      .map(({item, pos}) => (
-                        <HoldingRow item={item} key={item.symbol} pos={pos} share={sum.value ? (pos.value / sum.value) * 100 : 0} show={show} />
+                      .sort((a, b) => b.disp.value - a.disp.value)
+                      .map(({item, pos, disp, cur}) => (
+                        <HoldingRow currency={cur} item={item} key={item.symbol} pos={pos} share={sum.value ? (disp.value / sum.value) * 100 : 0} show={show} />
                       ))}
                   </ul>
                 </>
@@ -410,7 +441,7 @@ export default function StocksApp() {
             </div>
           )}
 
-          {tab === 'allocation' && <Allocation rows={holdings} total={sum.value} />}
+          {tab === 'allocation' && <Allocation currency={display} rows={holdings.map(r => ({item: r.item, pos: r.disp}))} total={sum.value} />}
         </section>
       </div>
 
@@ -513,7 +544,7 @@ function Empty({title, text, action}: {title: string; text: string; action?: Rea
   );
 }
 
-function HoldingRow({item, pos, show, share}: {item: OverviewItem; pos: Position; show: 'day' | 'total'; share: number}) {
+function HoldingRow({item, pos, show, share, currency}: {item: OverviewItem; pos: Position; show: 'day' | 'total'; share: number; currency: Currency}) {
   return (
     <li>
       <Link className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-white/[0.03] focus-visible:bg-white/[0.05] focus-visible:outline-none" href={`/stocks/${item.symbol}`}>
@@ -521,18 +552,18 @@ function HoldingRow({item, pos, show, share}: {item: OverviewItem; pos: Position
         <div className="min-w-0 flex-1">
           <p className="text-[15px] font-semibold text-white">{item.symbol}</p>
           <p className="truncate text-[12.5px] text-slate-400">
-            {num(pos.shares, 4)} sh · avg {money(pos.avgCost)} · {share.toFixed(1)}%
+            {num(pos.shares, 4)} sh · avg {money(pos.avgCost, {currency})} · {share.toFixed(1)}%
           </p>
         </div>
         <div className="text-right">
-          <p className="text-[15px] font-semibold tabular-nums text-white">{money(pos.value)}</p>
+          <p className="text-[15px] font-semibold tabular-nums text-white">{money(pos.value, {currency})}</p>
           {show === 'day' ? (
             <p className="text-[12.5px]">
-              <Change value={pos.dayChange}>{money(pos.dayChange, {sign: true})}</Change> <Change value={item.quote?.dp ?? 0} />
+              <Change value={pos.dayChange}>{money(pos.dayChange, {sign: true, currency})}</Change> <Change value={item.quote?.dp ?? 0} />
             </p>
           ) : (
             <p className="text-[12.5px]">
-              <Change value={pos.gain}>{money(pos.gain, {sign: true})}</Change> <Change value={pos.gainPct} />
+              <Change value={pos.gain}>{money(pos.gain, {sign: true, currency})}</Change> <Change value={pos.gainPct} />
             </p>
           )}
         </div>
@@ -556,7 +587,7 @@ function WatchRow({item, spark}: {item: OverviewItem; spark: number[]}) {
         </div>
         <Spark points={spark} />
         <div className="w-[5.4rem] text-right">
-          <p className="text-[15px] font-semibold tabular-nums text-white">{item.quote ? money(item.quote.c) : '—'}</p>
+          <p className="text-[15px] font-semibold tabular-nums text-white">{item.quote ? money(item.quote.c, {currency: currencyOf(item.symbol)}) : '—'}</p>
           <div className="mt-0.5">
             <Change pill value={item.quote?.dp ?? null} />
           </div>
@@ -581,6 +612,7 @@ function ActivityList({txns, onEdit, onDelete}: {txns: Txn[]; onEdit: (t: Txn) =
           <p className="px-4 pb-1 pt-4 text-[12px] font-medium text-slate-500">{month}</p>
           <ul>
             {list.map(t => {
+              const currency = currencyOf(t.symbol);
               const amount = t.type === 'dividend' ? t.price - t.fees : t.type === 'split' ? 0 : t.quantity * t.price + (t.type === 'buy' ? t.fees : -t.fees);
               return (
                 <li key={t.id} className="group flex items-center gap-3 px-4 py-2.5">
@@ -596,12 +628,12 @@ function ActivityList({txns, onEdit, onDelete}: {txns: Txn[]; onEdit: (t: Txn) =
                     </p>
                     <p className="truncate text-[12px] text-slate-500">
                       {shortDate(t.date)}
-                      {t.type === 'buy' || t.type === 'sell' ? ` · ${num(t.quantity, 4)} @ ${money(t.price)}` : t.type === 'split' ? ` · ${t.quantity}-for-1` : ''}
+                      {t.type === 'buy' || t.type === 'sell' ? ` · ${num(t.quantity, 4)} @ ${money(t.price, {currency})}` : t.type === 'split' ? ` · ${t.quantity}-for-1` : ''}
                       {t.account ? ` · ${t.account}` : ''}
                       {t.notes ? ` · ${t.notes}` : ''}
                     </p>
                   </Link>
-                  {t.type !== 'split' && <p className={`text-[14px] font-medium tabular-nums ${t.type === 'buy' ? 'text-slate-200' : tone(1)}`}>{t.type === 'buy' ? money(-amount) : money(amount, {sign: true})}</p>}
+                  {t.type !== 'split' && <p className={`text-[14px] font-medium tabular-nums ${t.type === 'buy' ? 'text-slate-200' : tone(1)}`}>{t.type === 'buy' ? money(-amount, {currency}) : money(amount, {sign: true, currency})}</p>}
                   <div className="flex shrink-0 gap-0.5">
                     <button aria-label="Edit trade" className="rounded-lg p-1.5 text-slate-500 hover:bg-white/10 hover:text-white" onClick={() => onEdit(t)} type="button">
                       <Pencil size={14} />
@@ -620,7 +652,7 @@ function ActivityList({txns, onEdit, onDelete}: {txns: Txn[]; onEdit: (t: Txn) =
   );
 }
 
-function Allocation({rows, total}: {rows: {item: OverviewItem; pos: Position}[]; total: number}) {
+function Allocation({rows, total, currency}: {rows: {item: OverviewItem; pos: Position}[]; total: number; currency: Currency}) {
   const [by, setBy] = useState<'stock' | 'industry'>('stock');
   if (!rows.length) return <Empty text="Add trades to see how your money is spread across stocks and industries." title="Nothing to show yet" />;
   const groups = new Map<string, number>();
@@ -653,7 +685,7 @@ function Allocation({rows, total}: {rows: {item: OverviewItem; pos: Position}[];
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
           <p className="text-[12px] text-slate-500">Total</p>
-          <p className="text-[17px] font-semibold tabular-nums text-white">{money(total, {compact: true})}</p>
+          <p className="text-[17px] font-semibold tabular-nums text-white">{money(total, {compact: true, currency})}</p>
         </div>
       </div>
       <ul className="mt-4 space-y-2.5">
@@ -667,7 +699,7 @@ function Allocation({rows, total}: {rows: {item: OverviewItem; pos: Position}[];
                   {s.name}
                 </span>
                 <span className="tabular-nums text-slate-400">
-                  {money(s.value)} · <span className="text-white">{share.toFixed(1)}%</span>
+                  {money(s.value, {currency})} · <span className="text-white">{share.toFixed(1)}%</span>
                 </span>
               </div>
               <div className="mt-1 h-1 rounded-full bg-white/[0.06]">

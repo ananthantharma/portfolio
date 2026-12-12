@@ -2,7 +2,7 @@ import {NextResponse} from 'next/server';
 
 import {ADMIN_EMAIL} from '@/lib/auth';
 import {requireUser} from '@/lib/requireUser';
-import {overview, priceMode, pricesReady, providers, tiingoUsage} from '@/lib/stocks/store';
+import {overview, priceMode, pricesReady, providers, usage} from '@/lib/stocks/store';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,9 +12,9 @@ export async function GET() {
   if (error) return error;
   try {
     const email = session.user!.email!.toLowerCase();
-    const [data, mode, ready, usage] = await Promise.all([overview(email), priceMode(), pricesReady(), tiingoUsage()]);
+    const [data, mode, ready, tiingo, twelve] = await Promise.all([overview(email), priceMode(), pricesReady(), usage('tiingo'), usage('twelvedata')]);
     return NextResponse.json(
-      {...data, configured: ready, source: {mode, ...providers(), canChange: email === ADMIN_EMAIL, tiingoUsed: usage.hour}},
+      {...data, configured: ready, source: {mode, ...providers(), canChange: email === ADMIN_EMAIL, tiingoUsed: tiingo.window, twelveUsed: twelve.day}},
       {headers: {'Cache-Control': 'no-store'}},
     );
   } catch (e) {

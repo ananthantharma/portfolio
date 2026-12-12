@@ -5,12 +5,14 @@ import Link from 'next/link';
 import {useRouter} from 'next/navigation';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 
-import type {Quote, Txn} from '@/lib/stocks/calc';
-import {money, num, pct, position, rangeStart} from '@/lib/stocks/calc';
+import type {Currency, MoneyOpts, Quote, Txn} from '@/lib/stocks/calc';
+import {money as formatMoney, num, pct, position, rangeStart} from '@/lib/stocks/calc';
 import type {FhEarning, FhNews, FhRecommendation} from '@/lib/stocks/finnhub';
-import type {Alert} from '@/lib/stocks/store';
+import type {Alert, QuoteSource} from '@/lib/stocks/store';
+import type {FinancialYear, PriceTarget} from '@/lib/stocks/yahoo';
 
 import {AlertSheet, TxnSheet} from './Forms';
+import {Fundamentals} from './Fundamentals';
 import PriceChart, {ChartPoint} from './PriceChart';
 import {ago, api, card, Change, ghostBtn, inputCls, Logo, primaryBtn, Segmented, shortDate, useToast} from './ui';
 
@@ -20,14 +22,20 @@ interface Detail {
   profile: {name: string | null; logo: string | null; exchange: string | null; industry: string | null; weburl: string | null; ipo: string | null; country: string | null; currency: string; marketCap: number | null; sharesOutstanding: number | null};
   quote: Quote | null;
   quoteAt: string | null;
-  quoteSource?: 'finnhub' | 'tiingo' | null;
+  quoteSource?: QuoteSource | null;
+  currency: Currency;
+  fund: Record<string, number>;
+  financials: FinancialYear[];
+  target: PriceTarget | null;
+  fundCurrency: string;
+  historyFrom: string | null;
   metrics: Record<string, number | string>;
   recommendations: FhRecommendation[];
   earnings: FhEarning[];
   peers: string[];
   news: FhNews[];
   snapshots: [number, number][];
-  daily: {date: string; o: number; h: number; l: number; c: number; pc: number}[];
+  daily: {date: string; o: number; h: number; l: number; c: number; ac?: number; pc: number}[];
   notes: string;
   alerts: Alert[];
   transactions: Txn[];
@@ -37,8 +45,14 @@ const RANGES = ['1D', '1W', '1M', '3M', '6M', 'YTD', '1Y', 'All'] as const;
 type DRange = (typeof RANGES)[number];
 const nyDay = (ms: number) => new Intl.DateTimeFormat('en-CA', {timeZone: 'America/New_York'}).format(new Date(ms));
 const m = (v: number | string | undefined) => (typeof v === 'number' ? v : undefined);
+const SOURCE_NAME: Record<QuoteSource, string> = {finnhub: 'Finnhub', tiingo: 'Tiingo', twelvedata: 'Twelve Data', yahoo: 'Yahoo'};
+
+/** Every amount on this page is in the stock's own currency (C$ for Canadian listings) */
+let pageCurrency: Currency = 'USD';
+const money = (n: number, opts: MoneyOpts = {}) => formatMoney(n, {currency: pageCurrency, ...opts});
 
 export default function StockDetail({symbol}: {symbol: string}) {
+  pageCurrency = /\.(TO|V|NE|CN)$/i.test(symbol) ? 'CAD' : 'USD';
   const router = useRouter();
   const [d, setD] = useState<Detail | null>(null);
   const [error, setError] = useState('');
@@ -79,7 +93,7 @@ export default function StockDetail({symbol}: {symbol: string}) {
       if (week.length >= 2) return week;
     }
     const start = rangeStart(range as Exclude<DRange, '1D'>);
-    const daily = d.daily.filter(b => !start || b.date >= start).map(b => ({x: Date.parse(`${b.date}T20:00:00Z`), y: b.c}));
+    const daily = d.daily.filter(b => !start || b.date >= start).map(b => ({x: Date.parse(`${b.date}T20:00:00Z`), y: b.ac ?? b.c}));
     return dedupe([...daily, ...nowPt]);
   }, [d, range]);
 
@@ -111,6 +125,7 @@ export default function StockDetail({symbol}: {symbol: string}) {
   const rangePct = range === '1D' ? (q?.dp ?? 0) : first ? (rangeChange / first) * 100 : 0;
   const accounts = Array.from(new Set(d.transactions.map(t => t.account).filter(Boolean)));
   const storedSince = d.daily[0]?.date;
+  const reportCur: Currency = d.fundCurrency === 'CAD' ? 'CAD' : 'USD';
 
   const follow = async () => {
     try {
@@ -196,7 +211,7 @@ export default function StockDetail({symbol}: {symbol: string}) {
             </p>
             <p className="mt-1 text-[12px] text-slate-500">
               {q?.t ? `Last trade ${new Date(q.t * 1000).toLocaleString('en-US', {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short'})}` : 'No price stored yet'}
-              {d.quoteAt ? ` · fetched ${ago(d.quoteAt)}${d.quoteSource ? ` from ${d.quoteSource === 'tiingo' ? 'Tiingo' : 'Finnhub'}` : ''}` : ''}
+              {d.quoteAt ? ` · fetched ${ago(d.quoteAt)}${d.quoteSource ? ` from ${SOURCE_NAME[d.quoteSource] ?? d.quoteSource}` : ''}` : ''}
             </p>
             <div className="mt-4">
               <PriceChart baseline={range === '1D' ? q?.pc : undefined} height={230} intraday={range === '1D' || range === '1W'} points={points} />
@@ -204,7 +219,7 @@ export default function StockDetail({symbol}: {symbol: string}) {
             <div className="mt-3">
               <Segmented label="Chart range" onChange={setRange} options={RANGES} size="sm" value={range} />
             </div>
-            {storedSince && <p className="mt-3 text-[11.5px] text-slate-500">Prices stored since {shortDate(storedSince)}, updated every 3 hours.</p>}
+            {storedSince && <p className="mt-3 text-[11.5px] text-slate-500">Daily prices since {shortDate(storedSince)}, updated every 3 hours{d.currency === 'CAD' ? ', in Canadian dollars' : ''}.</p>}
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button className={primaryBtn} onClick={() => (setEditing(null), setTxnOpen(true))} type="button">
                 <Plus size={16} /> Add trade
@@ -327,7 +342,7 @@ export default function StockDetail({symbol}: {symbol: string}) {
               <Stat label="Previous close" value={q ? money(q.pc) : '—'} />
               <Stat label="Market cap" value={d.profile.marketCap ? money(d.profile.marketCap * 1e6, {compact: true}) : '—'} />
               <Stat label="P/E (TTM)" value={fmt(m(d.metrics.peTTM))} />
-              <Stat label="EPS (TTM)" value={m(d.metrics.epsTTM) != null ? money(m(d.metrics.epsTTM)!) : '—'} />
+              <Stat label="EPS (TTM)" value={m(d.metrics.epsTTM) != null ? money(m(d.metrics.epsTTM)!, {currency: reportCur}) : '—'} />
               <Stat label="Beta" value={fmt(m(d.metrics.beta))} />
               <Stat label="Dividend yield" value={m(d.metrics.dividendYieldIndicatedAnnual) != null ? `${fmt(m(d.metrics.dividendYieldIndicatedAnnual))}%` : '—'} />
               <Stat label="Avg volume (10 day)" value={m(d.metrics['10DayAverageTradingVolume']) != null ? `${fmt(m(d.metrics['10DayAverageTradingVolume']))}M` : '—'} />
@@ -372,7 +387,7 @@ export default function StockDetail({symbol}: {symbol: string}) {
                         Q{e.quarter} {e.year}
                       </span>
                       <span className="tabular-nums text-slate-300">
-                        {e.actual != null ? money(e.actual) : '—'} <span className="text-slate-500">vs {e.estimate != null ? money(e.estimate) : '—'} est.</span>
+                        {e.actual != null ? money(e.actual, {currency: reportCur}) : '—'} <span className="text-slate-500">vs {e.estimate != null ? money(e.estimate, {currency: reportCur}) : '—'} est.</span>
                       </span>
                       <span className={`w-16 text-right text-[12px] font-semibold ${beat == null ? 'text-slate-500' : beat ? 'text-[#3ddc97]' : 'text-[#ff6b81]'}`}>
                         {beat == null ? '—' : `${beat ? 'Beat' : 'Missed'}`}
@@ -431,6 +446,10 @@ export default function StockDetail({symbol}: {symbol: string}) {
             <p className="mt-1.5 text-[11.5px] text-slate-500">Saved when you leave the box.</p>
           </section>
         </div>
+      </div>
+
+      <div className="mt-4">
+        <Fundamentals currency={d.currency} financials={d.financials ?? []} fund={d.fund ?? {}} fundCurrency={d.fundCurrency ?? d.currency} price={q?.c ?? null} target={d.target} />
       </div>
 
       <TxnSheet

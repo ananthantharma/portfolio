@@ -3,12 +3,19 @@ import {NextResponse} from 'next/server';
 import {checkRateLimit} from '@/lib/rate-limit';
 import {requireUser} from '@/lib/requireUser';
 import {FhSearch, finnhub} from '@/lib/stocks/finnhub';
-import {priceMode, providers, spendTiingo, tiingoAllowance} from '@/lib/stocks/store';
+import {allowance, priceMode, providers, spend} from '@/lib/stocks/store';
 import {tiingoSearch} from '@/lib/stocks/tiingo';
+import {yahooSearch} from '@/lib/stocks/yahoo';
+
+type Result = {symbol: string; name: string; type: string; exchange?: string};
 
 export const dynamic = 'force-dynamic';
 
-/** Finds US-listed stocks and ETFs by ticker or company name, for adding to the tracker. Uses Tiingo when Finnhub is off or fails. */
+/**
+ * Finds stocks and ETFs by ticker or company name, for adding to the tracker: US listings from Finnhub
+ * (Tiingo when Finnhub is off or fails) and Canadian listings from Yahoo. Yahoo also stands in for US
+ * results when neither works.
+ */
 export async function GET(req: Request) {
   const {session, error} = await requireUser('stocksEnabled');
   if (error) return error;
@@ -19,27 +26,27 @@ export async function GET(req: Request) {
   }
   const mode = await priceMode();
   const have = providers();
-  let failure = 'Search isn’t available: no price source is set up.';
-  if (have.finnhub && mode !== 'tiingo') {
+  const yahooP = yahooSearch(q, false).catch(() => [] as Result[]);
+  let us: Result[] | null = null;
+  if (have.finnhub && (mode === 'auto' || mode === 'finnhub')) {
     try {
       const data = await finnhub<FhSearch>('/search', {q, exchange: 'US'});
-      const results = (data.result ?? [])
+      us = (data.result ?? [])
         .filter(r => !r.symbol.includes('.') && ['Common Stock', 'ETP', 'ADR', 'REIT', ''].includes(r.type))
-        .slice(0, 12)
         .map(r => ({symbol: r.symbol, name: r.description, type: r.type}));
-      return NextResponse.json({results});
-    } catch (e) {
-      failure = e instanceof Error ? e.message : 'Search failed.';
+    } catch {
+      /* try the next service */
     }
   }
-  if (have.tiingo && mode !== 'finnhub') {
-    if ((await tiingoAllowance()) < 1) return NextResponse.json({error: 'Tiingo’s hourly allowance is used up. Try again later.'}, {status: 429});
-    try {
-      await spendTiingo(1);
-      return NextResponse.json({results: (await tiingoSearch(q)).slice(0, 12)});
-    } catch (e) {
-      failure = e instanceof Error ? e.message : 'Search failed.';
-    }
+  if (!us && have.tiingo && mode !== 'finnhub' && (await allowance('tiingo')) > 0) {
+    await spend('tiingo', 1);
+    us = await tiingoSearch(q).catch(() => null);
   }
-  return NextResponse.json({error: failure}, {status: 502});
+  const fromYahoo = await yahooP;
+  const canadian = fromYahoo.filter(r => r.exchange);
+  const usList = us ?? fromYahoo.filter(r => !r.exchange);
+  const seen = new Set<string>();
+  const results = [...usList.slice(0, 8), ...canadian.slice(0, 6)].filter(r => !seen.has(r.symbol) && seen.add(r.symbol));
+  if (!results.length && !us && !fromYahoo.length) return NextResponse.json({error: 'Search isn’t available right now. Try again in a minute.'}, {status: 502});
+  return NextResponse.json({results});
 }

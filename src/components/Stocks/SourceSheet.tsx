@@ -12,17 +12,21 @@ export interface SourceInfo {
   mode: PriceMode;
   finnhub: boolean;
   tiingo: boolean;
+  twelvedata: boolean;
   canChange: boolean;
   tiingoUsed: number;
+  twelveUsed: number;
 }
 
-const OPTIONS: {value: PriceMode; label: string; text: string; needs?: 'finnhub' | 'tiingo'}[] = [
-  {value: 'auto', label: 'Automatic', text: 'Finnhub first. Tiingo fills in when Finnhub is out of calls, not answering, or has no price for a stock.'},
-  {value: 'finnhub', label: 'Finnhub only', text: 'Never use Tiingo.', needs: 'finnhub'},
-  {value: 'tiingo', label: 'Tiingo only', text: 'Prices from Tiingo. Company facts, analyst ratings and news still come from Finnhub when it has calls left.', needs: 'tiingo'},
+type Service = 'finnhub' | 'tiingo' | 'twelvedata';
+const OPTIONS: {value: PriceMode; label: string; text: string; needs?: Service}[] = [
+  {value: 'auto', label: 'Automatic', text: 'Finnhub first. Tiingo, then Twelve Data, fill in when Finnhub is out of calls, not answering, or has no price for a stock.'},
+  {value: 'finnhub', label: 'Finnhub only', text: 'No backups.', needs: 'finnhub'},
+  {value: 'tiingo', label: 'Tiingo only', text: 'Up to 45 stocks an hour on the free plan.', needs: 'tiingo'},
+  {value: 'twelvedata', label: 'Twelve Data only', text: 'Up to 7 stocks per update and 750 a day on the free plan.', needs: 'twelvedata'},
 ];
 
-const KEY_NAME = {finnhub: 'FINNHUB_API_KEY', tiingo: 'TIINGO_API_KEY'};
+const KEY_NAME: Record<Service, string> = {finnhub: 'FINNHUB_API_KEY', tiingo: 'TIINGO_API_KEY', twelvedata: 'TWELVEDATA_API_KEY'};
 
 /** Where prices come from: shows which services are connected and lets the admin pick one. */
 export function SourceSheet({open, onClose, info, last, onChanged}: {open: boolean; onClose: () => void; info: SourceInfo; last: RefreshResult | null; onChanged: (mode: PriceMode) => void}) {
@@ -45,6 +49,7 @@ export function SourceSheet({open, onClose, info, last, onChanged}: {open: boole
 
   return (
     <Sheet onClose={onClose} open={open} title="Price source">
+      <p className="mb-3 text-[13px] leading-snug text-slate-400">For US stocks. Canadian stocks (.TO, .V) and the USD/CAD rate come from Yahoo Finance, which needs no key.</p>
       <div aria-label="Price source" className="space-y-2" role="radiogroup">
         {OPTIONS.map(o => {
           const missing = !!o.needs && !info[o.needs];
@@ -85,6 +90,8 @@ export function SourceSheet({open, onClose, info, last, onChanged}: {open: boole
       <dl className="mt-5 space-y-3 border-t border-white/[0.07] pt-4 text-[13px]">
         <Status label="Finnhub" ok={info.finnhub} text={info.finnhub ? 'Connected' : 'Not set up'} />
         <Status label="Tiingo" ok={info.tiingo} text={info.tiingo ? `Connected, ${info.tiingoUsed} of 50 calls used this hour` : 'Not set up'} />
+        <Status label="Twelve Data" ok={info.twelvedata} text={info.twelvedata ? `Connected, ${info.twelveUsed} of 800 calls used today` : 'Not set up'} />
+        <Status label="Yahoo Finance" ok text="Canadian stocks, exchange rate, history" />
         {last && (
           <div>
             <dt className="text-slate-500">Last update, {ago(last.at)}</dt>

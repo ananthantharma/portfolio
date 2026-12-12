@@ -6,7 +6,9 @@ import {getClientPromise} from '@/lib/mongodb';
 
 import type {Closes, Quote, Txn, TxnType} from './calc';
 import {emptyQuote, FhEarning, FhMarketStatus, FhMetric, FhNews, FhProfile, FhQuote, FhRecommendation, finnhub, finnhubConfigured, FinnhubError, METRIC_KEYS} from './finnhub';
-import {tiingoConfigured, TiingoError, tiingoQuote} from './tiingo';
+import {tiingoConfigured, TiingoError, tiingoHistory, tiingoQuote} from './tiingo';
+import {twelveConfigured, TwelveDataError, twelveQuote, twelveUsdCad} from './twelvedata';
+import {DailyBar, FinancialYear, isCanadian, PriceTarget, yahooExtras, yahooHistory, yahooQuote, yahooUsdCad} from './yahoo';
 
 /**
  * Stock tracker storage.
@@ -35,9 +37,14 @@ export interface Alert {
   seen?: boolean;
 }
 
-/** auto: Finnhub first, Tiingo for whatever Finnhub couldn't price. The others use one service only. */
-export type PriceMode = 'auto' | 'finnhub' | 'tiingo';
-export const PRICE_MODES: PriceMode[] = ['auto', 'finnhub', 'tiingo'];
+/**
+ * Where US prices come from. auto: Finnhub first, then Tiingo, then Twelve Data for whatever is still
+ * missing. The others use one service only. Canadian listings always come from Yahoo.
+ */
+export type PriceMode = 'auto' | 'finnhub' | 'tiingo' | 'twelvedata';
+export const PRICE_MODES: PriceMode[] = ['auto', 'finnhub', 'tiingo', 'twelvedata'];
+export type QuoteSource = 'finnhub' | 'tiingo' | 'twelvedata' | 'yahoo';
+const SOURCE_LABEL: Record<QuoteSource, string> = {finnhub: 'Finnhub', tiingo: 'Tiingo', twelvedata: 'Twelve Data', yahoo: 'Yahoo'};
 
 export interface RefreshResult {
   ok: boolean;
@@ -47,7 +54,7 @@ export interface RefreshResult {
   failed: {symbol: string; error: string}[];
   message: string;
   mode?: PriceMode;
-  sources?: {finnhub: number; tiingo: number};
+  sources?: Partial<Record<QuoteSource, number>>;
 }
 
 /** YYYY-MM-DD in New York, the trading day a quote belongs to */
@@ -108,43 +115,79 @@ export async function setPriceMode(mode: PriceMode) {
   await setMeta('priceSource', {mode, at: new Date()});
 }
 
-/** Which services have a key in the environment */
-export const providers = () => ({finnhub: finnhubConfigured(), tiingo: tiingoConfigured()});
+/** Which services have a key in the environment (Yahoo needs none) */
+export const providers = () => ({finnhub: finnhubConfigured(), tiingo: tiingoConfigured(), twelvedata: twelveConfigured()});
 
-/** Which services an update may use under this mode */
+/** Which services an update may use for US prices under this mode */
 function sourcesFor(mode: PriceMode) {
   const p = providers();
-  return {finnhub: p.finnhub && mode !== 'tiingo', tiingo: p.tiingo && mode !== 'finnhub'};
+  const may = (m: PriceMode) => mode === 'auto' || mode === m;
+  return {finnhub: p.finnhub && may('finnhub'), tiingo: p.tiingo && may('tiingo'), twelvedata: p.twelvedata && may('twelvedata')};
 }
 
-/** Whether prices can be fetched at all with the current mode and keys */
+/** Whether US prices can be fetched with the current mode and keys */
 export async function pricesReady() {
   const use = sourcesFor(await priceMode());
-  return use.finnhub || use.tiingo;
+  return use.finnhub || use.tiingo || use.twelvedata;
 }
 
-// Tiingo's free plan allows 50 requests an hour and 1,000 a day; stop a little short of both
-export const TIINGO_HOURLY = 50;
-const TIINGO_HOURLY_CAP = 45;
-const TIINGO_DAILY_CAP = 950;
-const usageKeys = () => ({hour: new Date().toISOString().slice(0, 13), day: tradingDay(Date.now() / 1000)});
-
-/** Tiingo requests made this clock hour and this New York day */
-export async function tiingoUsage() {
-  const u = await meta('tiingoUsage');
-  const k = usageKeys();
-  return {hour: u?.hour === k.hour ? Number(u.hourCount) || 0 : 0, day: u?.day === k.day ? Number(u.dayCount) || 0 : 0};
+/*
+ * Free-plan allowances, counted here and stopped a little short:
+ * Tiingo 50 an hour and 1,000 a New York day; Twelve Data 8 a minute and 800 a UTC day.
+ */
+type Metered = 'tiingo' | 'twelvedata';
+export const LIMITS: Record<Metered, {window: 'hour' | 'minute'; windowCap: number; dayCap: number; windowFree: number; dayFree: number}> = {
+  tiingo: {window: 'hour', windowCap: 45, dayCap: 950, windowFree: 50, dayFree: 1000},
+  twelvedata: {window: 'minute', windowCap: 7, dayCap: 750, windowFree: 8, dayFree: 800},
+};
+function windowKeys(p: Metered) {
+  const iso = new Date().toISOString();
+  return p === 'tiingo' ? {win: iso.slice(0, 13), day: tradingDay(Date.now() / 1000)} : {win: iso.slice(0, 16), day: iso.slice(0, 10)};
 }
-/** How many more Tiingo requests fit right now */
-export async function tiingoAllowance() {
-  const u = await tiingoUsage();
-  return Math.max(0, Math.min(TIINGO_HOURLY_CAP - u.hour, TIINGO_DAILY_CAP - u.day));
+/** Requests made in the current window (hour or minute) and day */
+export async function usage(p: Metered) {
+  const u = await meta(`usage_${p}`);
+  const k = windowKeys(p);
+  return {window: u?.win === k.win ? Number(u.winCount) || 0 : 0, day: u?.day === k.day ? Number(u.dayCount) || 0 : 0};
 }
-export async function spendTiingo(n: number) {
+/** How many more requests fit right now */
+export async function allowance(p: Metered) {
+  const u = await usage(p);
+  return Math.max(0, Math.min(LIMITS[p].windowCap - u.window, LIMITS[p].dayCap - u.day));
+}
+export async function spend(p: Metered, n: number) {
   if (!n) return;
-  const u = await tiingoUsage();
-  const k = usageKeys();
-  await setMeta('tiingoUsage', {hour: k.hour, hourCount: u.hour + n, day: k.day, dayCount: u.day + n});
+  const u = await usage(p);
+  const k = windowKeys(p);
+  await setMeta(`usage_${p}`, {win: k.win, winCount: u.window + n, day: k.day, dayCount: u.day + n});
+}
+
+/* ─── Exchange rate ───────────────────────────────────────────────────── */
+
+/** Fetches Canadian dollars per US dollar: Twelve Data when it has credits, otherwise Yahoo. */
+export async function refreshFx(): Promise<number | null> {
+  let rate = 0;
+  let source = '';
+  if (twelveConfigured() && (await allowance('twelvedata')) > 0) {
+    await spend('twelvedata', 1);
+    rate = await twelveUsdCad().catch(() => 0);
+    if (rate) source = 'twelvedata';
+  }
+  if (!rate) {
+    rate = await yahooUsdCad().catch(() => 0);
+    if (rate) source = 'yahoo';
+  }
+  if (rate) await setMeta('fx', {usdcad: rate, at: new Date(), source});
+  return rate || null;
+}
+
+/** The stored rate, refreshed when it's more than 12 hours old */
+export async function fx(): Promise<{usdcad: number; at: string} | null> {
+  const m = await meta('fx');
+  if (m?.usdcad && Date.now() - new Date(m.at).getTime() < 12 * 3600e3) return {usdcad: m.usdcad, at: new Date(m.at).toISOString()};
+  const rate = await refreshFx().catch(() => null);
+  if (rate) return {usdcad: rate, at: new Date().toISOString()};
+  return m?.usdcad ? {usdcad: m.usdcad, at: new Date(m.at).toISOString()} : null;
 }
 
 /** Market hours from the New York clock, for when Finnhub's market status isn't available (ignores holidays). */
@@ -185,7 +228,7 @@ export async function lastRefresh(): Promise<RefreshResult | null> {
   return m ? (m.result as RefreshResult) : null;
 }
 
-async function saveQuote(symbol: string, q: FhQuote, src: 'finnhub' | 'tiingo') {
+async function saveQuote(symbol: string, q: FhQuote, src: QuoteSource) {
   const quote: Quote = {c: q.c, d: q.d, dp: q.dp, h: q.h, l: q.l, o: q.o, pc: q.pc, t: q.t};
   const now = new Date();
   await (await col('stock_symbols')).updateOne({symbol}, {$set: {symbol, quote, quoteAt: now, quoteSource: src}, $setOnInsert: {createdAt: now}}, {upsert: true});
@@ -208,63 +251,182 @@ async function saveQuote(symbol: string, q: FhQuote, src: 'finnhub' | 'tiingo') 
   await checkAlerts(symbol, q.c);
 }
 
-/** Company profile, key metrics, analyst ratings, earnings and peers: changes slowly, so daily. */
-export async function refreshExtras(symbol: string) {
-  let errors = 0;
-  let limited = false;
-  const safe = <T,>(p: Promise<T>, fallback: T) =>
-    p.catch(e => {
-      errors++;
-      if (e instanceof FinnhubError && e.status === 429) limited = true;
-      return fallback;
-    });
-  const [profile, metric, recs, earnings, peers] = await Promise.all([
-    safe(finnhub<FhProfile>('/stock/profile2', {symbol}), {} as FhProfile),
-    safe(finnhub<FhMetric>('/stock/metric', {symbol, metric: 'all'}), {} as FhMetric),
-    safe(finnhub<FhRecommendation[]>('/stock/recommendation', {symbol}), [] as FhRecommendation[]),
-    safe(finnhub<FhEarning[]>('/stock/earnings', {symbol}), [] as FhEarning[]),
-    safe(finnhub<string[]>('/stock/peers', {symbol}), [] as string[]),
-  ]);
-  // Finnhub out of calls, down or not set up: keep what's stored rather than blanking it
-  if (limited || errors === 5) throw new Error('Finnhub company data unavailable');
-  const metrics: Record<string, number | string | null> = {};
-  for (const k of METRIC_KEYS) if (metric.metric?.[k] != null) metrics[k] = metric.metric[k] as number | string;
-  await (await col('stock_symbols')).updateOne(
-    {symbol},
-    {
-      $set: {
-        symbol,
-        name: profile.name || null,
-        logo: profile.logo || null,
-        exchange: profile.exchange || null,
-        industry: profile.finnhubIndustry || null,
-        weburl: profile.weburl || null,
-        ipo: profile.ipo || null,
-        country: profile.country || null,
-        currency: profile.currency || 'USD',
-        marketCap: profile.marketCapitalization ?? null, // millions
-        sharesOutstanding: profile.shareOutstanding ?? null, // millions
-        metrics,
-        recommendations: (Array.isArray(recs) ? recs : []).slice(0, 6),
-        earnings: (Array.isArray(earnings) ? earnings : []).slice(0, 8),
-        peers: (Array.isArray(peers) ? peers : []).filter(p => p !== symbol).slice(0, 10),
-        extrasAt: new Date(),
-      },
-    },
-    {upsert: true},
-  );
+/** Finnhub metric names behind each fundamentals figure, best first. Money in millions where noted. */
+const FH_FUND: Record<string, string[]> = {
+  peTTM: ['peTTM', 'peExclExtraTTM'],
+  forwardPE: ['forwardPE'],
+  peg: ['pegTTM'],
+  ps: ['psTTM'],
+  pb: ['pbQuarterly', 'pbAnnual'],
+  pfcf: ['pfcfShareTTM'],
+  evRevenue: ['evRevenueTTM'],
+  evEbitda: ['evEbitdaTTM'],
+  grossMargin: ['grossMarginTTM'],
+  operatingMargin: ['operatingMarginTTM'],
+  netMargin: ['netProfitMarginTTM'],
+  roe: ['roeTTM'],
+  roa: ['roaTTM'],
+  roi: ['roiTTM'],
+  revenueGrowthYoy: ['revenueGrowthTTMYoy'],
+  revenueGrowth3Y: ['revenueGrowth3Y'],
+  revenueGrowth5Y: ['revenueGrowth5Y'],
+  epsGrowthYoy: ['epsGrowthTTMYoy'],
+  epsGrowth3Y: ['epsGrowth3Y'],
+  epsGrowth5Y: ['epsGrowth5Y'],
+  currentRatio: ['currentRatioQuarterly', 'currentRatioAnnual'],
+  quickRatio: ['quickRatioQuarterly', 'quickRatioAnnual'],
+  debtToEquity: ['totalDebt/totalEquityQuarterly', 'totalDebt/totalEquityAnnual'],
+  interestCoverage: ['netInterestCoverageTTM'],
+  eps: ['epsTTM'],
+  revenuePerShare: ['revenuePerShareTTM'],
+  bookValuePerShare: ['bookValuePerShareQuarterly', 'bookValuePerShareAnnual'],
+  cashPerShare: ['cashPerSharePerShareQuarterly'],
+  fcfPerShare: ['fcfPerShareTTM'],
+  dividendYield: ['currentDividendYieldTTM', 'dividendYieldIndicatedAnnual'],
+  dividendPerShare: ['dividendPerShareAnnual', 'dividendPerShareTTM'],
+  payoutRatio: ['payoutRatioTTM'],
+  dividendGrowth5Y: ['dividendGrowthRate5Y'],
+  beta: ['beta'],
+};
+const FH_MILLIONS: Record<string, string> = {marketCap: 'marketCapitalization', enterpriseValue: 'enterpriseValue'};
+
+/** Finnhub's figures first (US listings), Yahoo's filling the gaps */
+function mergeFund(fh: Record<string, number | string | null> | undefined, y: Record<string, number> | undefined) {
+  const out: Record<string, number> = {...(y ?? {})};
+  if (fh) {
+    for (const [k, names] of Object.entries(FH_FUND)) {
+      const v = names.map(n => fh[n]).find(x => typeof x === 'number' && Number.isFinite(x));
+      if (typeof v === 'number') out[k] = v;
+    }
+    for (const [k, n] of Object.entries(FH_MILLIONS)) if (typeof fh[n] === 'number') out[k] = (fh[n] as number) * 1e6;
+  }
+  return out;
 }
 
-const both = (before: string | undefined, now: string) => (before ? `${before}. Tiingo: ${now}` : now);
+/**
+ * Company profile, key metrics, fundamentals, analyst ratings, earnings, yearly financials and peers:
+ * changes slowly, so daily. US listings use Finnhub with Yahoo filling gaps; Canadian ones use Yahoo.
+ * Nothing stored is blanked when a service is out of calls or down.
+ */
+export async function refreshExtras(symbol: string) {
+  const ca = isCanadian(symbol);
+  const yahooP = yahooExtras(symbol).catch(() => null);
+  let fh: {profile: FhProfile; metric: FhMetric; recs: FhRecommendation[]; earnings: FhEarning[]; peers: string[]} | null = null;
+  if (!ca && finnhubConfigured()) {
+    let errors = 0;
+    let limited = false;
+    const safe = <T,>(p: Promise<T>, fallback: T) =>
+      p.catch(e => {
+        errors++;
+        if (e instanceof FinnhubError && e.status === 429) limited = true;
+        return fallback;
+      });
+    const [profile, metric, recs, earnings, peers] = await Promise.all([
+      safe(finnhub<FhProfile>('/stock/profile2', {symbol}), {} as FhProfile),
+      safe(finnhub<FhMetric>('/stock/metric', {symbol, metric: 'all'}), {} as FhMetric),
+      safe(finnhub<FhRecommendation[]>('/stock/recommendation', {symbol}), [] as FhRecommendation[]),
+      safe(finnhub<FhEarning[]>('/stock/earnings', {symbol}), [] as FhEarning[]),
+      safe(finnhub<string[]>('/stock/peers', {symbol}), [] as string[]),
+    ]);
+    if (!limited && errors < 5) fh = {profile, metric, recs: Array.isArray(recs) ? recs : [], earnings: Array.isArray(earnings) ? earnings : [], peers: Array.isArray(peers) ? peers : []};
+  }
+  const y = await yahooP;
+  if (!fh && !y) throw new Error('Company data unavailable');
+
+  const metrics: Record<string, number | string | null> = {};
+  if (fh?.metric.metric) {
+    for (const k of METRIC_KEYS) if (fh.metric.metric[k] != null) metrics[k] = fh.metric.metric[k] as number | string;
+  } else if (y) Object.assign(metrics, y.metrics);
+  const profile = fh?.profile.name ? fh.profile : null;
+  const set: Record<string, unknown> = {
+    symbol,
+    name: profile?.name || y?.name || null,
+    logo: profile?.logo || null,
+    exchange: profile?.exchange || y?.exchange || null,
+    industry: profile?.finnhubIndustry || y?.industry || null,
+    weburl: profile?.weburl || y?.weburl || null,
+    ipo: profile?.ipo || null,
+    country: profile?.country || y?.country || null,
+    currency: ca ? 'CAD' : profile?.currency || 'USD',
+    marketCap: profile?.marketCapitalization ?? y?.marketCap ?? null, // millions
+    sharesOutstanding: profile?.shareOutstanding ?? y?.sharesOutstanding ?? null, // millions
+    metrics,
+    recommendations: (fh?.recs.length ? fh.recs : (y?.recommendations ?? [])).slice(0, 6),
+    earnings: (fh?.earnings.length ? fh.earnings : (y?.earnings ?? [])).slice(0, 8),
+    peers: (fh?.peers ?? []).filter(p => p !== symbol).slice(0, 10),
+    fund: mergeFund(fh?.metric.metric, y?.fund),
+    extrasAt: new Date(),
+  };
+  if (y) Object.assign(set, {financials: y.financials, target: y.target, fundCurrency: y.financialCurrency});
+  await (await col('stock_symbols')).updateOne({symbol}, {$set: set}, {upsert: true});
+}
+
+/* ─── Price history ───────────────────────────────────────────────────── */
+
+const HISTORY_YEARS = 5;
 
 /**
- * Pulls the latest quote for every followed symbol (or just `only`) and stores it, then refreshes
- * company facts for the few symbols whose facts are oldest.
- * Automatic mode asks Finnhub first (60 calls a minute) and sends whatever it couldn't price
- * (out of calls, down, unknown symbol) to Tiingo, within Tiingo's hourly allowance.
+ * Fills in up to `limit` symbols' daily bars for the last 5 years, once per symbol: from Tiingo for US
+ * listings while it has calls left, otherwise (and for Canadian listings) from Yahoo. Days already
+ * stored are kept as they are.
+ */
+export async function backfillHistory(symbols: string[], limit: number, deadline = Infinity): Promise<number> {
+  if (limit <= 0 || !symbols.length) return 0;
+  const symbolsCol = await col('stock_symbols');
+  const docs = await symbolsCol.find({symbol: {$in: symbols}}, {projection: {symbol: 1, historyAt: 1}}).toArray();
+  const done = new Set(docs.filter(d => d.historyAt).map(d => d.symbol as string));
+  const todo = symbols.filter(s => !done.has(s)).slice(0, limit);
+  const fromDate = new Date();
+  fromDate.setFullYear(fromDate.getFullYear() - HISTORY_YEARS);
+  const from = fromDate.toISOString().slice(0, 10);
+  const daily = await col('stock_daily');
+  let filled = 0;
+  for (const symbol of todo) {
+    if (Date.now() > deadline) break;
+    let bars: DailyBar[] = [];
+    let src = '';
+    if (!isCanadian(symbol) && tiingoConfigured() && (await allowance('tiingo')) > 0) {
+      await spend('tiingo', 1);
+      bars = await tiingoHistory(symbol, from).catch(() => []);
+      if (bars.length) src = 'tiingo';
+    }
+    if (!bars.length) {
+      bars = await yahooHistory(symbol, from).catch(() => []);
+      if (bars.length) src = 'yahoo';
+    }
+    if (!bars.length) continue;
+    const have = new Set((await daily.find({symbol}, {projection: {date: 1}}).toArray()).map(d => d.date as string));
+    const now = new Date();
+    const rows: Record<string, unknown>[] = [];
+    let prev = 0;
+    for (const b of bars) {
+      if (!have.has(b.date)) rows.push({symbol, date: b.date, o: b.o, h: b.h, l: b.l, c: b.c, ac: b.ac, pc: prev || b.o, src, updatedAt: now});
+      prev = b.c;
+    }
+    if (rows.length) await daily.insertMany(rows, {ordered: false});
+    await symbolsCol.updateOne({symbol}, {$set: {historyAt: now, historyFrom: bars[0].date, historySource: src}}, {upsert: true});
+    filled++;
+  }
+  return filled;
+}
+
+/** Adds what one service said about a symbol to what earlier ones said */
+const addError = (errors: Map<string, string>, symbol: string, src: QuoteSource, msg: string) => {
+  const before = errors.get(symbol);
+  errors.set(symbol, before ? `${before}. ${SOURCE_LABEL[src]}: ${msg}` : src === 'finnhub' ? msg : `${SOURCE_LABEL[src]}: ${msg}`);
+};
+
+/**
+ * Pulls the latest quote for every followed symbol (or just `only`) and stores it, then the USD/CAD
+ * rate, company facts for the few symbols whose facts are oldest, and 5-year history for a few
+ * symbols that don't have it yet.
+ * US listings: Finnhub first (60 calls a minute); in automatic mode whatever it couldn't price
+ * (out of calls, down, unknown symbol) goes to Tiingo, then Twelve Data, within their allowances.
+ * Canadian listings: Yahoo.
  */
 export async function refreshPrices(source: 'cron' | 'manual' | 'auto' | 'add', only?: string[], extrasLimit = 3): Promise<RefreshResult> {
-  const at = new Date().toISOString();
+  const started = Date.now();
+  const at = new Date(started).toISOString();
   if (!(await takeLock())) {
     return {ok: false, at, source, updated: 0, failed: [], message: 'An update is already running. Try again in a moment.'};
   }
@@ -273,10 +435,11 @@ export async function refreshPrices(source: 'cron' | 'manual' | 'auto' | 'add', 
     const mode = await priceMode();
     const use = sourcesFor(mode);
     const errors = new Map<string, string>();
-    const sources = {finnhub: 0, tiingo: 0};
-    let pending = symbols;
+    const sources: Record<QuoteSource, number> = {finnhub: 0, tiingo: 0, twelvedata: 0, yahoo: 0};
+    const canadian = symbols.filter(isCanadian);
+    let pending = symbols.filter(s => !isCanadian(s));
     let fhLimited = false;
-    let tgSkipped = 0;
+    const skipped: string[] = [];
 
     if (use.finnhub) {
       try {
@@ -313,51 +476,72 @@ export async function refreshPrices(source: 'cron' | 'manual' | 'auto' | 'add', 
       await setMeta('market', {status: guessMarket(), at: new Date()});
     }
 
-    if (use.tiingo && pending.length) {
-      const allowance = await tiingoAllowance();
-      const batch = pending.slice(0, allowance);
-      for (const symbol of pending.slice(allowance)) errors.set(symbol, both(errors.get(symbol), 'Skipped: Tiingo’s hourly limit'));
-      tgSkipped = pending.length - batch.length;
+    // Backups with small free allowances: as many as fit, stopping if the service refuses
+    const backup = async (p: Metered, fetchQuote: (s: string) => Promise<FhQuote>, isFatal: (e: unknown) => boolean) => {
+      if (!pending.length) return;
+      const room = await allowance(p);
+      const batch = pending.slice(0, room);
+      if (pending.length > room) skipped.push(SOURCE_LABEL[p]);
+      for (const symbol of pending.slice(room)) addError(errors, symbol, p, 'Skipped: free allowance used up');
       let calls = 0;
       let stop = '';
+      const left: string[] = pending.slice(room);
       await mapLimit(batch, 4, async symbol => {
         if (stop) {
-          errors.set(symbol, both(errors.get(symbol), stop));
+          left.push(symbol);
+          addError(errors, symbol, p, stop);
           return;
         }
         calls++;
         try {
-          await saveQuote(symbol, await tiingoQuote(symbol), 'tiingo');
-          sources.tiingo++;
+          await saveQuote(symbol, await fetchQuote(symbol), p);
+          sources[p]++;
           errors.delete(symbol);
         } catch (e) {
-          if (e instanceof TiingoError && (e.status === 429 || e.status === 401 || e.status === 500)) stop = e.message;
-          errors.set(symbol, both(errors.get(symbol), errText(e)));
+          if (isFatal(e)) stop = errText(e);
+          left.push(symbol);
+          addError(errors, symbol, p, errText(e));
         }
       });
-      await spendTiingo(calls);
-    }
+      await spend(p, calls);
+      pending = left;
+    };
+    if (use.tiingo) await backup('tiingo', tiingoQuote, e => e instanceof TiingoError && [401, 429, 500].includes(e.status));
+    if (use.twelvedata) await backup('twelvedata', twelveQuote, e => e instanceof TwelveDataError && [401, 429, 500].includes(e.status));
+    if (!use.finnhub && !use.tiingo && !use.twelvedata) for (const s of pending) errors.set(s, 'No US price source is set up');
 
-    // Company facts, ratings and news only come from Finnhub, whichever source priced the stocks
-    if (providers().finnhub && !fhLimited && extrasLimit > 0) {
+    await mapLimit(canadian, 4, async symbol => {
+      try {
+        await saveQuote(symbol, await yahooQuote(symbol), 'yahoo');
+        sources.yahoo++;
+      } catch (e) {
+        errors.set(symbol, errText(e));
+      }
+    });
+
+    if (source !== 'add') await refreshFx().catch(() => null);
+
+    if (extrasLimit > 0) {
       const docs = await (await col('stock_symbols')).find({symbol: {$in: symbols}}, {projection: {symbol: 1, extrasAt: 1}}).toArray();
       const at0 = new Map(docs.map(d => [d.symbol as string, d.extrasAt ? new Date(d.extrasAt).getTime() : 0]));
       const stale = symbols
         .filter(s => Date.now() - (at0.get(s) ?? 0) > EXTRAS_MAX_AGE_MS)
+        .filter(s => isCanadian(s) || !fhLimited)
         .sort((a, b) => (at0.get(a) ?? 0) - (at0.get(b) ?? 0))
         .slice(0, extrasLimit);
       for (const s of stale) await refreshExtras(s).catch(() => undefined);
     }
 
-    const updated = sources.finnhub + sources.tiingo;
+    // Five years of daily prices for a few symbols each update, while time allows
+    if (source !== 'add') await backfillHistory(symbols, 6, started + 40_000).catch(() => 0);
+
+    const updated = Object.values(sources).reduce((a, b) => a + b, 0);
     const failed = Array.from(errors, ([symbol, error]) => ({symbol, error}));
+    const used = (Object.keys(sources) as QuoteSource[]).filter(k => sources[k] > 0);
     let message = failed.length ? `Updated ${updated} of ${symbols.length}.` : `Updated ${updated} ${updated === 1 ? 'stock' : 'stocks'}.`;
-    if (sources.tiingo && sources.finnhub) message += ` Tiingo filled in ${sources.tiingo} that Finnhub couldn’t price.`;
-    else if (sources.tiingo && mode === 'auto') {
-      message += fhLimited ? ' Finnhub was out of calls, so prices came from Tiingo.' : use.finnhub ? ' Finnhub didn’t answer, so prices came from Tiingo.' : ' Prices came from Tiingo (Finnhub isn’t set up).';
-    } else if (sources.tiingo) message += ' Prices from Tiingo.';
-    if (fhLimited && !use.tiingo && failed.length) message += ' Finnhub’s rate limit was reached; the rest update next time.';
-    if (tgSkipped) message += ` Tiingo’s hourly allowance ran out before ${tgSkipped} ${tgSkipped === 1 ? 'stock' : 'stocks'}.`;
+    if (used.length > 1 || (used.length === 1 && used[0] !== 'finnhub')) message += ` From ${used.map(k => `${SOURCE_LABEL[k]} ${sources[k]}`).join(', ')}.`;
+    if (fhLimited) message += sources.tiingo || sources.twelvedata ? ' Finnhub was out of calls, so backups filled in.' : ' Finnhub was out of calls; the rest update next time.';
+    if (skipped.length) message += ` ${skipped.join(' and ')} ran out of free calls.`;
 
     const result: RefreshResult = {ok: failed.length === 0, at, source, updated, failed, message, mode, sources};
     if (source !== 'add') {
@@ -437,9 +621,13 @@ export async function overview(userEmail: string) {
   ]);
   const txns = txnRows.map(toTxn);
   const symbols = Array.from(new Set([...watchRows.map(r => r.symbol as string), ...txns.map(t => t.symbol)]));
-  const [symDocs, closes] = await Promise.all([
+  // Closes back to the first trade (portfolio chart) or 13 months (sparklines, ranges), whichever is earlier
+  const yearAgo = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
+  const since = txns.reduce((m, t) => (t.date < m ? t.date : m), yearAgo);
+  const [symDocs, closes, rate] = await Promise.all([
     symbols.length ? (await col('stock_symbols')).find({symbol: {$in: symbols}}, {projection: {symbol: 1, name: 1, logo: 1, industry: 1, quote: 1, quoteAt: 1}}).toArray() : [],
-    dailyCloses(symbols),
+    dailyCloses(symbols, since),
+    fx(),
   ]);
   const bySym = new Map(symDocs.map(d => [d.symbol as string, d]));
   const watchBySym = new Map(watchRows.map(r => [r.symbol as string, r]));
@@ -464,6 +652,7 @@ export async function overview(userEmail: string) {
     closes,
     lastRefresh: last,
     market: market ? {...(market.status as FhMarketStatus), checkedAt: new Date(market.at).toISOString()} : null,
+    fx: rate,
   };
 }
 
@@ -471,6 +660,7 @@ export async function overview(userEmail: string) {
 async function news(symbol: string, doc: Record<string, unknown> | null): Promise<FhNews[]> {
   const fresh = doc?.newsAt && Date.now() - new Date(doc.newsAt as string).getTime() < NEWS_MAX_AGE_MS;
   if (fresh) return (doc!.news as FhNews[]) ?? [];
+  if (isCanadian(symbol) || !finnhubConfigured()) return (doc?.news as FhNews[]) ?? [];
   const to = new Date();
   const from = new Date(to.getTime() - 14 * 864e5);
   try {
@@ -486,15 +676,19 @@ async function news(symbol: string, doc: Record<string, unknown> | null): Promis
 export async function detail(userEmail: string, symbol: string) {
   const symbolsCol = await col('stock_symbols');
   let doc = await symbolsCol.findOne({symbol});
-  if (!doc?.extrasAt) {
-    await refreshExtras(symbol).catch(() => undefined);
+  // First visit since fundamentals or history were added: fetch them now
+  if (!doc?.extrasAt || !doc?.fund || !doc?.historyAt) {
+    await Promise.all([
+      !doc?.extrasAt || !doc?.fund ? refreshExtras(symbol).catch(() => undefined) : null,
+      !doc?.historyAt ? backfillHistory([symbol], 1).catch(() => 0) : null,
+    ]);
     doc = await symbolsCol.findOne({symbol});
   }
   const [watchRow, txnRows, snaps, bars, newsItems] = await Promise.all([
     (await col('stock_watch')).findOne({userEmail, symbol}),
     (await col('stock_txns')).find({userEmail, symbol}).toArray(),
     (await col('stock_quotes')).find({symbol, at: {$gte: new Date(Date.now() - 120 * 864e5)}}, {projection: {_id: 0, t: 1, c: 1}}).toArray(),
-    (await col('stock_daily')).find({symbol}, {projection: {_id: 0, date: 1, o: 1, h: 1, l: 1, c: 1, pc: 1}}).toArray(),
+    (await col('stock_daily')).find({symbol}, {projection: {_id: 0, date: 1, o: 1, h: 1, l: 1, c: 1, ac: 1, pc: 1}}).toArray(),
     news(symbol, doc),
   ]);
   return {
@@ -514,8 +708,14 @@ export async function detail(userEmail: string, symbol: string) {
     },
     quote: (doc?.quote as Quote) ?? null,
     quoteAt: doc?.quoteAt ? new Date(doc.quoteAt).toISOString() : null,
-    quoteSource: (doc?.quoteSource as 'finnhub' | 'tiingo' | undefined) ?? null,
+    quoteSource: (doc?.quoteSource as QuoteSource | undefined) ?? null,
+    currency: isCanadian(symbol) ? 'CAD' : 'USD',
     metrics: (doc?.metrics as Record<string, number | string>) ?? {},
+    fund: (doc?.fund as Record<string, number>) ?? {},
+    financials: (doc?.financials as FinancialYear[]) ?? [],
+    target: (doc?.target as PriceTarget) ?? null,
+    fundCurrency: (doc?.fundCurrency as string) ?? (isCanadian(symbol) ? 'CAD' : 'USD'),
+    historyFrom: (doc?.historyFrom as string) ?? null,
     recommendations: (doc?.recommendations as FhRecommendation[]) ?? [],
     earnings: (doc?.earnings as FhEarning[]) ?? [],
     peers: (doc?.peers as string[]) ?? [],
