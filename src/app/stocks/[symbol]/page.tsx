@@ -9,7 +9,7 @@ import {authOptions} from '@/lib/auth';
 export const dynamic = 'force-dynamic';
 
 export function generateMetadata({params}: {params: {symbol: string}}): Metadata {
-  return {title: `${decodeURIComponent(params.symbol).toUpperCase()} · Stocks`, robots: {index: false, follow: false}, themeColor: '#070a14'};
+  return {title: `${decodeURIComponent(params.symbol).toUpperCase()} · Stocks`, robots: {index: false, follow: false}, themeColor: '#f3f5f8'};
 }
 
 export default async function StockPage({params}: {params: {symbol: string}}) {

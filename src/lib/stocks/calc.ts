@@ -134,8 +134,8 @@ export function totals(positions: Position[]): Totals {
   };
 }
 
-/** [date, close] pairs per symbol, oldest first */
-export type Closes = Record<string, [string, number][]>;
+/** [date, close] per symbol, oldest first; a third value is the split-adjusted close where it differs */
+export type Closes = Record<string, ([string, number] | [string, number, number])[]>;
 
 /**
  * Portfolio value on each trading day we have prices for: shares held that day × that day's close
@@ -171,9 +171,10 @@ export function portfolioHistory(txns: Txn[], closes: Closes): {date: string; va
 /** Ranges for charts: the first date to show, or null for everything. */
 export const RANGES = ['1W', '1M', '3M', '6M', 'YTD', '1Y', 'All'] as const;
 export type Range = (typeof RANGES)[number];
-export function rangeStart(range: Range, now = new Date()): string | null {
+export function rangeStart(range: Range | '5Y', now = new Date()): string | null {
   const d = new Date(now);
-  if (range === '1W') d.setDate(d.getDate() - 7);
+  if (range === '5Y') d.setFullYear(d.getFullYear() - 5);
+  else if (range === '1W') d.setDate(d.getDate() - 7);
   else if (range === '1M') d.setMonth(d.getMonth() - 1);
   else if (range === '3M') d.setMonth(d.getMonth() - 3);
   else if (range === '6M') d.setMonth(d.getMonth() - 6);

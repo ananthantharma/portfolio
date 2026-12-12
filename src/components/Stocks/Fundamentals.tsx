@@ -154,15 +154,15 @@ export function Fundamentals({
   if (!groups.length && !financials.length && !hasTarget) {
     return (
       <section className={`${card} p-5`}>
-        <h2 className="text-[16px] font-semibold text-white">Fundamentals</h2>
-        <p className="mt-2 text-[13.5px] text-slate-400">No fundamentals yet. They’re fetched once a day, so check back after the next update.</p>
+        <h2 className="text-[16px] font-semibold text-slate-900">Fundamentals</h2>
+        <p className="mt-2 text-[13.5px] text-slate-500">No fundamentals yet. They’re fetched once a day, so check back after the next update.</p>
       </section>
     );
   }
   return (
     <section className={`${card} p-5 sm:p-6`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-[16px] font-semibold text-white">Fundamentals</h2>
+        <h2 className="text-[16px] font-semibold text-slate-900">Fundamentals</h2>
         {fundCurrency !== currency && <p className="text-[12px] text-slate-500">Company figures are reported in {fundCurrency}</p>}
       </div>
 
@@ -171,15 +171,15 @@ export function Fundamentals({
       <div className="mt-5 grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-2">
         {groups.map(g => (
           <div key={g.title} className="min-w-0">
-            <h3 className="text-[14px] font-semibold text-white">{g.title}</h3>
+            <h3 className="text-[14px] font-semibold text-slate-900">{g.title}</h3>
             <p className="mt-0.5 text-[12.5px] leading-snug text-slate-500">{g.about}</p>
-            <dl className="mt-2 divide-y divide-white/[0.05]">
+            <dl className="mt-2 divide-y divide-slate-100">
               {g.rows.map(r => {
                 const v = fund[r.key];
                 return (
                   <div key={r.key} className="flex items-baseline justify-between gap-4 py-2 text-[13.5px]">
-                    <dt className="text-slate-400">{r.label}</dt>
-                    <dd className={`shrink-0 font-medium tabular-nums ${r.kind === 'growth' ? tone(v) : 'text-slate-100'}`}>{format(v, r, currency, fundCurrency)}</dd>
+                    <dt className="text-slate-500">{r.label}</dt>
+                    <dd className={`shrink-0 font-medium tabular-nums ${r.kind === 'growth' ? tone(v) : 'text-slate-800'}`}>{format(v, r, currency, fundCurrency)}</dd>
                   </div>
                 );
               })}
@@ -200,27 +200,27 @@ function Target({target, price, currency}: {target: PriceTarget; price: number; 
   const at = (v: number) => `${((v - low) / (high - low || 1)) * 100}%`;
   const upside = ((mean - price) / price) * 100;
   return (
-    <div className="mt-4 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4">
+    <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-900/[0.02] p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <p className="text-[13px] text-slate-400">
+        <p className="text-[13px] text-slate-500">
           Analyst price target{target.analysts ? `, ${target.analysts} analysts` : ''}
           {target.rating ? `: ${RATING[target.rating] ?? target.rating}` : ''}
         </p>
-        <p className="text-[15px] font-semibold tabular-nums text-white">
+        <p className="text-[15px] font-semibold tabular-nums text-slate-900">
           {money(mean, {currency})} <span className={`text-[13px] font-medium ${tone(upside)}`}>{pct(upside)} from now</span>
         </p>
       </div>
-      <div className="relative mt-4 h-1.5 rounded-full bg-white/10">
-        <span aria-hidden className="absolute top-1/2 h-3.5 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-indigo-300" style={{left: at(mean)}} title="Average target" />
-        <span aria-hidden className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#0d1220] bg-white" style={{left: at(price)}} title="Price now" />
+      <div className="relative mt-4 h-1.5 rounded-full bg-slate-900/[0.08]">
+        <span aria-hidden className="absolute top-1/2 h-3.5 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-indigo-500" style={{left: at(mean)}} title="Average target" />
+        <span aria-hidden className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-slate-900 shadow" style={{left: at(price)}} title="Price now" />
       </div>
       <div className="mt-2 flex justify-between text-[12px] tabular-nums text-slate-500">
         <span>Low {money(target.low ?? low, {currency})}</span>
         <span>High {money(target.high ?? high, {currency})}</span>
       </div>
-      <p className="mt-1.5 text-[12px] text-slate-400">
-        <span className="mr-1 inline-block h-2 w-2 rounded-full bg-white align-middle" /> Price now
-        <span className="ml-4 mr-1 inline-block h-2.5 w-1 rounded-full bg-indigo-300 align-middle" /> Average target
+      <p className="mt-1.5 text-[12px] text-slate-500">
+        <span className="mr-1 inline-block h-2 w-2 rounded-full bg-slate-900 align-middle" /> Price now
+        <span className="ml-4 mr-1 inline-block h-2.5 w-1 rounded-full bg-indigo-500 align-middle" /> Average target
       </p>
     </div>
   );
@@ -251,7 +251,7 @@ function Financials({years, currency}: {years: FinancialYear[]; currency: string
   const shown = [...cols].reverse();
   return (
     <div className="mt-7">
-      <h3 className="text-[14px] font-semibold text-white">Yearly financials</h3>
+      <h3 className="text-[14px] font-semibold text-slate-900">Yearly financials</h3>
       <p className="mt-0.5 text-[12.5px] text-slate-500">Fiscal years, newest first.</p>
       <div className="-mx-5 mt-2 overflow-x-auto px-5 sm:-mx-6 sm:px-6">
         <table className="w-full min-w-[420px] text-[13px] tabular-nums">
@@ -267,16 +267,16 @@ function Financials({years, currency}: {years: FinancialYear[]; currency: string
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-white/[0.05]">
+          <tbody className="divide-y divide-slate-100">
             {lines.map(l => (
               <tr key={l.key}>
-                <th className="py-2 pr-3 text-left font-normal text-slate-400" scope="row">
+                <th className="py-2 pr-3 text-left font-normal text-slate-500" scope="row">
                   {l.label}
                 </th>
                 {shown.map(y => {
                   const v = y[l.key];
                   return (
-                    <td key={y.year} className="py-2 pl-3 text-right text-slate-100">
+                    <td key={y.year} className="py-2 pl-3 text-right text-slate-800">
                       {typeof v === 'number' ? amount(v, currency, true) : '—'}
                     </td>
                   );
@@ -284,7 +284,7 @@ function Financials({years, currency}: {years: FinancialYear[]; currency: string
               </tr>
             ))}
             <tr>
-              <th className="py-2 pr-3 text-left font-normal text-slate-400" scope="row">
+              <th className="py-2 pr-3 text-left font-normal text-slate-500" scope="row">
                 Revenue growth
               </th>
               {shown.map(y => {
@@ -297,13 +297,13 @@ function Financials({years, currency}: {years: FinancialYear[]; currency: string
               })}
             </tr>
             <tr>
-              <th className="py-2 pr-3 text-left font-normal text-slate-400" scope="row">
+              <th className="py-2 pr-3 text-left font-normal text-slate-500" scope="row">
                 Net margin
               </th>
               {shown.map(y => {
                 const m = margin(y);
                 return (
-                  <td key={y.year} className="py-2 pl-3 text-right text-slate-100">
+                  <td key={y.year} className="py-2 pl-3 text-right text-slate-800">
                     {m == null ? '—' : pct(m, false)}
                   </td>
                 );

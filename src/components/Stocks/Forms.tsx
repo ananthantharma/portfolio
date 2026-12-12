@@ -73,15 +73,15 @@ export function AddStockSheet({open, onClose, onAdded, following}: {open: boolea
         />
         {searching && <Loader2 className="absolute right-3.5 top-1/2 -translate-y-1/2 animate-spin text-slate-500" size={16} />}
       </div>
-      {error && <p className="mt-3 rounded-xl bg-[#ff6b81]/10 px-3 py-2 text-[13px] text-[#ffb3bf]">{error}</p>}
-      <ul className="mt-3 divide-y divide-white/[0.06]">
+      {error && <p className="mt-3 rounded-xl bg-[#d1344b]/10 px-3 py-2 text-[13px] text-[#b4233b]">{error}</p>}
+      <ul className="mt-3 divide-y divide-slate-100">
         {results.map(r => (
           <li key={r.symbol} className="flex items-center justify-between gap-3 py-2.5">
             <div className="min-w-0">
-              <p className="text-[15px] font-semibold text-white">{r.symbol}</p>
-              <p className="truncate text-[12.5px] text-slate-400">
+              <p className="text-[15px] font-semibold text-slate-900">{r.symbol}</p>
+              <p className="truncate text-[12.5px] text-slate-500">
                 {r.name}
-                {r.exchange ? <span className="ml-1.5 rounded bg-white/[0.07] px-1.5 py-0.5 text-[11px] text-slate-300">{r.exchange}</span> : null}
+                {r.exchange ? <span className="ml-1.5 rounded bg-slate-900/[0.06] px-1.5 py-0.5 text-[11px] text-slate-600">{r.exchange}</span> : null}
               </p>
             </div>
             {following.has(r.symbol) ? (
@@ -212,7 +212,7 @@ export function TxnSheet({
             <label className={labelCls} htmlFor="tx-date">
               Date
             </label>
-            <input className={inputCls + ' [color-scheme:dark]'} id="tx-date" max={today()} onChange={set('date')} required type="date" value={f.date} />
+            <input className={inputCls + ' [color-scheme:light]'} id="tx-date" max={today()} onChange={set('date')} required type="date" value={f.date} />
           </div>
           {f.type !== 'split' && (
             <div>
@@ -241,11 +241,11 @@ export function TxnSheet({
           <input className={inputCls} id="tx-notes" maxLength={500} onChange={set('notes')} value={f.notes} />
         </div>
         {isTrade && Number.isFinite(total) && total > 0 && (
-          <p className="text-[13px] text-slate-400">
-            {f.type === 'buy' ? 'Total cost' : 'Proceeds'}: <span className="font-semibold tabular-nums text-white">{money(total, {currency: cur})}</span>
+          <p className="text-[13px] text-slate-500">
+            {f.type === 'buy' ? 'Total cost' : 'Proceeds'}: <span className="font-semibold tabular-nums text-slate-900">{money(total, {currency: cur})}</span>
           </p>
         )}
-        {error && <p className="rounded-xl bg-[#ff6b81]/10 px-3 py-2 text-[13px] text-[#ffb3bf]">{error}</p>}
+        {error && <p className="rounded-xl bg-[#d1344b]/10 px-3 py-2 text-[13px] text-[#b4233b]">{error}</p>}
         <button className={`${primaryBtn} w-full`} disabled={busy} type="submit">
           {busy && <Loader2 className="animate-spin" size={16} />}
           {editing ? 'Save changes' : 'Add trade'}
@@ -299,7 +299,7 @@ export function AlertSheet({open, onClose, onSaved, symbol, price}: {open: boole
           <input className={inputCls} id="al-price" inputMode="decimal" min="0" onChange={e => setValue(e.target.value)} required step="any" type="number" value={value} />
         </div>
         <p className="text-[12.5px] text-slate-500">Checked at every price update. Triggered alerts show at the top of your tracker.</p>
-        {error && <p className="rounded-xl bg-[#ff6b81]/10 px-3 py-2 text-[13px] text-[#ffb3bf]">{error}</p>}
+        {error && <p className="rounded-xl bg-[#d1344b]/10 px-3 py-2 text-[13px] text-[#b4233b]">{error}</p>}
         <button className={`${primaryBtn} w-full`} disabled={busy} type="submit">
           {busy && <Loader2 className="animate-spin" size={16} />}
           Set alert

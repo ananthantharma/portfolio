@@ -7,7 +7,7 @@ import StocksApp from '@/components/Stocks/StocksApp';
 import {authOptions} from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = {title: 'Stocks', robots: {index: false, follow: false}, themeColor: '#070a14'};
+export const metadata: Metadata = {title: 'Stocks', robots: {index: false, follow: false}, themeColor: '#f3f5f8'};
 
 export default async function StocksPage() {
   const session = await getServerSession(authOptions);

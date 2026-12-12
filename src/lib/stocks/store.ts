@@ -5,7 +5,7 @@ import {ObjectId} from 'mongodb';
 import {getClientPromise} from '@/lib/mongodb';
 
 import type {Closes, Quote, Txn, TxnType} from './calc';
-import {emptyQuote, FhEarning, FhMarketStatus, FhMetric, FhNews, FhProfile, FhQuote, FhRecommendation, finnhub, finnhubConfigured, FinnhubError, METRIC_KEYS} from './finnhub';
+import {emptyQuote, FhEarning, FhMarketStatus, FhMetric, FhProfile, FhQuote, FhRecommendation, finnhub, finnhubConfigured, FinnhubError, METRIC_KEYS} from './finnhub';
 import {tiingoConfigured, TiingoError, tiingoHistory, tiingoQuote} from './tiingo';
 import {twelveConfigured, TwelveDataError, twelveQuote, twelveUsdCad} from './twelvedata';
 import {DailyBar, FinancialYear, isCanadian, PriceTarget, yahooExtras, yahooHistory, yahooQuote, yahooUsdCad} from './yahoo';
@@ -25,7 +25,6 @@ const col = async (name: string) => (await db()).collection(name);
 export const STARTER_SYMBOLS = ['AAPL', 'AMZN', 'DIS', 'GOOG', 'JPM', 'MA', 'META', 'MSFT', 'NVDA', 'ORCL', 'SNOW', 'TSLA'];
 export const SYMBOL_RE = /^[A-Z0-9.\-^:]{1,15}$/;
 const EXTRAS_MAX_AGE_MS = 24 * 3600e3;
-const NEWS_MAX_AGE_MS = 3 * 3600e3;
 
 export interface Alert {
   id: string;
@@ -592,9 +591,10 @@ async function dailyCloses(symbols: string[], since?: string): Promise<Closes> {
   if (!symbols.length) return {};
   const filter: Record<string, unknown> = {symbol: {$in: symbols}};
   if (since) filter.date = {$gte: since};
-  const rows = await (await col('stock_daily')).find(filter, {projection: {symbol: 1, date: 1, c: 1}}).toArray();
+  const rows = await (await col('stock_daily')).find(filter, {projection: {symbol: 1, date: 1, c: 1, ac: 1}}).toArray();
   const out: Closes = {};
-  for (const r of rows) (out[r.symbol] ??= []).push([r.date, r.c]);
+  // The split-adjusted close rides along only where it differs (before a split), for the trend charts
+  for (const r of rows) (out[r.symbol] ??= []).push(typeof r.ac === 'number' && Math.abs(r.ac - r.c) > 1e-9 ? [r.date, r.c, r.ac] : [r.date, r.c]);
   for (const s of Object.keys(out)) out[s].sort((a, b) => a[0].localeCompare(b[0]));
   return out;
 }
@@ -656,23 +656,6 @@ export async function overview(userEmail: string) {
   };
 }
 
-/** Recent company news, fetched on demand and kept for 3 hours. */
-async function news(symbol: string, doc: Record<string, unknown> | null): Promise<FhNews[]> {
-  const fresh = doc?.newsAt && Date.now() - new Date(doc.newsAt as string).getTime() < NEWS_MAX_AGE_MS;
-  if (fresh) return (doc!.news as FhNews[]) ?? [];
-  if (isCanadian(symbol) || !finnhubConfigured()) return (doc?.news as FhNews[]) ?? [];
-  const to = new Date();
-  const from = new Date(to.getTime() - 14 * 864e5);
-  try {
-    const list = await finnhub<FhNews[]>('/company-news', {symbol, from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10)});
-    const items = (Array.isArray(list) ? list : []).slice(0, 12).map(n => ({id: n.id, datetime: n.datetime, headline: n.headline, source: n.source, summary: (n.summary || '').slice(0, 400), url: n.url, image: n.image}));
-    await (await col('stock_symbols')).updateOne({symbol}, {$set: {news: items, newsAt: new Date()}}, {upsert: true});
-    return items;
-  } catch {
-    return (doc?.news as FhNews[]) ?? [];
-  }
-}
-
 export async function detail(userEmail: string, symbol: string) {
   const symbolsCol = await col('stock_symbols');
   let doc = await symbolsCol.findOne({symbol});
@@ -684,12 +667,11 @@ export async function detail(userEmail: string, symbol: string) {
     ]);
     doc = await symbolsCol.findOne({symbol});
   }
-  const [watchRow, txnRows, snaps, bars, newsItems] = await Promise.all([
+  const [watchRow, txnRows, snaps, bars] = await Promise.all([
     (await col('stock_watch')).findOne({userEmail, symbol}),
     (await col('stock_txns')).find({userEmail, symbol}).toArray(),
     (await col('stock_quotes')).find({symbol, at: {$gte: new Date(Date.now() - 120 * 864e5)}}, {projection: {_id: 0, t: 1, c: 1}}).toArray(),
     (await col('stock_daily')).find({symbol}, {projection: {_id: 0, date: 1, o: 1, h: 1, l: 1, c: 1, ac: 1, pc: 1}}).toArray(),
-    news(symbol, doc),
   ]);
   return {
     symbol,
@@ -719,7 +701,6 @@ export async function detail(userEmail: string, symbol: string) {
     recommendations: (doc?.recommendations as FhRecommendation[]) ?? [],
     earnings: (doc?.earnings as FhEarning[]) ?? [],
     peers: (doc?.peers as string[]) ?? [],
-    news: newsItems,
     snapshots: snaps.map(s => [s.t as number, s.c as number] as [number, number]).sort((a, b) => a[0] - b[0]),
     daily: bars.sort((a, b) => (a.date as string).localeCompare(b.date as string)),
     notes: (watchRow?.notes as string) ?? '',

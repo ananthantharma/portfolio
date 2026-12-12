@@ -1,18 +1,18 @@
 /* eslint-disable react-memo/require-memo, react-memo/require-usememo, react/jsx-sort-props */
 'use client';
-import {AlertTriangle, BellRing, Download, Home, Pencil, Plus, RefreshCw, SlidersHorizontal, Trash2, X} from 'lucide-react';
+import {AlertTriangle, BellRing, Download, Eye, EyeOff, Home, Pencil, Plus, RefreshCw, SlidersHorizontal, Trash2, X} from 'lucide-react';
 import Link from 'next/link';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {Cell, Pie, PieChart, ResponsiveContainer} from 'recharts';
 
 import type {Closes, Currency, Position, Quote, Range, Txn} from '@/lib/stocks/calc';
 import {currencyOf, fxFactor, money, num, pct, portfolioHistory, position, RANGES, rangeStart, scalePosition, totals} from '@/lib/stocks/calc';
-import type {Alert, OverviewItem, RefreshResult} from '@/lib/stocks/store';
+import type {Alert, OverviewItem, PriceMode, RefreshResult} from '@/lib/stocks/store';
 
 import {AddStockSheet, TxnSheet} from './Forms';
-import PriceChart from './PriceChart';
+import PriceChart, {ChartPoint} from './PriceChart';
 import {SourceInfo, SourceSheet} from './SourceSheet';
-import {ago, api, card, Change, ghostBtn, Logo, primaryBtn, Segmented, shortDate, Spark, tone, useToast} from './ui';
+import {ago, api, card, Change, ghostBtn, Logo, primaryBtn, Segmented, shortDate, Spark, tone, useToast, useWide} from './ui';
 
 interface Overview {
   items: OverviewItem[];
@@ -25,15 +25,23 @@ interface Overview {
   fx: {usdcad: number; at: string} | null;
 }
 
-type Tab = 'holdings' | 'watchlist' | 'activity' | 'allocation';
-const PIE = ['#8b9cff', '#3ddc97', '#ffb86b', '#ff6b81', '#5fd4f4', '#c39bff', '#f4e46b', '#7ee0b8', '#ff9bd2', '#9fb4c8', '#6b8cff', '#e08a5f'];
+type Tab = 'holdings' | 'activity' | 'allocation';
+const TREND_RANGES = ['1M', '3M', '6M', 'YTD', '1Y'] as const;
+type TrendRange = (typeof TREND_RANGES)[number];
+const PIE = ['#4f46e5', '#0a8754', '#e08a1e', '#d1344b', '#0891b2', '#8b5cf6', '#ca8a04', '#16a34a', '#db2777', '#64748b', '#2563eb', '#c2410c'];
+const MODE_LABEL: Record<PriceMode, string> = {auto: 'automatic', finnhub: 'Finnhub only', tiingo: 'Tiingo only', twelvedata: 'Twelve Data only'};
 
-/** Recent closes for a row's sparkline, ending with the latest price */
-function sparkFor(closes: [string, number][] | undefined, quote: Quote | null) {
-  const pts = (closes ?? []).slice(-30).map(([, c]) => c);
-  if (quote?.c && (pts.length === 0 || pts[pts.length - 1] !== quote.c)) pts.push(quote.c);
+/** Split-adjusted closes since `start`, ending with the latest price */
+function trendFor(closes: Closes[string] | undefined, quote: Quote | null, start: string | null): ChartPoint[] {
+  const pts = (closes ?? []).filter(([d]) => !start || d >= start).map(r => ({x: Date.parse(`${r[0]}T21:00:00Z`), y: r[2] ?? r[1]}));
+  if (quote?.c) {
+    const x = quote.t ? quote.t * 1000 : Date.now();
+    if (!pts.length || x > pts[pts.length - 1].x) pts.push({x, y: quote.c});
+  }
   return pts;
 }
+
+const changeOf = (pts: ChartPoint[]) => (pts.length > 1 && pts[0].y ? ((pts[pts.length - 1].y - pts[0].y) / pts[0].y) * 100 : null);
 
 function MarketPill({market}: {market: Overview['market']}) {
   if (!market) return null;
@@ -41,8 +49,8 @@ function MarketPill({market}: {market: Overview['market']}) {
   const text = open ? (market.session === 'regular' ? 'Market open' : market.session === 'pre-market' ? 'Pre-market' : 'After hours') : market.holiday ? `Closed: ${market.holiday}` : 'Market closed';
   const short = open ? (market.session === 'regular' ? 'Open' : market.session === 'pre-market' ? 'Pre' : 'After') : 'Closed';
   return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/10 px-2.5 py-1 text-[11.5px] font-medium text-slate-300" title={text}>
-      <span className={`h-1.5 w-1.5 rounded-full ${open ? 'bg-[#3ddc97]' : 'bg-slate-500'}`} />
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11.5px] font-medium text-slate-600" title={text}>
+      <span className={`h-1.5 w-1.5 rounded-full ${open ? 'bg-[#0a8754]' : 'bg-slate-400'}`} />
       <span className="hidden sm:inline">{text}</span>
       <span className="sm:hidden">{short}</span>
     </span>
@@ -53,11 +61,14 @@ export default function StocksApp() {
   const [data, setData] = useState<Overview | null>(null);
   const [loadError, setLoadError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
-  const [tab, setTab] = useState<Tab>('watchlist');
+  // The portfolio (values, holdings, trades) stays hidden until asked for, every visit
+  const [showPortfolio, setShowPortfolio] = useState(false);
+  const [tab, setTab] = useState<Tab>('holdings');
   const [range, setRange] = useState<Range>('3M');
+  const [trendRange, setTrendRange] = useState<TrendRange>('3M');
   const [account, setAccount] = useState('All');
   const [show, setShow] = useState<'day' | 'total'>('day');
-  const [sort, setSort] = useState<'mine' | 'az' | 'change' | 'price'>('mine');
+  const [sort, setSort] = useState<'mine' | 'az' | 'change' | 'trend' | 'price'>('mine');
   const [adding, setAdding] = useState(false);
   const [txnOpen, setTxnOpen] = useState(false);
   const [editing, setEditing] = useState<Txn | null>(null);
@@ -65,13 +76,20 @@ export default function StocksApp() {
   const [sourceOpen, setSourceOpen] = useState(false);
   // Currency for portfolio totals and charts; each stock still shows its own currency
   const [display, setDisplay] = useState<Currency>('CAD');
+  const wide = useWide();
   useEffect(() => {
     const saved = localStorage.getItem('stocks-currency');
     if (saved === 'USD' || saved === 'CAD') setDisplay(saved);
+    const r = localStorage.getItem('stocks-trend-range');
+    if (r && (TREND_RANGES as readonly string[]).includes(r)) setTrendRange(r as TrendRange);
   }, []);
   const chooseDisplay = (c: Currency) => {
     setDisplay(c);
     localStorage.setItem('stocks-currency', c);
+  };
+  const chooseTrend = (r: TrendRange) => {
+    setTrendRange(r);
+    localStorage.setItem('stocks-trend-range', r);
   };
   const {toast, toastNode} = useToast();
 
@@ -119,35 +137,37 @@ export default function StocksApp() {
   const txns = useMemo(() => (data?.transactions ?? []).filter(t => account === 'All' || t.account === account), [data, account]);
 
   const rate = data?.fx?.usdcad ?? 0;
+  const trendStart = rangeStart(trendRange);
   const rows = useMemo(() => {
     if (!data) return [];
     return data.items.map(item => {
       const p = position(txns.filter(t => t.symbol === item.symbol), item.quote);
       const cur = currencyOf(item.symbol);
+      const trend = trendFor(data.closes[item.symbol], item.quote, trendStart);
       // `pos` is in the stock's own currency; `disp` in the currency chosen for totals
-      return {item, cur, pos: p, disp: scalePosition(p, fxFactor(cur, display, rate)), spark: sparkFor(data.closes[item.symbol], item.quote)};
+      return {item, cur, pos: p, disp: scalePosition(p, fxFactor(cur, display, rate)), trend, trendChange: changeOf(trend)};
     });
-  }, [data, txns, display, rate]);
+  }, [data, txns, display, rate, trendStart]);
 
   const holdings = useMemo(() => rows.filter(r => r.pos.shares > 0), [rows]);
   const mixed = useMemo(() => new Set(rows.map(r => r.cur)).size > 1 || rows.some(r => r.cur !== display), [rows, display]);
   const sum = useMemo(() => totals(rows.map(r => r.disp)), [rows]);
   const history = useMemo(() => {
-    if (!data) return [];
+    if (!data || !showPortfolio) return [];
     // Converted at today's rate throughout
     const conv = (sym: string) => fxFactor(currencyOf(sym), display, rate);
     const convTxns = txns.map(t => (conv(t.symbol) === 1 || t.type === 'split' ? t : {...t, price: t.price * conv(t.symbol), fees: t.fees * conv(t.symbol)}));
     const convCloses: Closes = {};
     for (const [sym, list] of Object.entries(data.closes)) {
       const f = conv(sym);
-      convCloses[sym] = f === 1 ? list : list.map(([d, c]) => [d, c * f]);
+      convCloses[sym] = f === 1 ? list : list.map(([d, c]) => [d, c * f] as [string, number]);
     }
     const h = portfolioHistory(convTxns, convCloses);
     const start = rangeStart(range);
     const pts = h.filter(p => !start || p.date >= start).map(p => ({x: Date.parse(`${p.date}T21:00:00Z`), y: p.value, y2: p.cost}));
     if (sum.value > 0) pts.push({x: Date.now(), y: sum.value, y2: sum.cost});
     return pts;
-  }, [data, txns, range, sum, display, rate]);
+  }, [data, txns, range, sum, display, rate, showPortfolio]);
 
   const triggered = useMemo(
     () => (data?.items ?? []).flatMap(i => i.alerts.filter(a => a.triggeredAt && !a.seen).map(a => ({...a, symbol: i.symbol}))),
@@ -159,6 +179,7 @@ export default function StocksApp() {
     const s = [...list];
     if (sort === 'az') s.sort((a, b) => a.item.symbol.localeCompare(b.item.symbol));
     else if (sort === 'change') s.sort((a, b) => (b.item.quote?.dp ?? -999) - (a.item.quote?.dp ?? -999));
+    else if (sort === 'trend') s.sort((a, b) => (b.trendChange ?? -999) - (a.trendChange ?? -999));
     else if (sort === 'price') s.sort((a, b) => (b.item.quote?.c ?? 0) - (a.item.quote?.c ?? 0));
     else s.sort((a, b) => a.item.addedAt.localeCompare(b.item.addedAt));
     return s;
@@ -196,7 +217,7 @@ export default function StocksApp() {
     return (
       <Shell>
         <div className={`${card} p-6 text-center`}>
-          <p className="text-white">{loadError}</p>
+          <p className="text-slate-900">{loadError}</p>
           <button className={`${primaryBtn} mt-4`} onClick={load} type="button">
             Try again
           </button>
@@ -207,9 +228,10 @@ export default function StocksApp() {
   if (!data) {
     return (
       <Shell>
-        <div className="space-y-4">
-          <div className={`${card} h-[340px] animate-pulse`} />
-          <div className={`${card} h-[420px] animate-pulse`} />
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {Array.from({length: 6}, (_, i) => (
+            <div key={i} className={`${card} h-[220px] animate-pulse`} />
+          ))}
         </div>
       </Shell>
     );
@@ -217,6 +239,7 @@ export default function StocksApp() {
 
   const followed = new Set(data.items.map(i => i.symbol));
   const last = data.lastRefresh;
+  const openTrade = () => (setEditing(null), setTxnOpen(true));
 
   return (
     <Shell
@@ -225,15 +248,15 @@ export default function StocksApp() {
           <MarketPill market={data.market} />
           <button
             aria-label="Price source"
-            className="rounded-full border border-white/10 bg-white/[0.04] p-2 text-slate-300 hover:bg-white/[0.08] hover:text-white"
+            className="rounded-full border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50 hover:text-slate-900"
             onClick={() => setSourceOpen(true)}
-            title={`Price source: ${data.source.mode === 'auto' ? 'automatic' : data.source.mode === 'finnhub' ? 'Finnhub only' : 'Tiingo only'}`}
+            title={`Price source: ${MODE_LABEL[data.source.mode] ?? data.source.mode}`}
             type="button">
             <SlidersHorizontal size={14} />
           </button>
           <button
             aria-label="Update prices now"
-            className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[12.5px] font-medium text-slate-200 hover:bg-white/[0.08] disabled:opacity-60"
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[12.5px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
             disabled={refreshing}
             onClick={() => refresh(false)}
             title={last ? `Last update ${new Date(last.at).toLocaleString()}` : 'Never updated'}
@@ -245,13 +268,13 @@ export default function StocksApp() {
         </>
       }>
       {!data.configured && (
-        <div className="mb-4 flex gap-3 rounded-2xl border border-amber-300/20 bg-amber-300/[0.06] p-4 text-[13.5px] text-amber-100">
-          <AlertTriangle className="mt-0.5 shrink-0 text-amber-300" size={18} />
+        <div className="mb-4 flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-[13.5px] text-amber-900">
+          <AlertTriangle className="mt-0.5 shrink-0 text-amber-500" size={18} />
           <p>US prices aren’t connected. Add FINNHUB_API_KEY, TIINGO_API_KEY or TWELVEDATA_API_KEY in Vercel → Settings → Environment Variables and redeploy, or pick a connected source under Price source. Canadian stocks work without a key.</p>
         </div>
       )}
       {last && !last.ok && last.failed.length > 0 && (
-        <p className="mb-4 rounded-2xl border border-white/[0.07] bg-white/[0.03] px-4 py-3 text-[12.5px] text-slate-400">
+        <p className="mb-4 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[12.5px] text-slate-500">
           Last update: {last.message} Not updated: {last.failed.map(f => f.symbol).join(', ')}.
         </p>
       )}
@@ -259,16 +282,16 @@ export default function StocksApp() {
       {triggered.length > 0 && (
         <ul className="mb-4 space-y-2">
           {triggered.map(a => (
-            <li key={a.id} className="flex items-center gap-3 rounded-2xl border border-indigo-300/25 bg-indigo-400/10 px-4 py-3">
-              <BellRing className="shrink-0 text-indigo-200" size={18} />
-              <Link className="min-w-0 flex-1 text-[13.5px] text-white" href={`/stocks/${a.symbol}`}>
-                <span className="font-semibold">{a.symbol}</span> {a.direction === 'above' ? 'rose above' : 'fell below'} {money(a.price)}
-                <span className="text-slate-400">
+            <li key={a.id} className="flex items-center gap-3 rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-3">
+              <BellRing className="shrink-0 text-indigo-600" size={18} />
+              <Link className="min-w-0 flex-1 text-[13.5px] text-slate-900" href={`/stocks/${a.symbol}`}>
+                <span className="font-semibold">{a.symbol}</span> {a.direction === 'above' ? 'rose above' : 'fell below'} {money(a.price, {currency: currencyOf(a.symbol)})}
+                <span className="text-slate-500">
                   {' '}
-                  ({money(a.triggeredPrice ?? 0)}, {ago(a.triggeredAt)})
+                  ({money(a.triggeredPrice ?? 0, {currency: currencyOf(a.symbol)})}, {ago(a.triggeredAt)})
                 </span>
               </Link>
-              <button aria-label="Dismiss alert" className="rounded-full p-1 text-slate-400 hover:bg-white/10 hover:text-white" onClick={() => dismissAlert(a)} type="button">
+              <button aria-label="Dismiss alert" className="rounded-full p-1 text-slate-500 hover:bg-white hover:text-slate-900" onClick={() => dismissAlert(a)} type="button">
                 <X size={16} />
               </button>
             </li>
@@ -276,183 +299,228 @@ export default function StocksApp() {
         </ul>
       )}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start">
-        {/* Portfolio summary */}
-        <section className={`${card} min-w-0 p-5 sm:p-6 lg:sticky lg:top-20`}>
-          <div className="flex items-start justify-between gap-3">
+      {!showPortfolio ? (
+        /* ─── Watchlist (the first page) ─── */
+        <>
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-[13px] text-slate-400">{account === 'All' ? 'Portfolio value' : `${account} value`}</p>
-              <p className="mt-1 text-[clamp(2rem,8vw,2.6rem)] font-semibold leading-none tracking-tight tabular-nums text-white">{money(sum.value, {currency: display})}</p>
-              <p className="mt-2 text-[14px]">
-                <Change value={sum.dayChange}>{money(sum.dayChange, {sign: true, currency: display})}</Change> <Change value={sum.dayChangePct} /> <span className="text-slate-500">today</span>
+              <h2 className="text-[22px] font-semibold tracking-tight text-slate-900">Watchlist</h2>
+              <p className="text-[13px] text-slate-500">
+                {watchRows.length} {watchRows.length === 1 ? 'stock' : 'stocks'}, trends over the past {trendRange === 'YTD' ? 'year to date' : trendRange}
               </p>
             </div>
-            <div className="w-[7.5rem] shrink-0">
-              <Segmented label="Show totals in" onChange={chooseDisplay} options={['CAD', 'USD'] as const} size="sm" value={display} />
+            <div className="flex items-center gap-2">
+              <button className={`${ghostBtn} hidden py-2 sm:inline-flex`} onClick={() => setAdding(true)} type="button">
+                <Plus size={16} /> Add stock
+              </button>
+              <button className={`${ghostBtn} py-2`} onClick={() => setShowPortfolio(true)} type="button">
+                <Eye size={16} /> Show portfolio
+              </button>
             </div>
           </div>
-          <div className="mt-4">
-            <PriceChart height={190} label="Value" label2="Invested" points={history} />
-          </div>
-          <div className="mt-3">
-            <Segmented label="Chart range" onChange={setRange} options={RANGES} size="sm" value={range} />
-          </div>
-          <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-white/[0.06] pt-4 text-[13px]">
-            <Stat label="Unrealised gain" value={<Change value={sum.gain}>{`${money(sum.gain, {sign: true, currency: display})} (${pct(sum.gainPct)})`}</Change>} />
-            <Stat label="Invested" value={money(sum.cost, {currency: display})} />
-            <Stat label="Realised gain" value={<Change value={sum.realized}>{money(sum.realized, {sign: true, currency: display})}</Change>} />
-            <Stat label="Dividends" value={money(sum.dividends, {currency: display})} />
-            <Stat label="Total return" value={<Change value={sum.totalReturn}>{money(sum.totalReturn, {sign: true, currency: display})}</Change>} />
-            <Stat label="Holdings" value={String(holdings.length)} />
-          </dl>
-          {mixed && (
-            <p className="mt-3 text-[11.5px] text-slate-500">
-              {rate ? `Totals in ${display === 'CAD' ? 'Canadian' : 'US'} dollars at US$1 = C$${rate.toFixed(4)}, also used for past values.` : 'Exchange rate not loaded yet, so amounts are added without converting.'}
-            </p>
-          )}
-          {accounts.length > 0 && (
-            <div className="mt-4 flex flex-wrap gap-2">
-              {['All', ...accounts].map(a => (
-                <button
-                  key={a}
-                  className={`rounded-full border px-3 py-1 text-[12.5px] font-medium ${a === account ? 'border-indigo-300/50 bg-indigo-400/15 text-white' : 'border-white/10 text-slate-400 hover:text-white'}`}
-                  onClick={() => setAccount(a)}
-                  type="button">
-                  {a === 'All' ? 'All accounts' : a}
-                </button>
-              ))}
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="w-full sm:w-[22rem]">
+              <Segmented label="Trend range" onChange={chooseTrend} options={TREND_RANGES} size="sm" value={trendRange} />
             </div>
-          )}
-          <div className="mt-5 hidden gap-2 sm:flex">
-            <button className={primaryBtn} onClick={() => setAdding(true)} type="button">
-              <Plus size={16} /> Add stock
-            </button>
-            <button className={ghostBtn} onClick={() => (setEditing(null), setTxnOpen(true))} type="button">
-              <Plus size={16} /> Add trade
-            </button>
-          </div>
-        </section>
-
-        {/* Lists */}
-        <section className={`${card} min-w-0 overflow-hidden`}>
-          <div className="border-b border-white/[0.06] p-3">
-            <Segmented
-              label="View"
-              onChange={setTab}
-              options={[
-                {value: 'watchlist', label: 'Watchlist'},
-                {value: 'holdings', label: 'Holdings'},
-                {value: 'activity', label: 'Activity'},
-                {value: 'allocation', label: 'Allocation'},
-              ]}
-              value={tab}
-            />
+            <label className="flex items-center gap-2 text-[12.5px] text-slate-500">
+              Sort
+              <select className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[13px] text-slate-700" onChange={e => setSort(e.target.value as typeof sort)} value={sort}>
+                <option value="mine">Date added</option>
+                <option value="az">A–Z</option>
+                <option value="change">Today’s change</option>
+                <option value="trend">Change over {trendRange}</option>
+                <option value="price">Price</option>
+              </select>
+            </label>
           </div>
 
-          {tab === 'holdings' && (
-            <div>
-              {holdings.length === 0 ? (
-                <Empty
-                  action={
-                    <button className={primaryBtn} onClick={() => (setEditing(null), setTxnOpen(true))} type="button">
-                      <Plus size={16} /> Add a trade
-                    </button>
-                  }
-                  text="Record what you bought (shares, price and date) to see value, gains and history here."
-                  title="No holdings yet"
-                />
-              ) : (
-                <>
-                  <div className="flex items-center justify-between px-4 pb-1 pt-3">
-                    <p className="text-[12px] text-slate-500">
-                      {holdings.length} {holdings.length === 1 ? 'stock' : 'stocks'}
-                    </p>
-                    <Segmented
-                      label="Show change"
-                      onChange={setShow}
-                      options={[
-                        {value: 'day', label: 'Today'},
-                        {value: 'total', label: 'Total'},
-                      ]}
-                      size="sm"
-                      value={show}
-                    />
-                  </div>
-                  <ul>
-                    {[...holdings]
-                      .sort((a, b) => b.disp.value - a.disp.value)
-                      .map(({item, pos, disp, cur}) => (
-                        <HoldingRow currency={cur} item={item} key={item.symbol} pos={pos} share={sum.value ? (disp.value / sum.value) * 100 : 0} show={show} />
-                      ))}
-                  </ul>
-                </>
-              )}
+          {watchRows.length === 0 ? (
+            <div className={card}>
+              <Empty
+                action={
+                  <button className={primaryBtn} onClick={() => setAdding(true)} type="button">
+                    <Plus size={16} /> Add a stock
+                  </button>
+                }
+                text="Search for a ticker or company to start following it."
+                title="Your watchlist is empty"
+              />
             </div>
-          )}
-
-          {tab === 'watchlist' && (
-            <div>
-              <div className="flex items-center justify-between gap-2 px-4 pb-1 pt-3">
-                <label className="flex items-center gap-2 text-[12px] text-slate-500">
-                  Sort
-                  <select
-                    className="rounded-lg border border-white/10 bg-[#0d1220] px-2 py-1 text-[12.5px] text-slate-200"
-                    onChange={e => setSort(e.target.value as typeof sort)}
-                    value={sort}>
-                    <option value="mine">Date added</option>
-                    <option value="az">A–Z</option>
-                    <option value="change">Today’s change</option>
-                    <option value="price">Price</option>
-                  </select>
-                </label>
-                <button className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-indigo-200 hover:text-white" onClick={() => setAdding(true)} type="button">
-                  <Plus size={14} /> Add stock
-                </button>
-              </div>
-              <ul>
-                {watchRows.map(({item, spark}) => (
-                  <WatchRow item={item} key={item.symbol} spark={spark} />
+          ) : wide ? (
+            <div className="grid grid-cols-[minmax(0,1fr)_17.5rem] items-start gap-5">
+              <ul className="grid grid-cols-2 gap-4 xl:grid-cols-3">
+                {watchRows.map(r => (
+                  <TrendCard key={r.item.symbol} change={r.trendChange} item={r.item} points={r.trend} range={trendRange} />
                 ))}
               </ul>
-              {watchRows.length === 0 && <Empty text="Search for a ticker or company to start following it." title="Your watchlist is empty" />}
+              <Movers range={trendRange} rows={watchRows.map(r => ({symbol: r.item.symbol, change: r.trendChange}))} />
             </div>
+          ) : (
+            <ul className={`${card} divide-y divide-slate-100 overflow-hidden`}>
+              {watchRows.map(r => (
+                <WatchRow change={r.trendChange} item={r.item} key={r.item.symbol} range={trendRange} spark={r.trend.map(p => p.y)} />
+              ))}
+            </ul>
           )}
-
-          {tab === 'activity' && (
+        </>
+      ) : (
+        /* ─── Portfolio (only after "Show portfolio") ─── */
+        <>
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <div className="flex items-center justify-between px-4 pb-1 pt-3">
-                <p className="text-[12px] text-slate-500">{txns.length} trades</p>
-                <div className="flex gap-3">
-                  {data.transactions.length > 0 && (
-                    <button className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-slate-300 hover:text-white" onClick={exportCsv} type="button">
-                      <Download size={14} /> Export CSV
-                    </button>
-                  )}
-                  <button className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-indigo-200 hover:text-white" onClick={() => (setEditing(null), setTxnOpen(true))} type="button">
-                    <Plus size={14} /> Add trade
-                  </button>
+              <h2 className="text-[22px] font-semibold tracking-tight text-slate-900">Portfolio</h2>
+              <p className="text-[13px] text-slate-500">Hidden again when you leave this page.</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button className={`${ghostBtn} hidden py-2 sm:inline-flex`} onClick={openTrade} type="button">
+                <Plus size={16} /> Add trade
+              </button>
+              <button className={`${ghostBtn} py-2`} onClick={() => setShowPortfolio(false)} type="button">
+                <EyeOff size={16} /> Hide portfolio
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-start">
+            <section className={`${card} min-w-0 p-5 sm:p-6 lg:sticky lg:top-20`}>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[13px] text-slate-500">{account === 'All' ? 'Portfolio value' : `${account} value`}</p>
+                  <p className="mt-1 text-[clamp(2rem,8vw,2.6rem)] font-semibold leading-none tracking-tight tabular-nums text-slate-900">{money(sum.value, {currency: display})}</p>
+                  <p className="mt-2 text-[14px]">
+                    <Change value={sum.dayChange}>{money(sum.dayChange, {sign: true, currency: display})}</Change> <Change value={sum.dayChangePct} /> <span className="text-slate-500">today</span>
+                  </p>
+                </div>
+                <div className="w-[7.5rem] shrink-0">
+                  <Segmented label="Show totals in" onChange={chooseDisplay} options={['CAD', 'USD'] as const} size="sm" value={display} />
                 </div>
               </div>
-              {txns.length === 0 ? (
-                <Empty text="Buys, sells, dividends and splits you record appear here." title="No trades yet" />
-              ) : (
-                <ActivityList onDelete={deleteTxn} onEdit={t => (setEditing(t), setTxnOpen(true))} txns={txns} />
+              <div className="mt-4">
+                <PriceChart axes={wide} currency={display} height={wide ? 260 : 190} label="Value" label2="Invested" points={history} />
+              </div>
+              <div className="mt-3">
+                <Segmented label="Chart range" onChange={setRange} options={RANGES} size="sm" value={range} />
+              </div>
+              <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-slate-100 pt-4 text-[13px] sm:grid-cols-3">
+                <Stat label="Unrealised gain" value={<Change value={sum.gain}>{`${money(sum.gain, {sign: true, currency: display})} (${pct(sum.gainPct)})`}</Change>} />
+                <Stat label="Invested" value={money(sum.cost, {currency: display})} />
+                <Stat label="Realised gain" value={<Change value={sum.realized}>{money(sum.realized, {sign: true, currency: display})}</Change>} />
+                <Stat label="Dividends" value={money(sum.dividends, {currency: display})} />
+                <Stat label="Total return" value={<Change value={sum.totalReturn}>{money(sum.totalReturn, {sign: true, currency: display})}</Change>} />
+                <Stat label="Holdings" value={String(holdings.length)} />
+              </dl>
+              {mixed && (
+                <p className="mt-3 text-[11.5px] text-slate-500">
+                  {rate ? `Totals in ${display === 'CAD' ? 'Canadian' : 'US'} dollars at US$1 = C$${rate.toFixed(4)}, also used for past values.` : 'Exchange rate not loaded yet, so amounts are added without converting.'}
+                </p>
               )}
-            </div>
-          )}
+              {accounts.length > 0 && (
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {['All', ...accounts].map(a => (
+                    <button
+                      key={a}
+                      className={`rounded-full border px-3 py-1 text-[12.5px] font-medium ${a === account ? 'border-indigo-300 bg-indigo-50 text-indigo-900' : 'border-slate-200 text-slate-500 hover:text-slate-900'}`}
+                      onClick={() => setAccount(a)}
+                      type="button">
+                      {a === 'All' ? 'All accounts' : a}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
 
-          {tab === 'allocation' && <Allocation currency={display} rows={holdings.map(r => ({item: r.item, pos: r.disp}))} total={sum.value} />}
-        </section>
-      </div>
+            <section className={`${card} min-w-0 overflow-hidden`}>
+              <div className="border-b border-slate-100 p-3">
+                <Segmented
+                  label="View"
+                  onChange={setTab}
+                  options={[
+                    {value: 'holdings', label: 'Holdings'},
+                    {value: 'activity', label: 'Activity'},
+                    {value: 'allocation', label: 'Allocation'},
+                  ]}
+                  value={tab}
+                />
+              </div>
+
+              {tab === 'holdings' && (
+                <div>
+                  {holdings.length === 0 ? (
+                    <Empty
+                      action={
+                        <button className={primaryBtn} onClick={openTrade} type="button">
+                          <Plus size={16} /> Add a trade
+                        </button>
+                      }
+                      text="Record what you bought (shares, price and date) to see value, gains and history here."
+                      title="No holdings yet"
+                    />
+                  ) : (
+                    <>
+                      <div className="flex items-center justify-between px-4 pb-1 pt-3">
+                        <p className="text-[12px] text-slate-500">
+                          {holdings.length} {holdings.length === 1 ? 'stock' : 'stocks'}
+                        </p>
+                        <Segmented
+                          label="Show change"
+                          onChange={setShow}
+                          options={[
+                            {value: 'day', label: 'Today'},
+                            {value: 'total', label: 'Total'},
+                          ]}
+                          size="sm"
+                          value={show}
+                        />
+                      </div>
+                      <ul>
+                        {[...holdings]
+                          .sort((a, b) => b.disp.value - a.disp.value)
+                          .map(({item, pos, disp, cur}) => (
+                            <HoldingRow currency={cur} item={item} key={item.symbol} pos={pos} share={sum.value ? (disp.value / sum.value) * 100 : 0} show={show} />
+                          ))}
+                      </ul>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {tab === 'activity' && (
+                <div>
+                  <div className="flex items-center justify-between px-4 pb-1 pt-3">
+                    <p className="text-[12px] text-slate-500">{txns.length} trades</p>
+                    <div className="flex gap-3">
+                      {data.transactions.length > 0 && (
+                        <button className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-slate-600 hover:text-slate-900" onClick={exportCsv} type="button">
+                          <Download size={14} /> Export CSV
+                        </button>
+                      )}
+                      <button className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-indigo-700 hover:text-indigo-900" onClick={openTrade} type="button">
+                        <Plus size={14} /> Add trade
+                      </button>
+                    </div>
+                  </div>
+                  {txns.length === 0 ? (
+                    <Empty text="Buys, sells, dividends and splits you record appear here." title="No trades yet" />
+                  ) : (
+                    <ActivityList onDelete={deleteTxn} onEdit={t => (setEditing(t), setTxnOpen(true))} txns={txns} />
+                  )}
+                </div>
+              )}
+
+              {tab === 'allocation' && <Allocation currency={display} rows={holdings.map(r => ({item: r.item, pos: r.disp}))} total={sum.value} />}
+            </section>
+          </div>
+        </>
+      )}
 
       {/* Phone: floating add button */}
       <div className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-5 z-40 sm:hidden">
         {fabOpen && (
           <div className="mb-3 flex flex-col items-end gap-2">
-            <button className="rounded-full border border-white/10 bg-[#1a2135] px-4 py-2.5 text-[14px] font-semibold text-white shadow-xl" onClick={() => (setFabOpen(false), setAdding(true))} type="button">
+            <button className="rounded-full border border-slate-200 bg-white px-4 py-2.5 text-[14px] font-semibold text-slate-900 shadow-xl" onClick={() => (setFabOpen(false), setAdding(true))} type="button">
               Add stock
             </button>
-            <button className="rounded-full border border-white/10 bg-[#1a2135] px-4 py-2.5 text-[14px] font-semibold text-white shadow-xl" onClick={() => (setFabOpen(false), setEditing(null), setTxnOpen(true))} type="button">
+            <button className="rounded-full border border-slate-200 bg-white px-4 py-2.5 text-[14px] font-semibold text-slate-900 shadow-xl" onClick={() => (setFabOpen(false), openTrade())} type="button">
               Add trade
             </button>
           </div>
@@ -460,7 +528,7 @@ export default function StocksApp() {
         <button
           aria-expanded={fabOpen}
           aria-label="Add"
-          className="ml-auto flex h-14 w-14 items-center justify-center rounded-full bg-indigo-400 text-[#0b0f1d] shadow-[0_10px_30px_rgba(139,156,255,0.4)]"
+          className="ml-auto flex h-14 w-14 items-center justify-center rounded-full bg-indigo-600 text-white shadow-[0_10px_30px_rgba(79,70,229,0.35)]"
           onClick={() => setFabOpen(o => !o)}
           type="button">
           <Plus className={`transition-transform ${fabOpen ? 'rotate-45' : ''}`} size={24} />
@@ -472,7 +540,7 @@ export default function StocksApp() {
         onAdded={s => {
           setAdding(false);
           toast(`${s} added`);
-          setTab('watchlist');
+          setShowPortfolio(false);
           load();
         }}
         onClose={() => setAdding(false)}
@@ -495,7 +563,7 @@ export default function StocksApp() {
         last={last}
         onChanged={mode => {
           setData(d => (d ? {...d, source: {...d.source, mode}} : d));
-          toast(mode === 'auto' ? 'Prices: automatic' : mode === 'finnhub' ? 'Prices: Finnhub only' : 'Prices: Tiingo only');
+          toast(`Prices: ${MODE_LABEL[mode] ?? mode}`);
           load();
         }}
         onClose={() => setSourceOpen(false)}
@@ -510,17 +578,17 @@ export default function StocksApp() {
 
 function Shell({children, actions}: {children: React.ReactNode; actions?: React.ReactNode}) {
   return (
-    <div className="min-h-[100svh] bg-[#070a14] font-sans text-slate-200">
-      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#070a14]/85 backdrop-blur-xl">
-        <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 sm:px-6">
-          <Link aria-label="Home" className="rounded-full p-1.5 text-slate-400 hover:bg-white/10 hover:text-white" href="/">
+    <div className="min-h-[100svh] bg-[#f3f5f8] font-sans text-slate-700">
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-[#f3f5f8]/85 backdrop-blur-xl">
+        <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4 sm:px-6">
+          <Link aria-label="Home" className="rounded-full p-1.5 text-slate-500 hover:bg-slate-900/[0.06] hover:text-slate-900" href="/">
             <Home size={18} />
           </Link>
-          <h1 className="text-[17px] font-semibold text-white">Stocks</h1>
+          <h1 className="text-[17px] font-semibold text-slate-900">Stocks</h1>
           <div className="ml-auto flex items-center gap-2">{actions}</div>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 pb-28 pt-4 sm:px-6 sm:pb-12 sm:pt-6">{children}</main>
+      <main className="mx-auto max-w-7xl px-4 pb-28 pt-5 sm:px-6 sm:pb-12 sm:pt-7">{children}</main>
     </div>
   );
 }
@@ -529,7 +597,7 @@ function Stat({label, value}: {label: string; value: React.ReactNode}) {
   return (
     <div>
       <dt className="text-[12px] text-slate-500">{label}</dt>
-      <dd className="mt-0.5 font-medium tabular-nums text-slate-100">{value}</dd>
+      <dd className="mt-0.5 font-medium tabular-nums text-slate-800">{value}</dd>
     </div>
   );
 }
@@ -537,26 +605,105 @@ function Stat({label, value}: {label: string; value: React.ReactNode}) {
 function Empty({title, text, action}: {title: string; text: string; action?: React.ReactNode}) {
   return (
     <div className="px-6 py-12 text-center">
-      <p className="text-[15px] font-semibold text-white">{title}</p>
-      <p className="mx-auto mt-1 max-w-xs text-[13px] text-slate-400">{text}</p>
+      <p className="text-[15px] font-semibold text-slate-900">{title}</p>
+      <p className="mx-auto mt-1 max-w-xs text-[13px] text-slate-500">{text}</p>
       {action && <div className="mt-4">{action}</div>}
     </div>
+  );
+}
+
+/** Desktop watchlist card: price, today's move and a trend chart for the chosen range */
+function TrendCard({item, points, change, range}: {item: OverviewItem; points: ChartPoint[]; change: number | null; range: TrendRange}) {
+  const currency = currencyOf(item.symbol);
+  const active = item.alerts.filter(a => !a.triggeredAt).length;
+  const ys = points.map(p => p.y);
+  return (
+    <li className="min-w-0">
+      <Link
+        className={`${card} block p-4 transition hover:border-slate-300 hover:shadow-[0_6px_20px_rgba(15,23,42,0.07)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500`}
+        href={`/stocks/${item.symbol}`}>
+        <div className="flex items-start gap-3">
+          <Logo size={34} src={item.logo} symbol={item.symbol} />
+          <div className="min-w-0 flex-1">
+            <p className="flex items-center gap-1.5 text-[15px] font-semibold leading-tight text-slate-900">
+              {item.symbol}
+              {active > 0 && <BellRing aria-label={`${active} alert${active > 1 ? 's' : ''} set`} className="text-indigo-600" size={12} />}
+            </p>
+            <p className="truncate text-[12.5px] text-slate-500">{item.name ?? '—'}</p>
+          </div>
+          <div className="text-right">
+            <p className="text-[15px] font-semibold leading-tight tabular-nums text-slate-900">{item.quote ? money(item.quote.c, {currency}) : '—'}</p>
+            <p className="text-[12.5px]">
+              <Change value={item.quote?.dp ?? null} /> <span className="text-slate-400">today</span>
+            </p>
+          </div>
+        </div>
+        <div className="mt-3">
+          <PriceChart compact currency={currency} height={96} points={points} />
+        </div>
+        <div className="mt-2 flex items-baseline justify-between text-[12px] tabular-nums">
+          <span>
+            <span className="text-slate-500">{range} </span>
+            <Change value={change} />
+          </span>
+          {ys.length > 1 && (
+            <span className="text-slate-400">
+              {money(Math.min(...ys), {currency})} – {money(Math.max(...ys), {currency})}
+            </span>
+          )}
+        </div>
+      </Link>
+    </li>
+  );
+}
+
+/** Desktop: every watched stock ranked by its move over the chosen range */
+function Movers({rows, range}: {rows: {symbol: string; change: number | null}[]; range: TrendRange}) {
+  const list = rows.filter((r): r is {symbol: string; change: number} => r.change != null).sort((a, b) => b.change - a.change);
+  const max = Math.max(1, ...list.map(r => Math.abs(r.change)));
+  return (
+    <aside className={`${card} sticky top-20 p-4`}>
+      <h3 className="text-[14px] font-semibold text-slate-900">Biggest moves, {range}</h3>
+      <p className="mt-0.5 text-[12px] text-slate-500">Best to worst over the range.</p>
+      <ul className="mt-3 space-y-1">
+        {list.map(r => (
+          <li key={r.symbol}>
+            <Link className="grid grid-cols-[4.2rem_minmax(0,1fr)_3.6rem] items-center gap-2 rounded-lg px-1.5 py-1 text-[12.5px] hover:bg-slate-50" href={`/stocks/${r.symbol}`}>
+              <span className="truncate font-semibold text-slate-800">{r.symbol}</span>
+              <span className="relative h-2">
+                <span className="absolute inset-y-0 left-1/2 w-px bg-slate-200" />
+                <span
+                  className="absolute inset-y-0 rounded-sm"
+                  style={{
+                    background: r.change >= 0 ? '#0a8754' : '#d1344b',
+                    left: r.change >= 0 ? '50%' : `${50 - (Math.abs(r.change) / max) * 50}%`,
+                    width: `${(Math.abs(r.change) / max) * 50}%`,
+                  }}
+                />
+              </span>
+              <span className={`text-right font-medium tabular-nums ${tone(r.change)}`}>{pct(r.change)}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {list.length === 0 && <p className="mt-3 text-[12.5px] text-slate-500">Not enough price history yet.</p>}
+    </aside>
   );
 }
 
 function HoldingRow({item, pos, show, share, currency}: {item: OverviewItem; pos: Position; show: 'day' | 'total'; share: number; currency: Currency}) {
   return (
     <li>
-      <Link className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-white/[0.03] focus-visible:bg-white/[0.05] focus-visible:outline-none" href={`/stocks/${item.symbol}`}>
+      <Link className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-slate-50 focus-visible:bg-slate-100 focus-visible:outline-none" href={`/stocks/${item.symbol}`}>
         <Logo size={38} src={item.logo} symbol={item.symbol} />
         <div className="min-w-0 flex-1">
-          <p className="text-[15px] font-semibold text-white">{item.symbol}</p>
-          <p className="truncate text-[12.5px] text-slate-400">
+          <p className="text-[15px] font-semibold text-slate-900">{item.symbol}</p>
+          <p className="truncate text-[12.5px] text-slate-500">
             {num(pos.shares, 4)} sh · avg {money(pos.avgCost, {currency})} · {share.toFixed(1)}%
           </p>
         </div>
         <div className="text-right">
-          <p className="text-[15px] font-semibold tabular-nums text-white">{money(pos.value, {currency})}</p>
+          <p className="text-[15px] font-semibold tabular-nums text-slate-900">{money(pos.value, {currency})}</p>
           {show === 'day' ? (
             <p className="text-[12.5px]">
               <Change value={pos.dayChange}>{money(pos.dayChange, {sign: true, currency})}</Change> <Change value={item.quote?.dp ?? 0} />
@@ -572,22 +719,24 @@ function HoldingRow({item, pos, show, share, currency}: {item: OverviewItem; pos
   );
 }
 
-function WatchRow({item, spark}: {item: OverviewItem; spark: number[]}) {
+function WatchRow({item, spark, change, range}: {item: OverviewItem; spark: number[]; change: number | null; range: TrendRange}) {
   const active = item.alerts.filter(a => !a.triggeredAt).length;
   return (
     <li>
-      <Link className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-white/[0.03] focus-visible:bg-white/[0.05] focus-visible:outline-none" href={`/stocks/${item.symbol}`}>
+      <Link className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-slate-50 focus-visible:bg-slate-100 focus-visible:outline-none" href={`/stocks/${item.symbol}`}>
         <Logo size={38} src={item.logo} symbol={item.symbol} />
         <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-1.5 text-[15px] font-semibold text-white">
+          <p className="flex items-center gap-1.5 text-[15px] font-semibold text-slate-900">
             {item.symbol}
-            {active > 0 && <BellRing aria-label={`${active} alert${active > 1 ? 's' : ''} set`} className="text-indigo-300" size={12} />}
+            {active > 0 && <BellRing aria-label={`${active} alert${active > 1 ? 's' : ''} set`} className="text-indigo-600" size={12} />}
           </p>
-          <p className="truncate text-[12.5px] text-slate-400">{item.name ?? '—'}</p>
+          <p className="truncate text-[12.5px] text-slate-500">
+            {range} <Change value={change} />
+          </p>
         </div>
         <Spark points={spark} />
         <div className="w-[5.4rem] text-right">
-          <p className="text-[15px] font-semibold tabular-nums text-white">{item.quote ? money(item.quote.c, {currency: currencyOf(item.symbol)}) : '—'}</p>
+          <p className="text-[15px] font-semibold tabular-nums text-slate-900">{item.quote ? money(item.quote.c, {currency: currencyOf(item.symbol)}) : '—'}</p>
           <div className="mt-0.5">
             <Change pill value={item.quote?.dp ?? null} />
           </div>
@@ -618,12 +767,12 @@ function ActivityList({txns, onEdit, onDelete}: {txns: Txn[]; onEdit: (t: Txn) =
                 <li key={t.id} className="group flex items-center gap-3 px-4 py-2.5">
                   <span
                     className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[11px] font-bold ${
-                      t.type === 'buy' ? 'bg-indigo-400/15 text-indigo-200' : t.type === 'sell' ? 'bg-amber-300/15 text-amber-200' : t.type === 'dividend' ? 'bg-[#3ddc97]/15 text-[#3ddc97]' : 'bg-white/10 text-slate-300'
+                      t.type === 'buy' ? 'bg-indigo-50 text-indigo-700' : t.type === 'sell' ? 'bg-amber-100 text-amber-800' : t.type === 'dividend' ? 'bg-[#0a8754]/10 text-[#0a8754]' : 'bg-slate-100 text-slate-600'
                     }`}>
                     {t.type === 'buy' ? 'B' : t.type === 'sell' ? 'S' : t.type === 'dividend' ? 'D' : '÷'}
                   </span>
                   <Link className="min-w-0 flex-1" href={`/stocks/${t.symbol}`}>
-                    <p className="text-[14px] text-white">
+                    <p className="text-[14px] text-slate-900">
                       {label[t.type]} <span className="font-semibold">{t.symbol}</span>
                     </p>
                     <p className="truncate text-[12px] text-slate-500">
@@ -633,12 +782,12 @@ function ActivityList({txns, onEdit, onDelete}: {txns: Txn[]; onEdit: (t: Txn) =
                       {t.notes ? ` · ${t.notes}` : ''}
                     </p>
                   </Link>
-                  {t.type !== 'split' && <p className={`text-[14px] font-medium tabular-nums ${t.type === 'buy' ? 'text-slate-200' : tone(1)}`}>{t.type === 'buy' ? money(-amount, {currency}) : money(amount, {sign: true, currency})}</p>}
+                  {t.type !== 'split' && <p className={`text-[14px] font-medium tabular-nums ${t.type === 'buy' ? 'text-slate-700' : tone(1)}`}>{t.type === 'buy' ? money(-amount, {currency}) : money(amount, {sign: true, currency})}</p>}
                   <div className="flex shrink-0 gap-0.5">
-                    <button aria-label="Edit trade" className="rounded-lg p-1.5 text-slate-500 hover:bg-white/10 hover:text-white" onClick={() => onEdit(t)} type="button">
+                    <button aria-label="Edit trade" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900" onClick={() => onEdit(t)} type="button">
                       <Pencil size={14} />
                     </button>
-                    <button aria-label="Delete trade" className="rounded-lg p-1.5 text-slate-500 hover:bg-[#ff6b81]/15 hover:text-[#ff6b81]" onClick={() => onDelete(t)} type="button">
+                    <button aria-label="Delete trade" className="rounded-lg p-1.5 text-slate-500 hover:bg-[#d1344b]/10 hover:text-[#d1344b]" onClick={() => onDelete(t)} type="button">
                       <Trash2 size={14} />
                     </button>
                   </div>
@@ -685,7 +834,7 @@ function Allocation({rows, total, currency}: {rows: {item: OverviewItem; pos: Po
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
           <p className="text-[12px] text-slate-500">Total</p>
-          <p className="text-[17px] font-semibold tabular-nums text-white">{money(total, {compact: true, currency})}</p>
+          <p className="text-[17px] font-semibold tabular-nums text-slate-900">{money(total, {compact: true, currency})}</p>
         </div>
       </div>
       <ul className="mt-4 space-y-2.5">
@@ -694,15 +843,15 @@ function Allocation({rows, total, currency}: {rows: {item: OverviewItem; pos: Po
           return (
             <li key={s.name}>
               <div className="flex items-center justify-between text-[13px]">
-                <span className="flex items-center gap-2 text-slate-200">
+                <span className="flex items-center gap-2 text-slate-700">
                   <span className="h-2.5 w-2.5 rounded-full" style={{background: PIE[i % PIE.length]}} />
                   {s.name}
                 </span>
-                <span className="tabular-nums text-slate-400">
-                  {money(s.value, {currency})} · <span className="text-white">{share.toFixed(1)}%</span>
+                <span className="tabular-nums text-slate-500">
+                  {money(s.value, {currency})} · <span className="text-slate-900">{share.toFixed(1)}%</span>
                 </span>
               </div>
-              <div className="mt-1 h-1 rounded-full bg-white/[0.06]">
+              <div className="mt-1 h-1 rounded-full bg-slate-100">
                 <div className="h-1 rounded-full" style={{width: `${share}%`, background: PIE[i % PIE.length]}} />
               </div>
             </li>
