@@ -20,6 +20,9 @@ const TRUSTED_EMAILS: Set<string> = new Set([
     : []),
 ]);
 
+/** Trusted accounts get every feature, whatever their saved permissions say. */
+export const isTrustedEmail = (email: string) => TRUSTED_EMAILS.has(email.trim().toLowerCase());
+
 const ALL_PERMISSIONS = {
   googleApiEnabled: true,
   openAiApiEnabled: true,
