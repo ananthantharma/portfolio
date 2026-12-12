@@ -20,7 +20,7 @@ export async function POST(req: Request) {
   if (error) return error;
   const email = session.user!.email!;
   const body = await req.json().catch(() => ({}));
-  if ((await listTokens(email)).length >= 10) return NextResponse.json({error: 'You already have 10 tokens. Revoke one first.'}, {status: 400});
+  if ((await listTokens(email)).filter(t => t.kind !== 'oauth').length >= 10) return NextResponse.json({error: 'You already have 10 tokens. Revoke one first.'}, {status: 400});
   const made = await createToken(email, typeof body?.name === 'string' ? body.name : 'Claude');
   return NextResponse.json(made, {status: 201, headers: {'Cache-Control': 'no-store'}});
 }

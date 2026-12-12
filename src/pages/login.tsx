@@ -12,9 +12,13 @@ export default function Login() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
+  // Where to go after signing in: only a page on this site (e.g. the AI-app approval screen)
+  const raw = typeof router.query.callbackUrl === 'string' ? router.query.callbackUrl : '';
+  const next = raw.startsWith('/') && !raw.startsWith('//') && !raw.startsWith('/\\') ? raw : '/dashboard';
+
   useEffect(() => {
-    if (session) router.push('/dashboard');
-  }, [session, router]);
+    if (session && router.isReady) window.location.href = next;
+  }, [session, next, router.isReady]);
 
   const handleCredentialsSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,7 +35,7 @@ export default function Login() {
       } else {
         // Force a full page navigation so the new JWT session cookie is
         // picked up cleanly by the dashboard.
-        window.location.href = '/dashboard';
+        window.location.href = next;
       }
     } catch {
       setError('Something went wrong. Please try again.');
@@ -76,7 +80,7 @@ export default function Login() {
               if (bridge?.signInWithGoogle) {
                 bridge.signInWithGoogle();
               } else {
-                void signIn('google');
+                void signIn('google', {callbackUrl: next});
               }
             }}>
             <img alt="Google" className="mr-2 h-5 w-5" src="https://www.svgrepo.com/show/475656/google-color.svg" />

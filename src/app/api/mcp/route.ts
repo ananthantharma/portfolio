@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {NextResponse} from 'next/server';
 
+import {originOf} from '@/lib/mcp/oauth';
 import {logCall, userForToken} from '@/lib/mcp/store';
 import {ToolError, TOOLS} from '@/lib/mcp/tools';
 import {checkRateLimit} from '@/lib/rate-limit';
@@ -26,8 +27,14 @@ type Msg = {jsonrpc?: string; id?: string | number | null; method?: string; para
 const reply = (id: Msg['id'], result: unknown) => ({jsonrpc: '2.0', id, result});
 const failure = (id: Msg['id'], code: number, message: string) => ({jsonrpc: '2.0', id: id ?? null, error: {code, message}});
 
-const unauthorized = (message: string) =>
-  NextResponse.json(failure(null, -32001, message), {status: 401, headers: {'WWW-Authenticate': 'Bearer realm="mcp", error="invalid_token"'}});
+// Points OAuth apps (Gemini, Claude) at the sign-in metadata (RFC 9728)
+const unauthorized = (req: Request, message: string, hadToken: boolean) =>
+  NextResponse.json(failure(null, -32001, message), {
+    status: 401,
+    headers: {
+      'WWW-Authenticate': `Bearer realm="mcp", resource_metadata="${originOf(req.headers)}/.well-known/oauth-protected-resource/api/mcp"${hadToken ? ', error="invalid_token"' : ''}`,
+    },
+  });
 
 async function handle(msg: Msg, who: {userEmail: string; tokenId: string}) {
   const {id, method, params} = msg;
@@ -73,8 +80,8 @@ async function handle(msg: Msg, who: {userEmail: string; tokenId: string}) {
 
 export async function POST(req: Request) {
   const header = req.headers.get('authorization') || '';
-  const token = header.match(/^Bearer\s+(\S+)$/i)?.[1] || req.headers.get('x-api-key') || '';
-  if (!token) return unauthorized('Add your personal token as "Authorization: Bearer <token>". Make one at /connect-claude.');
+  const token = (header.match(/^(?:Bearer\s+)?(qtp_\S+)$/i)?.[1] || req.headers.get('x-api-key') || '').trim(); // with or without "Bearer "
+  if (!token) return unauthorized(req, 'Add your personal token as "Authorization: Bearer <token>". Make one at /connect-claude.', false);
   let who: Awaited<ReturnType<typeof userForToken>>;
   try {
     who = await userForToken(token.trim());
@@ -82,7 +89,7 @@ export async function POST(req: Request) {
     console.error('MCP token check failed:', e);
     return NextResponse.json(failure(null, -32603, 'The site could not check your token right now. Try again in a moment.'), {status: 503, headers: {'Retry-After': '5'}});
   }
-  if (!who) return unauthorized('This token is not valid or was revoked. Make a new one at /connect-claude.');
+  if (!who) return unauthorized(req, 'This token is not valid, has expired or was revoked.', true);
 
   const caller = who;
   const limit = checkRateLimit(`mcp:${caller.tokenId}`, 120, 60_000);

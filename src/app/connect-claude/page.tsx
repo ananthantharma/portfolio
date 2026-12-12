@@ -10,7 +10,7 @@ import React, {useCallback, useEffect, useState} from 'react';
  * bookmarks and contacts through /api/mcp.
  */
 
-type TokenInfo = {id: string; name: string; hint: string; createdAt: string; lastUsedAt: string | null};
+type TokenInfo = {id: string; name: string; hint: string; createdAt: string; lastUsedAt: string | null; kind?: 'oauth'};
 type CallInfo = {tool: string; summary: string; ok: boolean; error?: string; at: string};
 
 const CAN = [
@@ -95,7 +95,7 @@ export default function ConnectClaudePage() {
     }
   };
   const revoke = async (t: TokenInfo) => {
-    if (!confirm(`Revoke “${t.name}” (…${t.hint})?\n\nAnything using it, like your Claude connector, stops working straight away.`)) return;
+    if (!confirm(`${t.kind === 'oauth' ? 'Disconnect' : 'Revoke'} “${t.name}”${t.hint ? ` (…${t.hint})` : ''}?\n\nAnything using it stops working straight away.`)) return;
     const res = await fetch(`/api/mcp-tokens/${t.id}`, {method: 'DELETE'});
     if (!res.ok) setError('Could not revoke the token');
     await load();
@@ -142,7 +142,7 @@ export default function ConnectClaudePage() {
                 <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
                 Copy this now. It won’t be shown again. Anyone with it can read and add to your notes and tasks, so don’t share it.
               </p>
-              <CopyField label="Header value (paste into Claude)" value={`Bearer ${fresh}`} secret />
+              <CopyField label="Your token (paste into Claude as the API key)" value={fresh} secret />
               <button type="button" onClick={() => setFresh(null)} className="text-[12.5px] font-semibold text-stone-500 hover:text-stone-800">
                 I’ve copied it
               </button>
@@ -174,10 +174,14 @@ export default function ConnectClaudePage() {
           </h2>
           <ol className="mt-3 list-decimal space-y-2 pl-5 text-[13.5px] leading-relaxed text-stone-700">
             <li>
-              On <b>claude.ai</b> (or the desktop app), open <b>Settings → Connectors</b> and choose <b>Add custom connector</b>.
+              On <b>claude.ai</b> or the Claude desktop app, open <b>Customize → Connectors</b>{' '}
+              <a className="text-[#c2603f] underline" href="https://claude.ai/customize/connectors" rel="noreferrer" target="_blank">
+                (open it)
+              </a>
+              , click <b>+ Add</b> and choose <b>Add custom connector</b> (on some accounts: <b>Add → Custom → Web</b>).
             </li>
             <li>
-              Name it something like <b>My workspace</b>, and paste this as the server URL:
+              Paste this as the server URL and click <b>Continue</b>:
             </li>
           </ol>
           <div className="mt-2 pl-5">
@@ -185,15 +189,31 @@ export default function ConnectClaudePage() {
           </div>
           <ol start={3} className="mt-3 list-decimal space-y-2 pl-5 text-[13.5px] leading-relaxed text-stone-700">
             <li>
-              For sign-in, pick the option to send a <b>request header</b> instead of signing in. Header name <code className="rounded bg-stone-100 px-1">Authorization</code>, value{' '}
-              <code className="rounded bg-stone-100 px-1">Bearer qtp_…</code> (the value you copied in step 1, including “Bearer ”). If Claude offers “Send as: Authorization: Bearer”, paste just the
-              token without “Bearer ”.
+              Name it something like <b>My workspace</b>. For <b>Sign-in method</b> choose <b>API key</b>, set <b>Send as</b> to <b>Authorization: Bearer</b>, and paste the token from step 1 (
+              <code className="rounded bg-stone-100 px-1">qtp_…</code>). Click <b>Add</b>.
             </li>
             <li>
-              Save. In a chat, turn the connector on from the <b>+</b> / tools menu, then ask things like “what tasks are due this week?” or “create a note in my Acme notebook summarising this”.
+              In a chat, click <b>+</b> (bottom left) → <b>Connectors</b> and switch it on, then ask things like “what tasks are due this week?” or “create a note in my Acme notebook summarising this”.
             </li>
           </ol>
-          <p className="mt-3 pl-5 text-[12px] text-stone-500">Connectors you add on the web also show up in the Claude phone app.</p>
+          <p className="mt-3 pl-5 text-[12px] text-stone-500">Add it on the web or desktop; it then shows up in the Claude phone app too. Don’t see “Add”? On a Team or Enterprise (work) account only the organisation’s owner can add custom connectors, under Organization settings → Connectors.</p>
+        </section>
+
+        {/* Gemini / OAuth */}
+        <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-stone-200">
+          <h2 className="text-[15px] font-bold">Gemini (or any app that signs in with OAuth)</h2>
+          <ol className="mt-3 list-decimal space-y-2 pl-5 text-[13.5px] leading-relaxed text-stone-700">
+            <li>
+              In the Gemini web app, add a custom connector (<b>Connect to an MCP server</b>) and paste the server URL above.
+            </li>
+            <li>
+              Leave <b>Client ID</b> and <b>Client secret</b> empty (clear them if your browser filled them in) and click <b>Next</b>.
+            </li>
+            <li>
+              Sign in to this site if asked, check the app’s name, and click <b>Allow</b>. No token to copy: it shows up below as “signed in”.
+            </li>
+          </ol>
+          <p className="mt-3 text-[12px] text-stone-500">Claude can connect this way too: add the connector with sign-in method <b>OAuth</b> instead of API key.</p>
         </section>
 
         {/* What it can do */}
@@ -225,7 +245,12 @@ export default function ConnectClaudePage() {
                   <KeyRound className="h-4 w-4 flex-shrink-0 text-stone-400" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[13.5px] font-semibold">
-                      {t.name} <span className="font-mono text-[12px] font-normal text-stone-400">…{t.hint}</span>
+                      {t.name}{' '}
+                      {t.kind === 'oauth' ? (
+                        <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-sky-700">signed in</span>
+                      ) : (
+                        <span className="font-mono text-[12px] font-normal text-stone-400">…{t.hint}</span>
+                      )}
                     </p>
                     <p className="text-[11.5px] text-stone-500">
                       Made {when(t.createdAt)} · last used {when(t.lastUsedAt)}
