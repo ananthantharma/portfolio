@@ -667,9 +667,12 @@ export async function overview(userEmail: string) {
         return null;
       })
     : null;
-  const remoteDocs = new Map((remote?.[0].items ?? []).map(d => [d.symbol, d]));
+  // A stock datahub only just added has no price until its next collection: show the stored one until then
+  const remoteDocs = new Map((remote?.[0].items ?? []).filter(d => d.quote).map(d => [d.symbol, d]));
+  const remoteKnown = new Set((remote?.[0].items ?? []).map(d => d.symbol));
   const local = remote ? symbols.filter(s => !remoteDocs.has(s)) : symbols;
-  if (remote && local.length) await requestSymbols(local);
+  const unknown = local.filter(sym => !remoteKnown.has(sym));
+  if (remote && unknown.length) await requestSymbols(unknown);
   const [symDocs, localCloses, rate] = await Promise.all([
     local.length ? (await col('stock_symbols')).find({symbol: {$in: local}}, {projection: {symbol: 1, name: 1, logo: 1, industry: 1, quote: 1, quoteAt: 1, recommendations: 1}}).toArray() : [],
     dailyCloses(local, since),
