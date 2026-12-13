@@ -2,7 +2,8 @@ import crypto from 'node:crypto';
 
 import {NextResponse} from 'next/server';
 
-import {lastRefresh, refreshPrices} from '@/lib/stocks/store';
+import {requestSymbols} from '@/lib/stocks/datahub';
+import {lastRefresh, refreshPrices, trackedSymbols} from '@/lib/stocks/store';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -20,6 +21,8 @@ async function run(req: Request) {
   if (!ok) return NextResponse.json({error: 'Unauthorized'}, {status: 401});
   const last = await lastRefresh();
   if (last && Date.now() - Date.parse(last.at) < 20 * 60_000) return NextResponse.json({skipped: true, last});
+  // Every symbol anyone follows should be in datahub (it ignores ones it already tracks)
+  await requestSymbols(await trackedSymbols()).catch(() => undefined);
   const result = await refreshPrices('cron');
   return NextResponse.json({result}, {status: result.updated || !result.failed.length ? 200 : 502});
 }

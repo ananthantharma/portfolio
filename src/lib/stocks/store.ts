@@ -230,11 +230,15 @@ export async function lastRefresh(): Promise<RefreshResult | null> {
   return m ? (m.result as RefreshResult) : null;
 }
 
+/**
+ * Keeps a provider's quote. With datahub set up this is only the fallback: just the latest quote on
+ * stock_symbols (what the watchlist shows while datahub is away), no snapshots or daily bars.
+ */
 async function saveQuote(symbol: string, q: FhQuote, src: QuoteSource) {
   const quote: Quote = {c: q.c, d: q.d, dp: q.dp, h: q.h, l: q.l, o: q.o, pc: q.pc, t: q.t};
   const now = new Date();
   await (await col('stock_symbols')).updateOne({symbol}, {$set: {symbol, quote, quoteAt: now, quoteSource: src}, $setOnInsert: {createdAt: now}}, {upsert: true});
-  if (q.t) {
+  if (q.t && !datahubConfigured()) {
     const snaps = await col('stock_quotes');
     if (!(await snaps.findOne({symbol, t: q.t}, {projection: {_id: 1}}))) {
       await snaps.insertOne({symbol, at: new Date(q.t * 1000), ...quote, src, fetchedAt: now});
@@ -435,6 +439,30 @@ export async function refreshPrices(source: 'cron' | 'manual' | 'auto' | 'add', 
   try {
     const symbols = only?.length ? only : await trackedSymbols();
     const mode = await priceMode();
+
+    // Datahub collects the prices: check alerts against them and store nothing else
+    if (datahubConfigured() && source !== 'add') {
+      const remote = await symbolsFromDatahub(symbols).catch(e => {
+        console.warn('datahub unavailable, using the providers:', errText(e));
+        return null;
+      });
+      if (remote) {
+        const have = new Set<string>();
+        for (const d of remote.items) {
+          if (!d.quote?.c) continue;
+          have.add(d.symbol);
+          await checkAlerts(d.symbol, d.quote.c);
+        }
+        const missing = symbols.filter(s => !have.has(s));
+        if (missing.length) await requestSymbols(missing);
+        let message = 'Prices from datahub.';
+        if (missing.length) message += ` ${missing.length} not there yet (${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ', …' : ''}); datahub was asked to add ${missing.length === 1 ? 'it' : 'them'}.`;
+        const result: RefreshResult = {ok: true, at, source, updated: have.size, failed: [], message, mode};
+        await setMeta('lastRefresh', {result});
+        return result;
+      }
+    }
+
     const use = sourcesFor(mode);
     const errors = new Map<string, string>();
     const sources: Record<QuoteSource, number> = {finnhub: 0, tiingo: 0, twelvedata: 0, yahoo: 0};
@@ -523,7 +551,8 @@ export async function refreshPrices(source: 'cron' | 'manual' | 'auto' | 'add', 
 
     if (source !== 'add') await refreshFx().catch(() => null);
 
-    if (extrasLimit > 0) {
+    // Company data and history: datahub's job when it's set up, even while it's away
+    if (extrasLimit > 0 && !datahubConfigured()) {
       const docs = await (await col('stock_symbols')).find({symbol: {$in: symbols}}, {projection: {symbol: 1, extrasAt: 1}}).toArray();
       const at0 = new Map(docs.map(d => [d.symbol as string, d.extrasAt ? new Date(d.extrasAt).getTime() : 0]));
       const stale = symbols
@@ -535,7 +564,7 @@ export async function refreshPrices(source: 'cron' | 'manual' | 'auto' | 'add', 
     }
 
     // Five years of daily prices for a few symbols each update, while time allows
-    if (source !== 'add') await backfillHistory(symbols, 6, started + 40_000).catch(() => 0);
+    if (source !== 'add' && !datahubConfigured()) await backfillHistory(symbols, 6, started + 40_000).catch(() => 0);
 
     const updated = Object.values(sources).reduce((a, b) => a + b, 0);
     const failed = Array.from(errors, ([symbol, error]) => ({symbol, error}));
