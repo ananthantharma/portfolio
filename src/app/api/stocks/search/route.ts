@@ -2,6 +2,7 @@ import {NextResponse} from 'next/server';
 
 import {checkRateLimit} from '@/lib/rate-limit';
 import {requireUser} from '@/lib/requireUser';
+import {datahubConfigured, searchFromDatahub} from '@/lib/stocks/datahub';
 import {FhSearch, finnhub} from '@/lib/stocks/finnhub';
 import {allowance, priceMode, providers, spend} from '@/lib/stocks/store';
 import {tiingoSearch} from '@/lib/stocks/tiingo';
@@ -12,7 +13,8 @@ type Result = {symbol: string; name: string; type: string; exchange?: string};
 export const dynamic = 'force-dynamic';
 
 /**
- * Finds stocks and ETFs by ticker or company name, for adding to the tracker: US listings from Finnhub
+ * Finds stocks and ETFs by ticker or company name, for adding to the tracker. Datahub answers first;
+ * when it can't, the providers do: US listings from Finnhub
  * (Tiingo when Finnhub is off or fails) and Canadian listings from Yahoo. Yahoo also stands in for US
  * results when neither works.
  */
@@ -23,6 +25,13 @@ export async function GET(req: Request) {
   if (q.length < 1) return NextResponse.json({results: []});
   if (checkRateLimit(`stock-search:${session.user!.email}`, 30, 60_000).limited) {
     return NextResponse.json({error: 'Too many searches. Wait a moment.'}, {status: 429});
+  }
+  if (datahubConfigured()) {
+    try {
+      return NextResponse.json({results: await searchFromDatahub(q)});
+    } catch {
+      /* the providers below */
+    }
   }
   const mode = await priceMode();
   const have = providers();

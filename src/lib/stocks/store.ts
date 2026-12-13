@@ -5,6 +5,7 @@ import {ObjectId} from 'mongodb';
 import {getClientPromise} from '@/lib/mongodb';
 
 import type {Closes, Quote, Txn, TxnType} from './calc';
+import {closesFromDatahub, datahubConfigured, detailFromDatahub, requestSymbols, symbolsFromDatahub} from './datahub';
 import {emptyQuote, FhEarning, FhMarketStatus, FhMetric, FhProfile, FhQuote, FhRecommendation, finnhub, finnhubConfigured, FinnhubError, METRIC_KEYS} from './finnhub';
 import {tiingoConfigured, TiingoError, tiingoHistory, tiingoQuote} from './tiingo';
 import {twelveConfigured, TwelveDataError, twelveQuote, twelveUsdCad} from './twelvedata';
@@ -12,6 +13,8 @@ import {DailyBar, FinancialYear, isCanadian, PriceTarget, yahooExtras, yahooHist
 
 /**
  * Stock tracker storage.
+ * - Market data comes from datahub (the home server) when DATAHUB_API_URL and DATAHUB_API_KEY are set;
+ *   the providers below are the fallback when it doesn't answer, and what they return is not stored.
  * - Prices are shared: one quote per symbol every refresh (stock_quotes), one bar per trading day
  *   (stock_daily) and the latest quote plus company facts on stock_symbols.
  * - Everything else belongs to one user: which symbols they follow and their alerts and notes
@@ -628,12 +631,25 @@ export async function overview(userEmail: string) {
   // Closes back to the first trade (portfolio chart) or 13 months (sparklines, ranges), whichever is earlier
   const yearAgo = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
   const since = txns.reduce((m, t) => (t.date < m ? t.date : m), yearAgo);
-  const [symDocs, closes, rate] = await Promise.all([
-    symbols.length ? (await col('stock_symbols')).find({symbol: {$in: symbols}}, {projection: {symbol: 1, name: 1, logo: 1, industry: 1, quote: 1, quoteAt: 1, recommendations: 1}}).toArray() : [],
-    dailyCloses(symbols, since),
-    fx(),
+  // Datahub first; symbols it doesn't track yet (and everything, when it doesn't answer) come from MongoDB
+  const remote = datahubConfigured()
+    ? await Promise.all([symbolsFromDatahub(symbols), closesFromDatahub(symbols, since)]).catch(e => {
+        console.warn('datahub unavailable, using stored data:', errText(e));
+        return null;
+      })
+    : null;
+  const remoteDocs = new Map((remote?.[0].items ?? []).map(d => [d.symbol, d]));
+  const local = remote ? symbols.filter(s => !remoteDocs.has(s)) : symbols;
+  if (remote && local.length) await requestSymbols(local);
+  const [symDocs, localCloses, rate] = await Promise.all([
+    local.length ? (await col('stock_symbols')).find({symbol: {$in: local}}, {projection: {symbol: 1, name: 1, logo: 1, industry: 1, quote: 1, quoteAt: 1, recommendations: 1}}).toArray() : [],
+    dailyCloses(local, since),
+    remote?.[0].fx ? remote[0].fx : fx(),
   ]);
-  const bySym = new Map(symDocs.map(d => [d.symbol as string, d]));
+  const closes: Closes = {...localCloses, ...(remote?.[1] ?? {})};
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  type Doc = Record<string, any>;
+  const bySym = new Map<string, Doc>([...symDocs.map(d => [d.symbol as string, d] as [string, Doc]), ...Array.from(remoteDocs, ([k, d]) => [k, d as unknown as Doc] as [string, Doc])]);
   const watchBySym = new Map(watchRows.map(r => [r.symbol as string, r]));
   const items: OverviewItem[] = symbols.map(symbol => {
     const s = bySym.get(symbol);
@@ -657,16 +673,24 @@ export async function overview(userEmail: string) {
     transactions: txns,
     closes,
     lastRefresh: last,
-    market: market ? {...(market.status as FhMarketStatus), checkedAt: new Date(market.at).toISOString()} : null,
+    market: remote
+      ? {...remote[0].market, checkedAt: new Date().toISOString()}
+      : market
+        ? {...(market.status as FhMarketStatus), checkedAt: new Date(market.at).toISOString()}
+        : null,
     fx: rate,
   };
 }
 
 export async function detail(userEmail: string, symbol: string) {
+  // Datahub first (null: it doesn't track the symbol yet, so ask it to; undefined: it didn't answer)
+  const remote = datahubConfigured() ? await detailFromDatahub(symbol).catch(() => undefined) : undefined;
+  if (remote === null) await requestSymbols([symbol]);
   const symbolsCol = await col('stock_symbols');
-  let doc = await symbolsCol.findOne({symbol});
-  // First visit since fundamentals or history were added: fetch them now
-  if (!doc?.extrasAt || !doc?.fund || !doc?.historyAt) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let doc: Record<string, any> | null = remote ? (remote.doc as unknown as Record<string, unknown>) : await symbolsCol.findOne({symbol});
+  // First visit since fundamentals or history were added: fetch them now (not when datahub serves the site)
+  if (!remote && !datahubConfigured() && (!doc?.extrasAt || !doc?.fund || !doc?.historyAt)) {
     await Promise.all([
       !doc?.extrasAt || !doc?.fund ? refreshExtras(symbol).catch(() => undefined) : null,
       !doc?.historyAt ? backfillHistory([symbol], 1).catch(() => 0) : null,
@@ -676,8 +700,12 @@ export async function detail(userEmail: string, symbol: string) {
   const [watchRow, txnRows, snaps, bars] = await Promise.all([
     (await col('stock_watch')).findOne({userEmail, symbol}),
     (await col('stock_txns')).find({userEmail, symbol}).toArray(),
-    (await col('stock_quotes')).find({symbol, at: {$gte: new Date(Date.now() - 120 * 864e5)}}, {projection: {_id: 0, t: 1, c: 1}}).toArray(),
-    (await col('stock_daily')).find({symbol}, {projection: {_id: 0, date: 1, o: 1, h: 1, l: 1, c: 1, ac: 1, pc: 1}}).toArray(),
+    remote
+      ? remote.snapshots.map(([t, c]) => ({t, c}) as Record<string, unknown>)
+      : (await col('stock_quotes')).find({symbol, at: {$gte: new Date(Date.now() - 120 * 864e5)}}, {projection: {_id: 0, t: 1, c: 1}}).toArray(),
+    remote
+      ? (remote.daily as unknown as Record<string, unknown>[])
+      : (await col('stock_daily')).find({symbol}, {projection: {_id: 0, date: 1, o: 1, h: 1, l: 1, c: 1, ac: 1, pc: 1}}).toArray(),
   ]);
   return {
     symbol,
