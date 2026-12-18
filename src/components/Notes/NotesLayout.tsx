@@ -48,6 +48,7 @@ import {
   WrenchScrewdriverIcon,
   DocumentMagnifyingGlassIcon,
   UserPlusIcon,
+  BuildingOffice2Icon,
   ViewfinderCircleIcon,
   RectangleStackIcon,
 } from '@heroicons/react/24/outline';
@@ -101,6 +102,7 @@ const ScrollCaptureLibrary = dynamic(() => import('./ScrollCaptureLibrary'), {ss
 const GoogleDriveModal = dynamic(() => import('./GoogleDriveModal'), {ssr: false});
 const CameraModal = dynamic(() => import('./CameraModal'), {ssr: false});
 const AssignWorkWindow = dynamic(() => import('./AssignWorkWindow'), {ssr: false});
+const OrgChartLauncher = dynamic(() => import('./OrgChart/OrgChartLauncher'), {ssr: false});
 const TasksWindow = dynamic(() => import('../Tasks/TasksWindow'), {ssr: false});
 const UnifiedAIChatModal = dynamic(() => import('./UnifiedAIChatModal'), {ssr: false});
 const LogicStyleRefiner = dynamic(() => import('./LogicStyleRefiner'), {ssr: false});
@@ -205,6 +207,7 @@ const NotesLayout: React.FC = React.memo(() => {
   const [isCaptureLibraryOpen, setIsCaptureLibraryOpen] = useState(false);
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [isAssignWorkOpen, setIsAssignWorkOpen] = useState(false);
+  const [isOrgChartOpen, setIsOrgChartOpen] = useState(false);
   const [isTasksWindowOpen, setIsTasksWindowOpen] = useState(false);
 
   const [badgeCounts, setBadgeCounts] = useState<{
@@ -1386,6 +1389,7 @@ const NotesLayout: React.FC = React.memo(() => {
       {label: 'Executive overview', Icon: PresentationChartBarIcon, action: () => setIsExecutiveModalOpen(true)},
       {label: 'AI assistant', Icon: SparklesIcon, action: handleOpenAIChat},
       {label: 'Assign work', Icon: UserPlusIcon, action: () => setIsAssignWorkOpen(true)},
+      {label: 'Org chart', Icon: BuildingOffice2Icon, action: () => setIsOrgChartOpen(true)},
       {label: 'Calendar', Icon: CalendarDaysIcon, action: () => setIsCalendarOpen(true)},
       {label: 'Google Drive', Icon: CloudIcon, action: () => setIsDriveOpen(true)},
       {label: 'Contacts', Icon: UserGroupIcon, action: handleOpenContactList},
@@ -2169,6 +2173,7 @@ const NotesLayout: React.FC = React.memo(() => {
         {bookmarksMounted && <BookmarkListModal isOpen={isBookmarksOpen} onClose={() => setIsBookmarksOpen(false)} />}
         {isAdmin && isCameraOpen && <CameraModal onClose={() => setIsCameraOpen(false)} />}
         {isAssignWorkOpen && <AssignWorkWindow onClose={() => setIsAssignWorkOpen(false)} />}
+        {isOrgChartOpen && <OrgChartLauncher onClose={() => setIsOrgChartOpen(false)} onOpenSection={openVendor} />}
         {isPromptLibraryOpen && <PromptLibraryModal onClose={() => setIsPromptLibraryOpen(false)} />}
         {rewriteMounted && <StandaloneRewriteModal isOpen={isRewriteOpen} onClose={handleCloseRewrite} />}
         {imageExtractMounted && <ImageExtractionModal isOpen={isImageExtractOpen} onClose={handleCloseImageExtract} />}
