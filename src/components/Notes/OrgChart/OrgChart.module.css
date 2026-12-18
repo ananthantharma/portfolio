@@ -1,0 +1,106 @@
+/* Classic org-chart connectors: each <li> draws half of the bar above it, and a stem joins it to the parent. */
+.tree,
+.tree ul {
+  display: flex;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  position: relative;
+}
+
+.tree ul {
+  padding-top: 22px;
+}
+
+.tree li {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  list-style: none;
+  padding: 22px 7px 0;
+  position: relative;
+}
+
+.tree > li {
+  padding-top: 0;
+}
+
+.tree li::before,
+.tree li::after {
+  border-top: 1.5px solid #cbd5e1;
+  content: '';
+  height: 22px;
+  position: absolute;
+  right: 50%;
+  top: 0;
+  width: 50%;
+}
+
+.tree li::after {
+  border-left: 1.5px solid #cbd5e1;
+  left: 50%;
+  right: auto;
+}
+
+.tree li:only-child::before,
+.tree li:only-child::after,
+.tree > li::before,
+.tree > li::after {
+  display: none;
+}
+
+.tree ul > li:only-child {
+  padding-top: 22px;
+}
+
+.tree ul > li:only-child::after {
+  border-top: 0;
+  display: block;
+  left: 50%;
+  width: 0;
+}
+
+.tree li:first-child::before,
+.tree li:last-child::after {
+  border: 0 none;
+}
+
+.tree li:last-child::before {
+  border-radius: 0 8px 0 0;
+  border-right: 1.5px solid #cbd5e1;
+}
+
+.tree li:first-child::after {
+  border-radius: 8px 0 0 0;
+}
+
+.tree ul ul::before {
+  border-left: 1.5px solid #cbd5e1;
+  content: '';
+  height: 22px;
+  left: 50%;
+  position: absolute;
+  top: 0;
+  width: 0;
+}
+
+/* A manager whose reports have no reports of their own: chain them in a column to save width */
+.stack {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+}
+
+.stem {
+  border-left: 1.5px solid #cbd5e1;
+  height: 22px;
+  margin: 0 auto;
+  width: 0;
+}
+
+.stemShort {
+  border-left: 1.5px dashed #cbd5e1;
+  height: 12px;
+  margin: 0 auto;
+  width: 0;
+}

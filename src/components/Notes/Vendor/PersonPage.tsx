@@ -33,6 +33,7 @@ import {useTaskCollection} from '../../Tasks/TaskProvider';
 import {formatDue, isLinkedTo, smartCompare, statusOf, Task, TaskVendor} from '../../Tasks/types';
 import {toHeadshot} from '../ContactFormModal';
 import ActivityView, {ActivityRow} from './ActivityView';
+import PersonOrgCard from '../OrgChart/PersonOrgCard';
 import DocumentsCard from './DocumentsCard';
 import InlineNote from './InlineNote';
 import LinksCard from './LinksCard';
@@ -544,6 +545,8 @@ export default function PersonPage(props: PersonPageProps) {
                     value={profile.brief?.text || ''}
                   />
                 </Card>
+
+                <PersonOrgCard sectionId={sectionId} />
 
                 <Card count={openTasks.length} icon={ListTodo} onViewAll={() => go('tasks')} title="Open tasks">
                   {!openTasks.length ? (
