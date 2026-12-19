@@ -35,6 +35,7 @@ export async function GET(req: Request) {
         lobs: org?.lobs || [],
         workload: org?.workload || [],
         comments: org?.comments || '',
+        engagement: org?.engagement || '',
         charts: onCharts.map(({fallback: _f, ...c}) => c),
       },
     });

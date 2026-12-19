@@ -11,10 +11,22 @@ export const maxDuration = 60;
 
 const MODEL = 'gemini-flash-latest';
 
-type InPerson = {id?: unknown; name?: unknown; role?: unknown; managerId?: unknown; bundles?: unknown; lobs?: unknown; workload?: unknown; comments?: unknown; staffId?: unknown};
+type InPerson = {
+  id?: unknown;
+  name?: unknown;
+  role?: unknown;
+  managerId?: unknown;
+  bundles?: unknown;
+  lobs?: unknown;
+  workload?: unknown;
+  comments?: unknown;
+  placeholder?: unknown;
+  engagement?: unknown;
+  staffId?: unknown;
+};
 
 const buildPrompt = ({manager, text, replace, current, people, today}: {manager: string; text: string; replace: boolean; current: unknown[]; people: {staffId: string; name: string; role: string}[]; today: string}) => `You maintain an org chart for ${manager}'s team. Today is ${today}.
-Each person has: role, who they report to, the bundles (procurement categories) and LOBs (lines of business) they cover, a short bullet list of their current workload, and a free-text comment.
+Each person has: role, who they report to, whether they are on the team full time or on a rotation, the bundles (procurement categories) and LOBs (lines of business) they cover, a short bullet list of their current workload, and a free-text comment.
 
 ${replace ? 'Build a NEW chart from scratch using only the input below. Ignore the current chart.' : 'UPDATE the current chart using the input below. Keep everything the input does not change exactly as it is.'}
 
@@ -35,12 +47,14 @@ Rules:
 - "workload": short bullet points (a few words each) of what they are working on. Update them when the input moves work between people.
 - "bundles" and "lobs": short names; reuse the spellings already on the chart.
 - "comments": one or two sentences of useful context, or keep the existing comment.
+- "engagement": "full-time", "rotation" (someone on a rotation / secondment / temporary assignment), or "" when not stated.
+- "placeholder": true for an empty box holding a spot with no named person (an open role, a vacancy, a future hire, "TBH"); its "name" is the role to fill (e.g. "Open role: Telecom Buyer") and its "staffId" is null. When the input names who fills a placeholder, turn that box into the person (placeholder false) and keep its id.
 - Do not invent facts that are not in the input or the current chart.
 
 Return ONLY valid JSON in this exact shape:
 {
   "summary": "one sentence describing what you changed",
-  "people": [{"id": "...", "name": "...", "role": "...", "managerId": "..." | null, "staffId": "..." | null, "bundles": ["..."], "lobs": ["..."], "workload": ["..."], "comments": "..."}]
+  "people": [{"id": "...", "name": "...", "role": "...", "managerId": "..." | null, "staffId": "..." | null, "placeholder": false, "engagement": "full-time" | "rotation" | "", "bundles": ["..."], "lobs": ["..."], "workload": ["..."], "comments": "..."}]
 }`;
 
 // POST: Gemini drafts a new version of a chart from pasted text. Nothing is saved; the client shows it for review.
@@ -73,6 +87,8 @@ export async function POST(req: Request) {
           lobs: p.lobs,
           workload: p.workload,
           comments: p.comments,
+          placeholder: p.placeholder === true,
+          engagement: p.engagement || '',
         }));
     const people = index.staff.map(s => ({staffId: s._id, name: s.name, role: s.role}));
     const manager = (session.user.name || '').trim().split(/\s+/)[0] || 'Ananthan';
@@ -102,6 +118,8 @@ export async function POST(req: Request) {
         lobs: p.lobs,
         workload: p.workload,
         comments: p.comments,
+        placeholder: p.placeholder,
+        engagement: p.engagement,
         staffId,
         sectionId: st?.sectionId || null,
         categoryId: st?.categoryId || null,
