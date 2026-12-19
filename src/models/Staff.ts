@@ -9,7 +9,7 @@ export interface IStaff extends Document {
   sectionId?: mongoose.Types.ObjectId | null; // their page in a People notebook, if they have one
   hidden?: boolean; // left out of "Assigned to" (people with a page can't be deleted while it exists, so they're hidden)
   /** Org-chart details, shared by every chart they're on and shown on their People page */
-  org?: {bundles: string[]; lobs: string[]; workload: string[]; comments: string; updatedAt?: Date | null};
+  org?: {bundles: string[]; lobs: string[]; workload: string[]; comments: string; engagement?: '' | 'full-time' | 'rotation'; updatedAt?: Date | null};
   createdAt: Date;
   updatedAt: Date;
 }
@@ -29,6 +29,7 @@ const StaffSchema = new Schema<IStaff>(
           lobs: {type: [String], default: []},
           workload: {type: [String], default: []},
           comments: {type: String, default: '', maxlength: 4000},
+          engagement: {type: String, enum: ['', 'full-time', 'rotation'], default: ''},
           updatedAt: {type: Date, default: null},
         },
         {_id: false},

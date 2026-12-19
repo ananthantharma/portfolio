@@ -11,6 +11,7 @@ type Details = {
   lobs: string[];
   workload: string[];
   comments: string;
+  engagement?: string;
   charts: {_id: string; name: string; manager: string; reports: number}[];
 };
 
@@ -34,6 +35,12 @@ export default function PersonOrgCard({sectionId}: {sectionId: string}) {
   return (
     <Card icon={Network} title="Org chart">
       <div className="flex flex-col gap-2.5 text-[12.5px] text-slate-600">
+        {(data.engagement === 'full-time' || data.engagement === 'rotation') && (
+          <span
+            className={`w-fit rounded-full px-2 py-[1px] text-[10.5px] font-bold uppercase tracking-wide ring-1 ${data.engagement === 'rotation' ? 'bg-amber-50 text-amber-700 ring-amber-200' : 'bg-emerald-50 text-emerald-700 ring-emerald-200'}`}>
+            {data.engagement === 'rotation' ? 'Rotation' : 'Full time'}
+          </span>
+        )}
         <p className="text-[12px] text-slate-500">
           {data.charts
             .map(c => `${c.name}${c.manager ? ` · reports to ${c.manager}` : ''}${c.reports ? ` · ${c.reports} report${c.reports === 1 ? '' : 's'}` : ''}`)

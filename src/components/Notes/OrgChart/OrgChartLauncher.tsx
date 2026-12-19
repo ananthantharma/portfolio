@@ -26,7 +26,9 @@ const wire = (p: OrgPerson) => ({
   lobs: p.lobs,
   workload: p.workload.map(w => w.trim()).filter(Boolean),
   comments: p.comments,
-  staffId: p.staffId || null,
+  placeholder: !!p.placeholder,
+  engagement: p.engagement || '',
+  staffId: p.placeholder ? null : p.staffId || null,
 });
 
 /** Loads your charts and People-notebook staff, then opens the org-chart window. */

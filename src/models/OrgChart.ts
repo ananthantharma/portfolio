@@ -14,6 +14,9 @@ export interface IOrgChartPerson {
   lobs: string[];
   workload: string[];
   comments: string;
+  /** An empty box holding a spot (open role / future hire) */
+  placeholder: boolean;
+  engagement: '' | 'full-time' | 'rotation';
   staffId: mongoose.Types.ObjectId | null;
 }
 
@@ -35,6 +38,8 @@ const PersonSchema = new Schema<IOrgChartPerson>(
     lobs: {type: [String], default: []},
     workload: {type: [String], default: []},
     comments: {type: String, default: '', maxlength: 4000},
+    placeholder: {type: Boolean, default: false},
+    engagement: {type: String, enum: ['', 'full-time', 'rotation'], default: ''},
     staffId: {type: Schema.Types.ObjectId, ref: 'Staff', default: null},
   },
   {_id: false},

@@ -17,22 +17,45 @@ import {
   Minus,
   Pencil,
   Plus,
+  RefreshCw,
   Search,
   Sparkles,
   Trash2,
   Undo2,
   UserPlus,
+  UserRound,
   X,
 } from 'lucide-react';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 
 import styles from './OrgChart.module.css';
-import {diffPeople, isUnder, newId, OrgChange, OrgChartDoc, OrgPerson, StaffOption} from './types';
+import {diffPeople, Engagement, ENGAGEMENTS, isUnder, newId, OrgChange, OrgChartDoc, OrgPerson, StaffOption} from './types';
 
 type Mode = 'view' | 'edit';
 type Panel = 'person' | 'add' | 'gemini' | 'coverage' | null;
-type Highlight = {kind: 'bundle' | 'lob'; value: string} | null;
+/** 'tag' highlights full time / rotation / placeholders */
+type Highlight = {kind: 'bundle' | 'lob' | 'tag'; value: string} | null;
+
+const TAGS = [...ENGAGEMENTS, {value: 'placeholder' as const, label: 'Placeholders'}];
+
+function matchesHighlight(p: OrgPerson, h: Highlight) {
+  if (!h) return true;
+  if (h.kind === 'bundle') return p.bundles.includes(h.value);
+  if (h.kind === 'lob') return p.lobs.includes(h.value);
+  return h.value === 'placeholder' ? !!p.placeholder : p.engagement === h.value;
+}
+
+function EngagementBadge({value}: {value?: Engagement}) {
+  if (value === 'full-time') return <span className="shrink-0 rounded-full bg-emerald-50 px-1.5 py-[1px] text-[9.5px] font-bold uppercase tracking-wide text-emerald-700 ring-1 ring-emerald-200">Full time</span>;
+  if (value === 'rotation')
+    return (
+      <span className="flex shrink-0 items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-[1px] text-[9.5px] font-bold uppercase tracking-wide text-amber-700 ring-1 ring-amber-200">
+        <RefreshCw className="h-2.5 w-2.5" /> Rotation
+      </span>
+    );
+  return null;
+}
 type Proposal = {people: OrgPerson[]; changes: OrgChange[]; summary: string};
 
 export type OrgChartBackend = {
@@ -185,12 +208,12 @@ type CardProps = {
 
 function PersonCard(props: CardProps) {
   const {person: p, mode, selected, reports, collapsed, expanded, highlight, mark} = props;
-  const matches = !highlight || (highlight.kind === 'bundle' ? p.bundles.includes(highlight.value) : p.lobs.includes(highlight.value));
+  const matches = matchesHighlight(p, highlight);
   const ring = mark === 'added' ? 'ring-2 ring-emerald-400' : mark === 'changed' ? 'ring-2 ring-amber-400' : selected ? 'ring-2 ring-teal-500' : props.dropTarget ? 'ring-2 ring-teal-400' : '';
   const bullets = p.workload.filter(Boolean);
   return (
     <div
-      className={`group relative w-[232px] cursor-pointer rounded-2xl border border-slate-200 bg-white p-3 text-left shadow-sm transition hover:shadow-md ${ring} ${matches ? '' : 'opacity-35'} ${
+      className={`group relative w-[232px] cursor-pointer rounded-2xl border p-3 text-left shadow-sm transition hover:shadow-md ${p.placeholder ? 'border-dashed border-slate-300 bg-slate-50/80' : 'border-slate-200 bg-white'} ${ring} ${matches ? '' : 'opacity-35'} ${
         mode === 'edit' ? 'cursor-grab hover:border-teal-300' : ''
       } ${props.dropTarget ? 'bg-teal-50/60' : ''}`}
       draggable={mode === 'edit'}
@@ -213,15 +236,21 @@ function PersonCard(props: CardProps) {
       <div className="flex items-start gap-2.5">
         <span
           className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${p.sectionId ? 'bg-slate-800 text-white' : 'border border-dashed border-slate-300 bg-white text-slate-400'}`}
-          title={p.sectionId ? 'Has a People page in Notes' : 'Not linked to a People page'}>
-          {initialsOf(p.name)}
+          title={p.placeholder ? 'Placeholder' : p.sectionId ? 'Has a People page in Notes' : 'Not linked to a People page'}>
+          {p.placeholder ? <UserRound className="h-4 w-4" /> : initialsOf(p.name)}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-1 truncate text-[13px] font-bold leading-tight text-slate-800">
-            <span className="truncate">{p.name || 'Unnamed'}</span>
+          <p className={`flex items-center gap-1 truncate text-[13px] font-bold leading-tight ${p.placeholder ? 'text-slate-500' : 'text-slate-800'}`}>
+            <span className="truncate">{p.name || (p.placeholder ? 'Open role' : 'Unnamed')}</span>
             {p.sectionId && <BookUser aria-label="Linked to People page" className="h-3 w-3 shrink-0 text-teal-500" />}
           </p>
-          <p className="truncate text-[11px] text-slate-500">{p.role || 'No role yet'}</p>
+          <p className="truncate text-[11px] text-slate-500">{p.role || (p.placeholder ? 'Placeholder' : 'No role yet')}</p>
+          {(p.placeholder || p.engagement) && (
+            <div className="mt-1 flex flex-wrap gap-1">
+              {p.placeholder && <span className="rounded-full border border-dashed border-slate-300 bg-white px-1.5 py-[1px] text-[9.5px] font-bold uppercase tracking-wide text-slate-500">Placeholder</span>}
+              <EngagementBadge value={p.engagement} />
+            </div>
+          )}
         </div>
       </div>
       {(p.bundles.length > 0 || p.lobs.length > 0) && (
@@ -407,6 +436,9 @@ export default function OrgChartWindow({onClose, initialCharts, backend}: {onClo
   const selected = people.find(p => p.id === selectedId) || null;
   const allBundles = useMemo(() => [...new Set(shown.flatMap(p => p.bundles))].sort(), [shown]);
   const allLobs = useMemo(() => [...new Set(shown.flatMap(p => p.lobs))].sort(), [shown]);
+  const placeholderCount = shown.filter(p => p.placeholder).length;
+  const rotationCount = shown.filter(p => p.engagement === 'rotation').length;
+  const tagCounts = TAGS.map(t => ({...t, count: shown.filter(p => matchesHighlight(p, {kind: 'tag', value: t.value})).length})).filter(t => t.count > 0);
   const onChart = useMemo(() => new Set(people.map(p => p.staffId).filter(Boolean)), [people]);
   const available = staff.filter(s => !onChart.has(s._id));
   const dirty = !saved._id || chartName !== saved.name || JSON.stringify(people) !== JSON.stringify(saved.people);
@@ -430,10 +462,12 @@ export default function OrgChartWindow({onClose, initialCharts, backend}: {onClo
     setSelectedId(id);
     setPanel('person');
   };
-  const addPerson = (managerId: string | null, from?: StaffOption, name?: string) => {
+  const addPerson = (managerId: string | null, from?: StaffOption, name?: string, placeholder = false) => {
     const person: OrgPerson = {
       id: newId(),
-      name: from?.name || name || 'New person',
+      placeholder,
+      engagement: '',
+      name: from?.name || name || (placeholder ? 'Open role' : 'New person'),
       role: from?.role || '',
       managerId,
       bundles: [],
@@ -474,7 +508,9 @@ export default function OrgChartWindow({onClose, initialCharts, backend}: {onClo
     lastEdit.current = null;
     setPeople(prev);
   };
-  const linkTo = (id: string, s: StaffOption) => update(id, {staffId: s._id, sectionId: s.sectionId, categoryId: s.categoryId, name: s.name, role: people.find(p => p.id === id)?.role || s.role || ''});
+  // Linking someone (also how a placeholder gets filled: its role and assignments carry over)
+  const linkTo = (id: string, s: StaffOption) =>
+    update(id, {placeholder: false, staffId: s._id, sectionId: s.sectionId, categoryId: s.categoryId, name: s.name, role: people.find(p => p.id === id)?.role || s.role || ''});
   const createPageFor = async (p: OrgPerson) => {
     setLinking(true);
     setError('');
@@ -664,7 +700,9 @@ export default function OrgChartWindow({onClose, initialCharts, backend}: {onClo
             )}
           </div>
           <p className="truncate pl-1 text-[11px] text-slate-400">
-            {shown.length} people · {linkedCount} linked to People pages
+            {shown.filter(p => !p.placeholder).length} people · {linkedCount} linked to People pages
+            {placeholderCount > 0 && ` · ${placeholderCount} placeholder${placeholderCount === 1 ? '' : 's'}`}
+            {rotationCount > 0 && ` · ${rotationCount} on rotation`}
           </p>
         </div>
 
@@ -737,6 +775,19 @@ export default function OrgChartWindow({onClose, initialCharts, backend}: {onClo
             <Chip tone="lob">{l}</Chip>
           </button>
         ))}
+        {tagCounts.length > 0 && <span className="h-4 w-px shrink-0 bg-slate-200" />}
+        {tagCounts.map(t => {
+          const on = highlight?.kind === 'tag' && highlight.value === t.value;
+          return (
+            <button
+              className={`shrink-0 rounded-full border px-2 py-[1px] text-[10.5px] font-semibold ${on ? 'border-slate-700 bg-slate-800 text-white' : t.value === 'placeholder' ? 'border-dashed border-slate-300 bg-white text-slate-500' : t.value === 'rotation' ? 'border-amber-200 bg-amber-50 text-amber-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}
+              key={`ht-${t.value}`}
+              onClick={() => setHighlight(on ? null : {kind: 'tag', value: t.value})}
+              type="button">
+              {t.label} {t.count}
+            </button>
+          );
+        })}
         {highlight && (
           <button className="shrink-0 text-slate-400 underline hover:text-slate-700" onClick={() => setHighlight(null)} type="button">
             clear
@@ -859,7 +910,7 @@ export default function OrgChartWindow({onClose, initialCharts, backend}: {onClo
                 {/* identity + link to People notebook */}
                 <div className="flex items-center gap-3">
                   <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[14px] font-bold ${selected.sectionId ? 'bg-slate-800 text-white' : 'border border-dashed border-slate-300 text-slate-400'}`}>
-                    {initialsOf(selected.name)}
+                    {selected.placeholder ? <UserRound className="h-5 w-5" /> : initialsOf(selected.name)}
                   </span>
                   <div className="min-w-0 flex-1">
                     <input
@@ -877,7 +928,49 @@ export default function OrgChartWindow({onClose, initialCharts, backend}: {onClo
                     />
                   </div>
                 </div>
-                {selected.sectionId ? (
+                <div>
+                  <label className={label}>Type</label>
+                  <div className="flex rounded-xl bg-slate-100 p-0.5 text-[12px] font-semibold">
+                    {[{value: '' as Engagement, label: 'Not set'}, ...ENGAGEMENTS].map(o => (
+                      <button
+                        className={`flex-1 rounded-lg py-1.5 ${(selected.engagement || '') === o.value ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                        key={o.value || 'none'}
+                        onClick={() => update(selected.id, {engagement: o.value})}
+                        type="button">
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {selected.placeholder ? (
+                  <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 text-[12px] text-slate-500">
+                    <p className="mb-2">Placeholder for an open spot. Fill it with someone and its role, assignments and workload move to them.</p>
+                    <div className="flex gap-2">
+                      <select
+                        className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[12px] outline-none focus:border-teal-400"
+                        onChange={e => {
+                          const s = staff.find(x => x._id === e.target.value);
+                          if (s) linkTo(selected.id, s);
+                        }}
+                        value="">
+                        <option value="">Fill with someone…</option>
+                        {available.map(s => (
+                          <option key={s._id} value={s._id}>
+                            {s.name}
+                            {s.notebook ? ` (${s.notebook})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        className="shrink-0 rounded-lg border border-slate-200 bg-white px-2 py-1.5 font-semibold text-slate-600 hover:bg-slate-100"
+                        onClick={() => update(selected.id, {placeholder: false, name: selected.name === 'Open role' ? 'New person' : selected.name})}
+                        title="Keep this box as a person who isn't in your People notebooks"
+                        type="button">
+                        Make a person
+                      </button>
+                    </div>
+                  </div>
+                ) : selected.sectionId ? (
                   <div className="flex items-center gap-2 rounded-xl border border-teal-100 bg-teal-50/60 px-3 py-2 text-[12px] text-teal-800">
                     <BookUser className="h-4 w-4 shrink-0" />
                     <span className="min-w-0 flex-1 truncate">
@@ -972,6 +1065,19 @@ export default function OrgChartWindow({onClose, initialCharts, backend}: {onClo
                     value={addQuery}
                   />
                 </div>
+                <button
+                  className="flex items-center gap-2.5 rounded-xl border border-dashed border-slate-300 px-3 py-2 text-left hover:bg-slate-50"
+                  onClick={() => addPerson(addUnder, undefined, addQuery.trim() || undefined, true)}
+                  type="button">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full border border-dashed border-slate-300 text-slate-400">
+                    <UserRound className="h-3.5 w-3.5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[12.5px] font-semibold text-slate-700">Empty placeholder</span>
+                    <span className="block text-[11px] text-slate-400">{addQuery.trim() ? `Named “${addQuery.trim()}”` : 'An open role or future hire; fill it later'}</span>
+                  </span>
+                  <Plus className="h-3.5 w-3.5 text-slate-500" />
+                </button>
                 <div className="flex flex-col gap-1">
                   <p className={label}>From People notebooks</p>
                   {matches.length === 0 && <p className="text-[12px] text-slate-400">{available.length ? 'No one matches.' : 'Everyone in your People notebooks is on this chart.'}</p>}

@@ -8,11 +8,22 @@ export type OrgPerson = {
   comments: string;
   /** Bullet points describing what they're working on */
   workload: string[];
+  /** An empty box holding a spot (an open role, a future hire); never linked to a page */
+  placeholder?: boolean;
+  /** How they're on the team */
+  engagement?: Engagement;
   /** Link to their staff entry / People-notebook page, if they have one */
   staffId?: string | null;
   sectionId?: string | null;
   categoryId?: string | null;
 };
+
+export type Engagement = '' | 'full-time' | 'rotation';
+export const ENGAGEMENTS: {value: Exclude<Engagement, ''>; label: string}[] = [
+  {value: 'full-time', label: 'Full time'},
+  {value: 'rotation', label: 'Rotation'},
+];
+export const engagementLabel = (e?: Engagement) => ENGAGEMENTS.find(x => x.value === e)?.label || '';
 
 export type OrgChartDoc = {
   _id?: string;
@@ -47,13 +58,15 @@ export function diffPeople(before: OrgPerson[], after: OrgPerson[]): OrgChange[]
   for (const p of after) {
     const o = old.get(p.id);
     if (!o) {
-      changes.push({id: p.id, name: p.name, kind: 'added', detail: `${p.role || 'New'}, reports to ${nameOf(p.managerId, now)}`});
+      changes.push({id: p.id, name: p.name, kind: 'added', detail: `${p.placeholder ? 'Placeholder' : p.role || 'New'}, reports to ${nameOf(p.managerId, now)}`});
       continue;
     }
     const parts: string[] = [];
     if (o.name !== p.name) parts.push(`renamed from ${o.name}`);
     if (o.role !== p.role) parts.push(`role: ${o.role || '—'} → ${p.role || '—'}`);
     if (o.managerId !== p.managerId) parts.push(`now reports to ${nameOf(p.managerId, now)}`);
+    if ((o.engagement || '') !== (p.engagement || '')) parts.push(engagementLabel(p.engagement) || 'type cleared');
+    if (!!o.placeholder !== !!p.placeholder) parts.push(p.placeholder ? 'now a placeholder' : 'placeholder filled');
     if (!sameList(o.bundles, p.bundles)) parts.push(`bundles: ${list(p.bundles)}`);
     if (!sameList(o.lobs, p.lobs)) parts.push(`LOBs: ${list(p.lobs)}`);
     if (!sameList(o.workload, p.workload)) parts.push('workload updated');

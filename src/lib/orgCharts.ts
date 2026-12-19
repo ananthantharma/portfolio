@@ -16,10 +16,15 @@ export type ClientPerson = {
   lobs: string[];
   workload: string[];
   comments: string;
+  placeholder: boolean;
+  engagement: Engagement;
   staffId: string | null;
   sectionId: string | null;
   categoryId: string | null;
 };
+
+export type Engagement = '' | 'full-time' | 'rotation';
+export const toEngagement = (v: unknown): Engagement => (v === 'full-time' || v === 'rotation' ? v : '');
 
 export type ClientStaff = {_id: string; name: string; role: string; sectionId: string | null; categoryId: string | null; notebook?: string};
 
@@ -28,7 +33,7 @@ type StaffRow = {
   name: string;
   role?: string;
   sectionId?: mongoose.Types.ObjectId | null;
-  org?: {bundles?: string[]; lobs?: string[]; workload?: string[]; comments?: string; updatedAt?: Date | null};
+  org?: {bundles?: string[]; lobs?: string[]; workload?: string[]; comments?: string; engagement?: string; updatedAt?: Date | null};
 };
 
 export type PeopleIndex = {staff: ClientStaff[]; rows: Map<string, StaffRow & {categoryId: string | null}>};
@@ -86,10 +91,11 @@ export function cleanPeople(raw: unknown, index: PeopleIndex): IOrgChartPerson[]
     while (ids.has(id)) id = `${id}-${Math.random().toString(36).slice(2, 5)}`;
     ids.add(id);
     const staffKey = str(p.staffId, 40);
-    // One box per staff entry: a second link to the same person is dropped
-    const staffId = staffKey && index.rows.has(staffKey) && !linked.has(staffKey) ? staffKey : null;
+    // One box per staff entry: a second link to the same person is dropped. Placeholders are never linked.
+    const placeholder = p.placeholder === true && !staffKey;
+    const staffId = !placeholder && staffKey && index.rows.has(staffKey) && !linked.has(staffKey) ? staffKey : null;
     if (staffId) linked.add(staffId);
-    const name = str(p.name, 120) || (staffId ? index.rows.get(staffId)!.name : '') || 'Unnamed';
+    const name = str(p.name, 120) || (staffId ? index.rows.get(staffId)!.name : '') || (placeholder ? 'Open role' : 'Unnamed');
     people.push({
       id,
       name,
@@ -99,6 +105,8 @@ export function cleanPeople(raw: unknown, index: PeopleIndex): IOrgChartPerson[]
       lobs: strList(p.lobs, 30, 80),
       workload: strList(p.workload, 40, 300),
       comments: str(p.comments, 4000),
+      placeholder,
+      engagement: toEngagement(p.engagement),
       staffId: staffId ? new mongoose.Types.ObjectId(staffId) : null,
     });
   }
@@ -133,6 +141,8 @@ export function chartToClient(chart: Pick<IOrgChart, '_id' | 'name' | 'people' |
       lobs: p.lobs || [],
       workload: p.workload || [],
       comments: p.comments || '',
+      placeholder: !!p.placeholder,
+      engagement: toEngagement(p.engagement),
       staffId: null,
       sectionId: null,
       categoryId: null,
@@ -147,6 +157,8 @@ export function chartToClient(chart: Pick<IOrgChart, '_id' | 'name' | 'people' |
       lobs: org ? org.lobs || [] : base.lobs,
       workload: org ? org.workload || [] : base.workload,
       comments: org ? org.comments || '' : base.comments,
+      engagement: org ? toEngagement(org.engagement) : base.engagement,
+      placeholder: false,
       staffId: String(row._id),
       sectionId: row.sectionId && row.categoryId ? String(row.sectionId) : null,
       categoryId: row.categoryId,
@@ -170,7 +182,7 @@ export async function saveLinkedDetails(userEmail: string, people: IOrgChartPers
     writes.push(
       Staff.updateOne(
         {_id: row._id, userEmail},
-        {$set: {role: p.role, org: {bundles: p.bundles, lobs: p.lobs, workload: p.workload, comments: p.comments, updatedAt: now}}},
+        {$set: {role: p.role, org: {bundles: p.bundles, lobs: p.lobs, workload: p.workload, comments: p.comments, engagement: p.engagement, updatedAt: now}}},
       ),
     );
     if (row.sectionId && row.categoryId) {
