@@ -15,7 +15,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
 @Database(
-    entities = [NotebookEntity::class, SectionEntity::class, PageEntity::class, TabEntity::class, PendingEdit::class, PendingCreate::class],
+    entities = [NotebookEntity::class, SectionEntity::class, PageEntity::class, TabEntity::class, PendingEdit::class, PendingCreate::class, IdAlias::class],
     version = 1,
     exportSchema = true,
 )
@@ -69,6 +69,7 @@ interface PageDao {
     @Query("SELECT * FROM pages WHERE lastOpenedAt IS NOT NULL ORDER BY lastOpenedAt DESC LIMIT :limit") fun recent(limit: Int): Flow<List<PageEntity>>
     @Query("SELECT * FROM pages WHERE isStarred = 1 ORDER BY updatedAt DESC") fun starred(): Flow<List<PageEntity>>
     @Query("SELECT * FROM pages WHERE isFlagged = 1 ORDER BY updatedAt DESC") fun flagged(): Flow<List<PageEntity>>
+    @Query("SELECT * FROM pages") fun allFlow(): Flow<List<PageEntity>>
     @Upsert suspend fun upsert(items: List<PageEntity>)
     @Query("DELETE FROM pages WHERE id = :id") suspend fun delete(id: String)
     @Query("SELECT * FROM tabs WHERE pageId = :pageId ORDER BY `order`") suspend fun tabs(pageId: String): List<TabEntity>
@@ -89,6 +90,8 @@ interface OutboxDao {
     @Upsert suspend fun upsertCreate(c: PendingCreate)
     @Query("DELETE FROM pending_creates WHERE localId = :id") suspend fun deleteCreate(id: String)
     @Query("SELECT pageId FROM pending_edits UNION SELECT localId FROM pending_creates") suspend fun pendingIds(): List<String>
+    @Upsert suspend fun upsertAlias(a: IdAlias)
+    @Query("SELECT serverId FROM id_aliases WHERE localId = :localId") suspend fun alias(localId: String): String?
     @Query("SELECT (SELECT COUNT(*) FROM pending_edits) + (SELECT COUNT(*) FROM pending_creates)") fun count(): Flow<Int>
     @Query("SELECT pageId AS id, error FROM pending_edits WHERE failed = 1 UNION ALL SELECT localId AS id, error FROM pending_creates WHERE failed = 1") fun problems(): Flow<List<ProblemRow>>
 }

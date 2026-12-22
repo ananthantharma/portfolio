@@ -17,6 +17,8 @@ class FakeRemote : NotesRemote {
     var offline = false
     var signedOut = false
     var createFails: ApiException? = null
+    /** Runs while a PUT is "in flight" (to simulate typing during sync). */
+    var duringPut: (suspend () -> Unit)? = null
     val puts = mutableListOf<Pair<String, List<TabDto>>>()
     val posts = mutableListOf<PageDto>()
     val fieldPuts = mutableListOf<Pair<String, Map<String, Boolean>>>()
@@ -43,6 +45,7 @@ class FakeRemote : NotesRemote {
         gate()
         val p = pages[id] ?: throw ApiException(404, "Page not found")
         puts += id to tabs
+        duringPut?.let { duringPut = null; it() }
         val saved = p.copy(tabs = tabs.mapIndexed { i, t -> t.copy(_id = t._id ?: "tab${nextId++}", order = t.order.takeIf { it != 0 } ?: i) }, updatedAt = stamp())
         pages[id] = saved
         return saved

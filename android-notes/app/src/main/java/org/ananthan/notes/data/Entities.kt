@@ -102,3 +102,10 @@ data class PendingCreate(
     val failed: Boolean = false,
     val error: String? = null,
 )
+
+/** A phone-made page's temporary id and the id the website gave it, so open screens can follow it. */
+@Entity(tableName = "id_aliases", primaryKeys = ["localId"])
+data class IdAlias(val localId: String, val serverId: String)
+
+/** A sync item that the website refused; shown to the user, kept on the phone. */
+data class SyncProblem(val id: String, val title: String, val error: String)

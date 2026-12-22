@@ -9,6 +9,10 @@ import androidx.room.Room
 import org.ananthan.notes.data.NotesDb
 import org.ananthan.notes.data.NotesRepository
 import org.ananthan.notes.data.TabFiles
+import kotlinx.coroutines.flow.MutableSharedFlow
+import org.ananthan.notes.sync.SyncEngine
+import org.ananthan.notes.sync.SyncReport
+import org.ananthan.notes.sync.SyncWorker
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +37,10 @@ class NotesApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this, prefs)
-        container.appScope.launch { container.session.load() }
+        container.appScope.launch {
+            container.session.load()
+            container.requestSync()
+        }
     }
 }
 
@@ -60,4 +67,12 @@ class AppContainer(val app: Application, val prefs: DataStore<Preferences>) {
     val db: NotesDb by lazy { Room.databaseBuilder(app, NotesDb::class.java, "notes.db").build() }
     val files = TabFiles(File(app.filesDir, "tabs"))
     val repo by lazy { NotesRepository(db, files, api) }
+    val sync by lazy { SyncEngine(db, files, api, repo) { session.markExpired() } }
+    /** Results of background syncs, for in-app messages (phone copies, problems). */
+    val syncEvents = MutableSharedFlow<SyncReport>(extraBufferCapacity = 4)
+
+    /** Ask for a background sync. Never throws (WorkManager may be unavailable, e.g. in tests). */
+    fun requestSync() {
+        runCatching { SyncWorker.request(app) }
+    }
 }

@@ -2,6 +2,8 @@ package org.ananthan.notes.data
 
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import java.util.UUID
 import org.ananthan.notes.api.NotebookDto
 import org.ananthan.notes.api.NotesRemote
 import org.ananthan.notes.api.PageDto
@@ -28,6 +30,56 @@ open class NotesRepository(
     fun starred(): Flow<List<PageEntity>> = db.pages().starred()
     fun flagged(): Flow<List<PageEntity>> = db.pages().flagged()
     fun tabHtml(pageId: String, key: String): String? = files.read(pageId, key)
+
+    fun pendingCount(): Flow<Int> = db.outbox().count()
+
+    fun syncProblems(): Flow<List<SyncProblem>> = combine(db.outbox().problems(), db.pages().allFlow()) { rows, pages ->
+        val titles = pages.associate { it.id to it.title }
+        rows.map { SyncProblem(it.id, titles[it.id] ?: "Note", it.error ?: "The website refused this change") }
+    }
+
+    /** The website id of a page made on the phone, once it has synced (else null). */
+    suspend fun resolveId(localId: String): String? = db.outbox().alias(localId)
+
+    /**
+     * Save a tab edited on the phone. The website copy is updated by sync; the page's `updatedAt`
+     * at the first unsynced edit is kept, so sync can tell whether the website changed meanwhile.
+     */
+    suspend fun saveTabEdit(pageId: String, key: String, editorHtml: String) {
+        val html = EditableHtml.forSaving(editorHtml)
+        files.write(pageId, key, html)
+        refreshLocalText(pageId)
+        if (pageId.startsWith(LOCAL_PREFIX)) return
+        db.withTransaction {
+            val existing = db.outbox().edit(pageId)
+            val base = existing?.baseUpdatedAt ?: db.pages().get(pageId)?.updatedAt
+            db.outbox().upsertEdit((existing ?: PendingEdit(pageId, base)).copy(editedKeys = (existing?.editedKeys ?: emptySet()) + key, failed = false, error = null))
+        }
+    }
+
+    /** Make a new page on the phone (synced later). Returns its temporary id. */
+    suspend fun createPage(title: String, sectionId: String?, notebookId: String?, html: String): String {
+        val id = LOCAL_PREFIX + UUID.randomUUID()
+        val clean = cleanTitle(title)
+        val body = EditableHtml.forSaving(html)
+        files.write(id, DEFAULT_TAB, body)
+        val text = HtmlText.plain(body)
+        db.withTransaction {
+            db.pages().upsert(listOf(PageEntity(id, clean, sectionId, if (sectionId == null) notebookId else null,
+                hasLocalCopy = true, isLocalOnly = true, searchText = text.take(20_000), preview = text.replace('\n', ' ').take(200),
+                lastOpenedAt = now(), createdAt = null)))
+            db.pages().upsertTabs(listOf(TabEntity(id, DEFAULT_TAB, clean, "#ffffff", order = 0, editable = true)))
+            db.outbox().upsertCreate(PendingCreate(id, clean, sectionId, if (sectionId == null) notebookId else null, now()))
+        }
+        return id
+    }
+
+    private suspend fun refreshLocalText(pageId: String) {
+        val page = db.pages().get(pageId) ?: return
+        val texts = db.pages().tabs(pageId).map { HtmlText.plain(files.read(pageId, it.key).orEmpty()) }
+        db.pages().upsert(listOf(page.copy(searchText = texts.joinToString("\n").take(20_000),
+            preview = texts.firstOrNull { it.isNotBlank() }.orEmpty().replace('\n', ' ').take(200))))
+    }
 
     suspend fun refreshNotebooks() {
         val list = remote.notebooks()
@@ -135,6 +187,13 @@ open class NotesRepository(
         preview = old?.preview ?: "",
         lastOpenedAt = old?.lastOpenedAt,
     )
+
+    companion object {
+        const val LOCAL_PREFIX = "local-"
+
+        /** Titles are at most 100 characters on the website; blank becomes "Untitled". */
+        fun cleanTitle(title: String): String = title.trim().ifEmpty { "Untitled" }.take(100)
+    }
 
     private fun toEntity(dto: NotebookDto) = NotebookEntity(dto._id, dto.name, dto.color, dto.icon, dto.kind, dto.order, dto.importantCount, dto.flaggedCount)
     private fun toEntity(dto: SectionDto) = SectionEntity(dto._id, dto.categoryId, dto.name, dto.color, dto.icon, dto.order)

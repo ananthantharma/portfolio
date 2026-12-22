@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "0eec3ab877e7fd5bdce98dd7f40e0839",
+    "identityHash": "d75eb3573c3164eb5f238109bdaa2fc0",
     "entities": [
       {
         "tableName": "notebooks",
@@ -395,11 +395,35 @@
             "localId"
           ]
         }
+      },
+      {
+        "tableName": "id_aliases",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`localId` TEXT NOT NULL, `serverId` TEXT NOT NULL, PRIMARY KEY(`localId`))",
+        "fields": [
+          {
+            "fieldPath": "localId",
+            "columnName": "localId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "serverId",
+            "columnName": "serverId",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "localId"
+          ]
+        }
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '0eec3ab877e7fd5bdce98dd7f40e0839')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'd75eb3573c3164eb5f238109bdaa2fc0')"
     ]
   }
 }
