@@ -45,9 +45,11 @@ data class PageUi(
     val uploads: List<PendingUpload> = emptyList(),
     val filesOffline: Boolean = false,
     val notice: String? = null,
+    /** Set when this phone-made page reached the website under a new id: open that one instead. */
+    val movedTo: String? = null,
 )
 
-private data class Extra(val fetched: Boolean = false, val offline: Boolean = false, val refreshing: Boolean = false, val gone: Boolean = false, val signedOut: Boolean = false)
+private data class Extra(val fetched: Boolean = false, val offline: Boolean = false, val refreshing: Boolean = false, val gone: Boolean = false, val signedOut: Boolean = false, val movedTo: String? = null)
 private data class FilesState(val list: List<PageFileDto> = emptyList(), val offline: Boolean = false, val notice: String? = null)
 
 /** A page: the phone's copy at once, then the website's latest. */
@@ -65,11 +67,15 @@ class PageViewModel(
     private val uploads = files?.pending(FileTarget.Page, pageId) ?: flowOf(emptyList())
 
     val state: StateFlow<PageUi> = combine(repo.page(pageId), tasks.forPage(pageId), extra, fileState, uploads) { page, linked, x, f, up ->
-        build(page, linked, x).copy(files = f.list, uploads = up, filesOffline = f.offline, notice = f.notice)
+        build(page, linked, x).copy(movedTo = x.movedTo, files = f.list, uploads = up, filesOffline = f.offline, notice = f.notice)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, PageUi())
 
     init {
         refresh()
+        // A page made on the phone gets its website id when it syncs: tell the screen where it went
+        if (pageId.startsWith(NotesRepository.LOCAL_PREFIX)) viewModelScope.launch {
+            repo.page(pageId).collect { p -> if (p == null) repo.resolveId(pageId)?.let { id -> extra.value = extra.value.copy(movedTo = id) } }
+        }
         loadFiles()
         // When a file finishes uploading it leaves the queue: show the website's list again
         viewModelScope.launch {
@@ -106,7 +112,7 @@ class PageViewModel(
                 offline = true
             }
             if (repo.hasPage(pageId)) repo.markOpened(pageId)
-            extra.value = Extra(fetched = true, offline = offline, refreshing = false, gone = gone, signedOut = signedOut)
+            extra.value = Extra(fetched = true, offline = offline, refreshing = false, gone = gone, signedOut = signedOut, movedTo = extra.value.movedTo)
         }
     }
 
