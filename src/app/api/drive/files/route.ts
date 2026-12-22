@@ -7,6 +7,7 @@ import {getServerSession} from 'next-auth';
 
 import {ensureFolder} from '@/lib/googleDrive';
 import {getGoogleAccessToken, getGoogleDrive} from '@/lib/googleTokens';
+import {isDriveUploadUrl} from '@/lib/noteAttachments';
 
 import {authOptions} from '@/lib/auth';
 
@@ -156,6 +157,10 @@ export async function POST(req: Request) {
 
         if (!chunk || !uploadUrl || !contentRange) {
           return NextResponse.json({error: 'Missing chunk, uploadUrl, or contentRange'}, {status: 400});
+        }
+        // Only forward pieces to Google's own upload address (never to any other server)
+        if (!isDriveUploadUrl(uploadUrl) || !/^bytes \d+-\d+\/\d+$/.test(contentRange)) {
+          return NextResponse.json({error: 'Invalid upload'}, {status: 400});
         }
 
         const buffer = Buffer.from(await chunk.arrayBuffer());
