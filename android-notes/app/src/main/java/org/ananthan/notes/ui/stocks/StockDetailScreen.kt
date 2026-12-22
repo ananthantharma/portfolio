@@ -192,6 +192,11 @@ fun StockDetailScreen(ui: StockDetailUi, actions: StockDetailActions) {
             }
             d.recommendations.firstOrNull()?.takeIf { it.total > 0 }?.let { r -> item { Card(title = "Analyst ratings") { Ratings(r) } } }
             item {
+                Card(title = "Fundamentals") {
+                    Column { Fundamentals(d.fundNumbers(), d.financials, d.target, q?.c, cur, d.fundCurrency ?: cur) }
+                }
+            }
+            item {
                 val uri = LocalUriHandler.current
                 Card(title = "About") {
                     StatGrid(listOf(
