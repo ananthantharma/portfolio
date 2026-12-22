@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "66a5de988721c6c3dd396cd7f18a827e",
+    "identityHash": "26642f41ff886287852dc4fa38f7d609",
     "entities": [
       {
         "tableName": "notebooks",
@@ -422,7 +422,7 @@
       },
       {
         "tableName": "tasks",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `priority` TEXT NOT NULL, `dueDay` TEXT, `notes` TEXT NOT NULL, `done` INTEGER NOT NULL, `completedAt` TEXT, `subtasks` TEXT NOT NULL, `sourcePageId` TEXT, `sourcePageTitle` TEXT, `tabId` TEXT, `tabName` TEXT, `createdAt` TEXT, `updatedAt` TEXT, `isLocalOnly` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `priority` TEXT NOT NULL, `dueDay` TEXT, `notes` TEXT NOT NULL, `done` INTEGER NOT NULL, `completedAt` TEXT, `subtasks` TEXT NOT NULL, `sourcePageId` TEXT, `sourcePageTitle` TEXT, `tabId` TEXT, `tabName` TEXT, `createdAt` TEXT, `updatedAt` TEXT, `isLocalOnly` INTEGER NOT NULL, `vendorId` TEXT, `vendorName` TEXT, `taskGroupId` TEXT, `sortOrder` REAL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -505,6 +505,26 @@
             "columnName": "isLocalOnly",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "vendorId",
+            "columnName": "vendorId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "vendorName",
+            "columnName": "vendorName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "taskGroupId",
+            "columnName": "taskGroupId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sortOrder",
+            "columnName": "sortOrder",
+            "affinity": "REAL"
           }
         ],
         "primaryKey": {
@@ -524,6 +544,30 @@
             "createSql": "CREATE INDEX IF NOT EXISTS `index_tasks_sourcePageId` ON `${TABLE_NAME}` (`sourcePageId`)"
           }
         ]
+      },
+      {
+        "tableName": "my_groups",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
       },
       {
         "tableName": "task_outbox",
@@ -592,7 +636,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '66a5de988721c6c3dd396cd7f18a827e')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '26642f41ff886287852dc4fa38f7d609')"
     ]
   }
 }
