@@ -14,15 +14,26 @@ function escapeHtml(str: string): string {
   return str.replace(/[&<>"']/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch] || ch));
 }
 
+const APP_SCHEMES: Record<string, string> = {workspace: 'ananthanworkspace', notes: 'ananthannotes'};
+
 export async function GET(req: Request) {
   const session = await getServerSession(authOptions);
   const url = new URL(req.url);
   const target = url.searchParams.get('to') || '/tasks';
   const safeTarget = target.startsWith('/') && !target.startsWith('//') ? target : '/tasks';
+  // Which app to hand the code back to (fixed list; anything else is the original app)
+  const app = url.searchParams.get('app') || '';
+  const scheme = APP_SCHEMES[app] || APP_SCHEMES.workspace;
+  // PKCE: the app keeps a secret verifier and sends only its SHA-256 here; the exchange
+  // later needs the verifier, so another app that grabs the deep link cannot use the code.
+  const rawChallenge = url.searchParams.get('challenge') || '';
+  const challenge = /^[A-Za-z0-9_-]{43}$/.test(rawChallenge) ? rawChallenge : null;
 
   if (!session?.user?.email) {
     const signInUrl = new URL('/mobile-signin', url.origin);
     signInUrl.searchParams.set('to', safeTarget);
+    if (APP_SCHEMES[app]) signInUrl.searchParams.set('app', app);
+    if (challenge) signInUrl.searchParams.set('challenge', challenge);
     return NextResponse.redirect(signInUrl);
   }
 
@@ -45,9 +56,10 @@ export async function GET(req: Request) {
     userName: session.user.name ?? null,
     userImage: session.user.image ?? null,
     createdAt: now,
+    ...(challenge ? {challenge} : {}),
   });
 
-  const deepLink = `ananthanworkspace://auth?code=${encodeURIComponent(code)}&to=${encodeURIComponent(safeTarget)}`;
+  const deepLink = `${scheme}://auth?code=${encodeURIComponent(code)}&to=${encodeURIComponent(safeTarget)}`;
   const emailLabel = escapeHtml(session.user.email);
   const escapedLink = escapeHtml(deepLink);
 
