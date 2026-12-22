@@ -9,13 +9,14 @@ import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.SetSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
 @Database(
-    entities = [NotebookEntity::class, SectionEntity::class, PageEntity::class, TabEntity::class, PendingEdit::class, PendingCreate::class, IdAlias::class],
+    entities = [NotebookEntity::class, SectionEntity::class, PageEntity::class, TabEntity::class, PendingEdit::class, PendingCreate::class, IdAlias::class, org.ananthan.notes.tasks.TaskEntity::class, org.ananthan.notes.tasks.PendingTaskOp::class],
     version = 1,
     exportSchema = true,
 )
@@ -25,6 +26,7 @@ abstract class NotesDb : RoomDatabase() {
     abstract fun sections(): SectionDao
     abstract fun pages(): PageDao
     abstract fun outbox(): OutboxDao
+    abstract fun tasks(): org.ananthan.notes.tasks.TaskDao
 }
 
 class Converters {
@@ -34,6 +36,12 @@ class Converters {
     @TypeConverter fun toSet(v: String): Set<String> = Json.decodeFromString(set, v)
     @TypeConverter fun fromMap(v: Map<String, Boolean>): String = Json.encodeToString(map, v)
     @TypeConverter fun toMap(v: String): Map<String, Boolean> = Json.decodeFromString(map, v)
+    private val subs: kotlinx.serialization.KSerializer<List<org.ananthan.notes.tasks.Subtask>> = ListSerializer(org.ananthan.notes.tasks.Subtask.serializer())
+    private val strings: kotlinx.serialization.KSerializer<List<String>> = ListSerializer(String.serializer())
+    @TypeConverter fun fromSubs(v: List<org.ananthan.notes.tasks.Subtask>): String = Json.encodeToString(subs, v)
+    @TypeConverter fun toSubs(v: String): List<org.ananthan.notes.tasks.Subtask> = Json.decodeFromString(subs, v)
+    @TypeConverter fun fromStrings(v: List<String>): String = Json.encodeToString(strings, v)
+    @TypeConverter fun toStrings(v: String): List<String> = Json.decodeFromString(strings, v)
 }
 
 @Dao

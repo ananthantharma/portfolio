@@ -34,12 +34,22 @@ interface NotesRemote {
     suspend fun account(): String?
 }
 
+/** The website's tasks (to-dos) and the spoken-task helper. */
+interface TasksRemote {
+    /** Open tasks plus those finished in the last 30 days. */
+    suspend fun tasks(): List<TaskDto>
+    suspend fun createTask(body: NewTaskBody): TaskDto
+    suspend fun updateTask(id: String, changes: TaskChanges): TaskDto
+    /** Gemini (on the website) turns a spoken transcript into proposed tasks. */
+    suspend fun voiceTasks(text: String, today: String, timeZone: String): List<DraftTask>
+}
+
 /** Talks to the website's notes API with the signed-in session cookie. */
 class NotesApi(
     private val baseUrl: HttpUrl,
     private val client: OkHttpClient,
     private val cookie: () -> String?,
-) : NotesRemote {
+) : NotesRemote, TasksRemote {
     internal val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true; coerceInputValues = true }
     private val jsonType = "application/json".toMediaType()
 
@@ -88,6 +98,22 @@ class NotesApi(
             kotlinx.serialization.json.JsonObject(fields.mapValues { kotlinx.serialization.json.JsonPrimitive(it.value) }))
         return call(Request.Builder().url(url("api/notes/pages/$id")).put(body.toRequestBody(jsonType)), PageDto.serializer())!!
     }
+
+    override suspend fun tasks(): List<TaskDto> = getList("api/todos", emptyMap(), TaskDto.serializer())
+
+    override suspend fun createTask(body: NewTaskBody): TaskDto =
+        post("api/todos", json.encodeToString(NewTaskBody.serializer(), body), TaskDto.serializer())
+
+    override suspend fun updateTask(id: String, changes: TaskChanges): TaskDto {
+        val body = json.encodeToString(TaskChanges.serializer(), changes)
+        return call(Request.Builder().url(url("api/todos/$id")).put(body.toRequestBody(jsonType)), TaskDto.serializer())!!
+    }
+
+    override suspend fun voiceTasks(text: String, today: String, timeZone: String): List<DraftTask> =
+        post("api/gemini/voice-tasks", json.encodeToString(VoiceBody.serializer(), VoiceBody(text, today, timeZone)), VoiceReply.serializer()).tasks
+
+    private suspend fun <T> post(path: String, body: String, data: KSerializer<T>): T =
+        call(Request.Builder().url(url(path)).post(body.toRequestBody(jsonType)), data)!!
 
     /** Email of the signed-in account, or null when signed out. */
     override suspend fun account(): String? = withContext(Dispatchers.IO) {
