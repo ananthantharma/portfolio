@@ -1,39 +1,37 @@
 package org.ananthan.notes.ui.section
 
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.runtime.Composable
-import org.ananthan.notes.ui.common.CollapsingListScreen
+import androidx.compose.ui.unit.dp
 import org.ananthan.notes.ui.common.EmptyState
+import org.ananthan.notes.ui.common.GroupHeader
 import org.ananthan.notes.ui.common.PageCard
+import org.ananthan.notes.ui.common.PaintedHeaderScreen
+import org.ananthan.notes.ui.common.RowPad
 import org.ananthan.notes.ui.common.ShimmerCard
 import org.ananthan.notes.ui.common.StatusChip
-import org.ananthan.notes.ui.common.accentFor
+import org.ananthan.notes.ui.common.full
 import org.ananthan.notes.ui.common.parseHexColor
+import org.ananthan.notes.ui.common.wash
+import org.ananthan.notes.ui.notebook.NewPageButton
 
 @Composable
-fun SectionScreen(ui: SectionUi, onBack: () -> Unit, onRefresh: () -> Unit, onOpenPage: (String) -> Unit, onNewPage: () -> Unit) {
-    val accent = parseHexColor(ui.section?.color) ?: accentFor(ui.section?.id ?: "")
-    CollapsingListScreen(
-        title = ui.section?.name ?: "Section",
-        accent = accent,
-        onBack = onBack,
-        refreshing = ui.refreshing,
-        onRefresh = onRefresh,
-        floating = { ExtendedFloatingActionButton(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.primary, contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onPrimary, onClick = onNewPage, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("New page") }) },
-    ) {
-        if (ui.offline) item { StatusChip(Icons.Rounded.CloudOff, "Offline — showing what's saved on this phone") }
+fun SectionScreen(ui: SectionUi, onBack: () -> Unit, onRefresh: () -> Unit, onOpenPage: (String) -> Unit, onNewPage: () -> Unit, notebookName: String? = null) {
+    val id = ui.section?.id ?: "section"
+    val tint = wash(parseHexColor(ui.section?.color), id)
+    PaintedHeaderScreen(ui.section?.name ?: "Section", id, tint, onBack, ui.refreshing, onRefresh, subtitle = notebookName ?: "Section",
+        floating = { NewPageButton(onNewPage) }) {
+        if (ui.offline) full { Box(RowPad.padding(top = 12.dp)) { StatusChip(Icons.Outlined.CloudOff, "Offline — showing what's saved on this phone") } }
         if (!ui.loaded && ui.pages.isEmpty()) {
-            items(5) { ShimmerCard() }
-            return@CollapsingListScreen
+            repeat(4) { full { Box(RowPad) { ShimmerCard() } } }
+            return@PaintedHeaderScreen
         }
-        items(ui.pages, key = { it.id }) { PageCard(it, onClick = { onOpenPage(it.id) }, accent = accent) }
-        if (ui.loaded && ui.pages.isEmpty()) item { EmptyState(Icons.Rounded.Description, "No pages yet", "Tap New page to start one.") }
+        if (ui.pages.isNotEmpty()) full { GroupHeader("Pages", RowPad, description = if (ui.pages.size == 1) "One page." else "${ui.pages.size} pages.") }
+        ui.pages.forEach { p -> full(key = p.id) { Box(RowPad) { PageCard(p, onClick = { onOpenPage(p.id) }, accent = tint) } } }
+        if (ui.loaded && ui.pages.isEmpty()) full { EmptyState(Icons.Outlined.Description, "No pages yet", "Tap New page to start one.") }
     }
 }

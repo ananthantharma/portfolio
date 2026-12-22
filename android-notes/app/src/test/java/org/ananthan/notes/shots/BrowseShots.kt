@@ -13,6 +13,7 @@ import org.ananthan.notes.ui.search.SearchScreen
 import org.ananthan.notes.ui.search.SearchUi
 import org.ananthan.notes.ui.signin.SignInScreen
 import org.junit.Test
+import androidx.compose.foundation.layout.padding
 
 object Sample {
     val notebooks = listOf(
@@ -36,8 +37,16 @@ class BrowseShots : ScreenShots() {
     @Test fun homeSignedOut() = shot("home-signed-out") { HomeScreen(home.copy(session = SessionState.Expired, offline = true), HomeActions()) }
     @Test fun signIn() = shot("sign-in") { SignInScreen(onSignIn = {}) }
     @Test fun notebook() = shot("notebook") {
-        NotebookScreen(NotebookUi(Sample.notebooks[0], listOf(SectionEntity("S1", "N1", "Meetings", icon = "calendar"), SectionEntity("S2", "N1", "Projects", "#10b981", "code")), Sample.pages.drop(1), loaded = true),
+        NotebookScreen(NotebookUi(Sample.notebooks[0], listOf(SectionEntity("S1", "N1", "Meetings", icon = "calendar"), SectionEntity("S2", "N1", "Projects", "#10b981", "code"), SectionEntity("S3", "N1", "Vendors", "#0ea5e9"), SectionEntity("S4", "N1", "People", null)), Sample.pages.drop(1), loaded = true),
             {}, {}, {}, {}, {})
+    }
+    @Test fun homeWithBar() = shot("home-bar") {
+        androidx.compose.material3.Scaffold(bottomBar = { org.ananthan.notes.ui.common.BottomBar(org.ananthan.notes.ui.common.Tab.Home) {} }) { p ->
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(p)) { HomeScreen(home, HomeActions()) }
+        }
+    }
+    @Test fun section() = shot("section") {
+        org.ananthan.notes.ui.section.SectionScreen(org.ananthan.notes.ui.section.SectionUi(SectionEntity("S1", "N1", "Meetings"), Sample.pages, loaded = true), {}, {}, {}, {}, notebookName = "Work")
     }
     @Test fun search() = shot("search") { SearchScreen(SearchUi("budget", Sample.pages.take(2), searched = true), {}, {}, {}) }
 }

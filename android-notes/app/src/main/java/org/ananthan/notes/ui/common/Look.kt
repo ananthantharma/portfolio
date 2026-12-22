@@ -39,12 +39,8 @@ fun parseHexColor(hex: String?): Color? {
 }
 
 /** A stable, pleasant accent for items without their own colour. */
-fun accentFor(key: String): Color = palette[Math.floorMod(key.hashCode(), palette.size)]
+fun accentFor(key: String): Color = org.ananthan.notes.ui.theme.Paper.washes[Math.floorMod(key.hashCode(), org.ananthan.notes.ui.theme.Paper.washes.size)]
 
-private val palette = listOf(
-    Color(0xFF6366F1), Color(0xFF0EA5E9), Color(0xFF10B981), Color(0xFFF59E0B),
-    Color(0xFFEC4899), Color(0xFF8B5CF6), Color(0xFF14B8A6), Color(0xFFF97316),
-)
 
 /** Website icon names (Lucide) mapped to the closest Material icon. */
 fun iconFor(name: String?): ImageVector = when (name?.lowercase()?.replace("-", "")) {

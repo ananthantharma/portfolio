@@ -52,14 +52,15 @@ fun PageCard(page: PageEntity, onClick: () -> Unit, modifier: Modifier = Modifie
     Card(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
     ) {
         Row(Modifier.padding(16.dp)) {
             Box(Modifier.padding(top = 6.dp).size(8.dp).clip(CircleShape).background(accent ?: accentFor(page.sectionId ?: page.notebookId ?: page.id)))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(page.title.ifBlank { "Untitled" }, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(page.title.ifBlank { "Untitled" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Normal, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (page.preview.isNotBlank()) {
                     Spacer(Modifier.height(4.dp))
                     Text(page.preview, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -69,7 +70,7 @@ fun PageCard(page: PageEntity, onClick: () -> Unit, modifier: Modifier = Modifie
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     val date = friendlyDate(page.noteDate ?: page.updatedAt)
                     val meta = listOfNotNull(subtitle, date.ifEmpty { null }).joinToString(" · ")
-                    if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
+                    if (meta.isNotEmpty()) Text(meta.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
                     Spacer(Modifier.weight(1f))
                     if (page.isLocalOnly) TinyIcon(Icons.Rounded.CloudUpload, "Not synced yet", MaterialTheme.colorScheme.tertiary)
                     else if (page.hasLocalCopy) TinyIcon(Icons.Rounded.CloudDone, "Available offline", MaterialTheme.colorScheme.outline)
@@ -87,11 +88,17 @@ fun TinyIcon(icon: ImageVector, description: String, tint: Color) =
 
 /** Small heading above a group, with an optional action on the right. */
 @Composable
-fun GroupHeader(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
-    Row(modifier.fillMaxWidth().padding(top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        if (action != null) Text(action, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onAction).padding(horizontal = 8.dp, vertical = 4.dp))
+fun GroupHeader(text: String, modifier: Modifier = Modifier, description: String? = null, action: String? = null, onAction: () -> Unit = {}) {
+    Column(modifier.fillMaxWidth().padding(top = 22.dp, bottom = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Light, modifier = Modifier.weight(1f))
+            if (action != null) Text(action.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onAction).padding(horizontal = 8.dp, vertical = 6.dp))
+        }
+        if (description != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -120,7 +127,7 @@ fun StatusBanners(signedOut: Boolean, offline: Boolean, pending: Int, onSignIn: 
 
 @Composable
 fun StatusChip(icon: ImageVector, text: String) {
-    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+    Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
             Spacer(Modifier.width(8.dp))
@@ -133,11 +140,12 @@ fun StatusChip(icon: ImageVector, text: String) {
 @Composable
 fun EmptyState(icon: ImageVector, title: String, body: String, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().padding(vertical = 48.dp, horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(72.dp).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+        Box(Modifier.size(84.dp).clip(androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+            PaintedScene(title, wash(null, title), Modifier.matchParentSize())
+            Icon(icon, null, Modifier.size(34.dp), tint = Color.White)
         }
         Spacer(Modifier.height(16.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Light)
         Spacer(Modifier.height(4.dp))
         Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)

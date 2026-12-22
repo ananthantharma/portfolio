@@ -5,7 +5,15 @@ import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.navigation.compose.currentBackStackEntryAsState
+import org.ananthan.notes.ui.common.BottomBar
+import org.ananthan.notes.ui.common.Tab
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,6 +44,8 @@ object Routes {
     const val SEARCH = "search"
     const val SETTINGS = "settings"
     const val QUICK = "quick"
+    const val TASKS = "tasks"
+    const val ACTIVITY = "activity"
     fun notebook(id: String) = "notebook/${Uri.encode(id)}"
     fun section(id: String) = "section/${Uri.encode(id)}"
     fun page(id: String) = "page/${Uri.encode(id)}"
@@ -51,14 +61,31 @@ data class ExtraScreens(
     val edit: @Composable (pageId: String, key: String, nav: NavHostController) -> Unit,
     val newPage: @Composable (sectionId: String?, notebookId: String?, quick: Boolean, nav: NavHostController) -> Unit,
     val settings: @Composable (nav: NavHostController) -> Unit,
+    val tasks: @Composable (nav: NavHostController) -> Unit,
+    val activity: @Composable (nav: NavHostController) -> Unit,
 )
 
 @Composable
 fun NotesNav(c: AppContainer, onSignIn: () -> Unit, extra: ExtraScreens, nav: NavHostController = rememberNavController(), start: String = Routes.HOME) {
     val dur = 280
+    val entry by nav.currentBackStackEntryAsState()
+    val currentTab = Tab.entries.firstOrNull { it.route == entry?.destination?.route }
+    Scaffold(
+        bottomBar = {
+            if (currentTab != null) BottomBar(currentTab) { tab ->
+                nav.navigate(tab.route) {
+                    popUpTo(Routes.HOME) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }
+        },
+        contentWindowInsets = WindowInsets(0),
+    ) { padding ->
     NavHost(
         navController = nav,
         startDestination = start,
+        modifier = Modifier.padding(padding).consumeWindowInsets(padding),
         enterTransition = { slideIntoContainer(SlideDirection.Start, tween(dur)) + fadeIn(tween(dur)) },
         exitTransition = { fadeOut(tween(dur / 2)) },
         popEnterTransition = { fadeIn(tween(dur)) },
@@ -129,5 +156,8 @@ fun NotesNav(c: AppContainer, onSignIn: () -> Unit, extra: ExtraScreens, nav: Na
         }
         composable(Routes.QUICK) { extra.newPage(null, null, true, nav) }
         composable(Routes.SETTINGS) { extra.settings(nav) }
+        composable(Routes.TASKS) { extra.tasks(nav) }
+        composable(Routes.ACTIVITY) { extra.activity(nav) }
+    }
     }
 }

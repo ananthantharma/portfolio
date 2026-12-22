@@ -1,40 +1,41 @@
 package org.ananthan.notes.ui.notebook
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import org.ananthan.notes.data.SectionEntity
-import org.ananthan.notes.ui.common.CollapsingListScreen
 import org.ananthan.notes.ui.common.EmptyState
 import org.ananthan.notes.ui.common.GroupHeader
 import org.ananthan.notes.ui.common.PageCard
+import org.ananthan.notes.ui.common.PaintedCard
+import org.ananthan.notes.ui.common.PaintedHeaderScreen
+import org.ananthan.notes.ui.common.RowPad
 import org.ananthan.notes.ui.common.ShimmerCard
 import org.ananthan.notes.ui.common.StatusChip
-import org.ananthan.notes.ui.common.accentFor
-import org.ananthan.notes.ui.common.iconFor
+import org.ananthan.notes.ui.common.full
 import org.ananthan.notes.ui.common.parseHexColor
+import org.ananthan.notes.ui.common.wash
+
+@Composable
+fun NewPageButton(onClick: () -> Unit) = ExtendedFloatingActionButton(
+    onClick = onClick,
+    containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
+    shape = RoundedCornerShape(50),
+    icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("New page") },
+)
 
 @Composable
 fun NotebookScreen(
@@ -45,45 +46,38 @@ fun NotebookScreen(
     onOpenPage: (String) -> Unit,
     onNewPage: () -> Unit,
 ) {
-    val accent = parseHexColor(ui.notebook?.color) ?: accentFor(ui.notebook?.id ?: "")
-    CollapsingListScreen(
-        title = ui.notebook?.name ?: "Notebook",
-        accent = accent,
-        onBack = onBack,
-        refreshing = ui.refreshing,
-        onRefresh = onRefresh,
-        floating = { ExtendedFloatingActionButton(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.primary, contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onPrimary, onClick = onNewPage, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("New page") }) },
-    ) {
-        if (ui.offline) item { StatusChip(Icons.Rounded.FolderOpen, "Offline — showing what's saved on this phone") }
+    val id = ui.notebook?.id ?: "notebook"
+    val tint = wash(parseHexColor(ui.notebook?.color), id)
+    val kind = ui.notebook?.kind?.takeIf { it != "standard" }?.let { "$it notebook" } ?: "Notebook"
+    PaintedHeaderScreen(ui.notebook?.name ?: "Notebook", id, tint, onBack, ui.refreshing, onRefresh, subtitle = kind,
+        floating = { NewPageButton(onNewPage) }) {
+        if (ui.offline) full { Box(RowPad.padding(top = 12.dp)) { StatusChip(Icons.Outlined.CloudOff, "Offline — showing what's saved on this phone") } }
         if (!ui.loaded && ui.sections.isEmpty() && ui.pages.isEmpty()) {
-            items(4) { ShimmerCard() }
-            return@CollapsingListScreen
+            repeat(3) { full { Box(RowPad) { ShimmerCard() } } }
+            return@PaintedHeaderScreen
         }
         if (ui.sections.isNotEmpty()) {
-            item { GroupHeader("Sections") }
-            items(ui.sections, key = { it.id }) { SectionRow(it, accent) { onOpenSection(it.id) } }
+            full { GroupHeader("Sections", RowPad, description = sectionsLine(ui.sections.size)) }
+            ui.sections.chunked(3).forEach { row ->
+                full(key = row.first().id) {
+                    Row(RowPad, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        row.forEach { s ->
+                            PaintedCard(s.name, s.id, wash(parseHexColor(s.color) ?: parseHexColor(ui.notebook?.color), s.id),
+                                onClick = { onOpenSection(s.id) }, modifier = Modifier.weight(1f))
+                        }
+                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
         }
         if (ui.pages.isNotEmpty()) {
-            item { GroupHeader("Pages") }
-            items(ui.pages, key = { it.id }) { PageCard(it, onClick = { onOpenPage(it.id) }, accent = accent) }
+            full { GroupHeader("Pages", RowPad, description = "Notes kept directly in this notebook.") }
+            ui.pages.forEach { p -> full(key = p.id) { Box(RowPad) { PageCard(p, onClick = { onOpenPage(p.id) }, accent = tint) } } }
         }
         if (ui.loaded && ui.sections.isEmpty() && ui.pages.isEmpty()) {
-            item { EmptyState(Icons.Rounded.FolderOpen, "This notebook is empty", "Tap New page to write the first note.") }
+            full { EmptyState(Icons.Outlined.FolderOpen, "This notebook is empty", "Tap New page to write the first note.") }
         }
     }
 }
 
-@Composable
-fun SectionRow(section: SectionEntity, fallback: Color, onClick: () -> Unit) {
-    val color = parseHexColor(section.color) ?: fallback
-    Surface(onClick = onClick, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(color.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-                Icon(iconFor(section.icon), null, tint = color, modifier = Modifier.size(22.dp))
-            }
-            Spacer(Modifier.width(14.dp))
-            Text(section.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.outline)
-        }
-    }
-}
+private fun sectionsLine(n: Int) = if (n == 1) "One section." else "$n sections."
