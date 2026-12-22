@@ -52,7 +52,8 @@ import org.ananthan.notes.data.NotebookEntity
 import org.ananthan.notes.data.PageEntity
 import org.ananthan.notes.ui.common.EmptyState
 import org.ananthan.notes.ui.common.GroupHeader
-import org.ananthan.notes.ui.common.PaintedCard
+import org.ananthan.notes.ui.common.PaintedRow
+import org.ananthan.notes.ui.common.RowGroup
 import org.ananthan.notes.ui.common.StatusBanners
 import org.ananthan.notes.ui.common.friendlyDate
 import org.ananthan.notes.ui.common.greeting
@@ -97,12 +98,14 @@ fun HomeScreen(ui: HomeUi, actions: HomeActions) {
             ) {
                 full { Header(ui, actions) }
                 full { StatusBanners(ui.session == SessionState.Expired, ui.offline, ui.pending, actions.onSignIn, Modifier.padding(top = 4.dp)) }
-                full { GroupHeader("Notebooks", description = "Everything you keep on ananthan.org, painted in its own colours.") }
+                full { GroupHeader("Notebooks", description = "Everything you keep on ananthan.org.") }
                 if (ui.notebooks.isEmpty() && ui.loaded) {
                     full { EmptyState(Icons.Outlined.LibraryBooks, "No notebooks yet", "Notebooks you make on the website show up here.") }
                 }
-                items(ui.notebooks, key = { it.id }) { nb ->
-                    PaintedCard(nb.name, nb.id, wash(parseHexColor(nb.color), nb.id), onClick = { actions.onOpenNotebook(nb.id) }, subtitle = notebookMeta(nb))
+                if (ui.notebooks.isNotEmpty()) full {
+                    RowGroup(ui.notebooks) { nb ->
+                        PaintedRow(nb.name, nb.id, wash(parseHexColor(nb.color), nb.id), onClick = { actions.onOpenNotebook(nb.id) }, subtitle = notebookMeta(nb))
+                    }
                 }
                 if (ui.recent.isNotEmpty()) {
                     full { GroupHeader("Recent", description = "Pick up where you left off.") }
@@ -120,9 +123,10 @@ fun HomeScreen(ui: HomeUi, actions: HomeActions) {
 }
 
 private fun notebookMeta(nb: NotebookEntity): String? = listOfNotNull(
+    nb.kind?.takeIf { it != "standard" },
     nb.flaggedCount.takeIf { it > 0 }?.let { "$it flagged" },
     nb.importantCount.takeIf { it > 0 }?.let { "$it important" },
-).firstOrNull()
+).joinToString(" · ").ifEmpty { null }
 
 private fun LazyGridScope.full(content: @Composable () -> Unit) = item(span = { GridItemSpan(maxLineSpan) }) { content() }
 

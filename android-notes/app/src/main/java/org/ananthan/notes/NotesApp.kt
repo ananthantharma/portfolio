@@ -71,6 +71,8 @@ class AppContainer(val app: Application, val prefs: DataStore<Preferences>) {
     val db: NotesDb by lazy { Room.databaseBuilder(app, NotesDb::class.java, "notes.db").build() }
     val files = TabFiles(File(app.filesDir, "tabs"))
     val repo by lazy { NotesRepository(db, files, api) }
+    val tasks by lazy { org.ananthan.notes.tasks.TasksRepository(db, api) }
+    val taskSync by lazy { org.ananthan.notes.tasks.TaskSync(db, api) { session.markExpired() } }
     val sync by lazy { SyncEngine(db, files, api, repo) { session.markExpired() } }
     /** Results of background syncs, for in-app messages (phone copies, problems). */
     val syncEvents = MutableSharedFlow<SyncReport>(extraBufferCapacity = 4)

@@ -14,6 +14,9 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.compose.currentBackStackEntryAsState
 import org.ananthan.notes.ui.common.BottomBar
 import org.ananthan.notes.ui.common.Tab
+import org.ananthan.notes.ui.tasks.TasksActions
+import org.ananthan.notes.ui.tasks.TasksScreen
+import org.ananthan.notes.ui.tasks.TasksViewModel
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,12 +64,11 @@ data class ExtraScreens(
     val edit: @Composable (pageId: String, key: String, nav: NavHostController) -> Unit,
     val newPage: @Composable (sectionId: String?, notebookId: String?, quick: Boolean, nav: NavHostController) -> Unit,
     val settings: @Composable (nav: NavHostController) -> Unit,
-    val tasks: @Composable (nav: NavHostController) -> Unit,
     val activity: @Composable (nav: NavHostController) -> Unit,
 )
 
 @Composable
-fun NotesNav(c: AppContainer, onSignIn: () -> Unit, extra: ExtraScreens, nav: NavHostController = rememberNavController(), start: String = Routes.HOME) {
+fun NotesNav(c: AppContainer, onSignIn: () -> Unit, extra: ExtraScreens, nav: NavHostController = rememberNavController(), start: String = Routes.TASKS) {
     val dur = 280
     val entry by nav.currentBackStackEntryAsState()
     val currentTab = Tab.entries.firstOrNull { it.route == entry?.destination?.route }
@@ -74,7 +76,7 @@ fun NotesNav(c: AppContainer, onSignIn: () -> Unit, extra: ExtraScreens, nav: Na
         bottomBar = {
             if (currentTab != null) BottomBar(currentTab) { tab ->
                 nav.navigate(tab.route) {
-                    popUpTo(Routes.HOME) { saveState = true }
+                    popUpTo(Routes.TASKS) { saveState = true }
                     launchSingleTop = true
                     restoreState = true
                 }
@@ -156,7 +158,27 @@ fun NotesNav(c: AppContainer, onSignIn: () -> Unit, extra: ExtraScreens, nav: Na
         }
         composable(Routes.QUICK) { extra.newPage(null, null, true, nav) }
         composable(Routes.SETTINGS) { extra.settings(nav) }
-        composable(Routes.TASKS) { extra.tasks(nav) }
+        composable(Routes.TASKS) {
+            val vm = viewModel { TasksViewModel(c.tasks, c.session, c.online, c::requestSync) }
+            val ui by vm.state.collectAsStateWithLifecycle()
+            val account by c.session.account.collectAsStateWithLifecycle()
+            TasksScreen(ui, TasksActions(
+                onRefresh = { vm.refresh(); c.requestSync() },
+                onToggle = vm::setDone,
+                onToggleItem = vm::toggleSubtask,
+                onAddItem = vm::addSubtask,
+                onEdit = { id, f -> vm.edit(id, f.title, f.notes, f.priority, f.dueDay) },
+                onAdd = { vm.add(it) },
+                onHeard = { vm.heard(it) },
+                onEditDraft = vm::updateDraft,
+                onRemoveDraft = vm::removeDraft,
+                onSaveDrafts = vm::saveDrafts,
+                onDismissReview = vm::dismissReview,
+                onOpenPage = { nav.navigate(Routes.page(it)) },
+                onSignIn = onSignIn,
+                onSettings = { nav.navigate(Routes.SETTINGS) },
+            ), account)
+        }
         composable(Routes.ACTIVITY) { extra.activity(nav) }
     }
     }

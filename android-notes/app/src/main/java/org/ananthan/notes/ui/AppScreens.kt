@@ -15,7 +15,6 @@ class AppScreens(private val c: AppContainer) {
         edit = { _, _, _ -> Soon("Editor") },
         newPage = { _, _, _, _ -> Soon("New page") },
         settings = { Soon("Settings") },
-        tasks = { Soon("Tasks") },
         activity = { Soon("Activity") },
     )
 }

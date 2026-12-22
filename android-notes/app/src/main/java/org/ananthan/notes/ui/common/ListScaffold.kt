@@ -73,12 +73,12 @@ fun PaintedHeaderScreen(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 full("banner") {
-                    Box(Modifier.fillMaxWidth().height(230.dp)) {
+                    Box(Modifier.fillMaxWidth().height(150.dp)) {
                         PaintedScene(seed, tint, Modifier.fillMaxSize())
                         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.30f))))
-                        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 22.dp, vertical = 18.dp)) {
+                        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 22.dp, vertical = 14.dp)) {
                             if (subtitle != null) Text(subtitle.uppercase(), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.9f))
-                            Text(title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Light, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Light, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

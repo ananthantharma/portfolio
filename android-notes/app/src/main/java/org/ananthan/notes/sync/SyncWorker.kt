@@ -26,9 +26,10 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     override suspend fun doWork(): Result {
         val container = (applicationContext as NotesApp).container
         val report = container.sync.syncAll()
+        val tasks = container.taskSync.syncAll() // after notes, so links to new pages have their website ids
         container.syncEvents.tryEmit(report)
         phoneCopyMessage(report.phoneCopies)?.let { notify(applicationContext, it) }
-        return resultFor(report)
+        return resultFor(report.copy(offline = report.offline || tasks.offline))
     }
 
     companion object {

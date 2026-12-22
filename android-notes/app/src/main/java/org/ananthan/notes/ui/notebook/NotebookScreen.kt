@@ -20,7 +20,8 @@ import androidx.compose.ui.unit.dp
 import org.ananthan.notes.ui.common.EmptyState
 import org.ananthan.notes.ui.common.GroupHeader
 import org.ananthan.notes.ui.common.PageCard
-import org.ananthan.notes.ui.common.PaintedCard
+import org.ananthan.notes.ui.common.PaintedRow
+import org.ananthan.notes.ui.common.RowGroup
 import org.ananthan.notes.ui.common.PaintedHeaderScreen
 import org.ananthan.notes.ui.common.RowPad
 import org.ananthan.notes.ui.common.ShimmerCard
@@ -58,15 +59,9 @@ fun NotebookScreen(
         }
         if (ui.sections.isNotEmpty()) {
             full { GroupHeader("Sections", RowPad, description = sectionsLine(ui.sections.size)) }
-            ui.sections.chunked(3).forEach { row ->
-                full(key = row.first().id) {
-                    Row(RowPad, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        row.forEach { s ->
-                            PaintedCard(s.name, s.id, wash(parseHexColor(s.color) ?: parseHexColor(ui.notebook?.color), s.id),
-                                onClick = { onOpenSection(s.id) }, modifier = Modifier.weight(1f))
-                        }
-                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-                    }
+            full {
+                RowGroup(ui.sections, RowPad) { s ->
+                    PaintedRow(s.name, s.id, wash(parseHexColor(s.color) ?: parseHexColor(ui.notebook?.color), s.id), onClick = { onOpenSection(s.id) })
                 }
             }
         }

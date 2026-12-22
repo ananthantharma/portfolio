@@ -21,8 +21,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 
 enum class Tab(val route: String, val label: String, val icon: ImageVector) {
-    Home("home", "Home", Icons.Outlined.Spa),
     Tasks("tasks", "Tasks", Icons.Outlined.TaskAlt),
+    Home("home", "Notes", Icons.Outlined.Spa),
     Activity("activity", "Activity", Icons.Outlined.Eco),
 }
 
