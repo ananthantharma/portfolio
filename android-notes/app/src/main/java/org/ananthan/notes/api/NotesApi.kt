@@ -1,0 +1,101 @@
+package org.ananthan.notes.api
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+
+/** The session is gone (signed out, or it expired): the user must sign in again. */
+class AuthExpiredException : IOException("Signed out")
+
+/** The website refused the request. */
+class ApiException(val code: Int, message: String) : IOException(message)
+
+/** Talks to the website's notes API with the signed-in session cookie. */
+class NotesApi(
+    private val baseUrl: HttpUrl,
+    private val client: OkHttpClient,
+    private val cookie: () -> String?,
+) {
+    internal val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true; coerceInputValues = true }
+    private val jsonType = "application/json".toMediaType()
+
+    suspend fun notebooks(): List<NotebookDto> = getList("api/notes/categories", emptyMap(), NotebookDto.serializer())
+
+    suspend fun sections(notebookId: String): List<SectionDto> =
+        getList("api/notes/sections", mapOf("categoryId" to notebookId), SectionDto.serializer())
+
+    suspend fun pagesInSection(sectionId: String): List<PageDto> =
+        getList("api/notes/pages", mapOf("sectionId" to sectionId, "summary" to "titles"), PageDto.serializer())
+
+    suspend fun pagesInNotebook(notebookId: String): List<PageDto> =
+        getList("api/notes/pages", mapOf("categoryId" to notebookId, "summary" to "titles"), PageDto.serializer())
+
+    /** Full page with every tab's content; null when it no longer exists. */
+    suspend fun page(id: String): PageDto? = try {
+        call(Request.Builder().url(url("api/notes/pages/$id")).get(), PageDto.serializer())
+    } catch (e: ApiException) {
+        if (e.code == 404) null else throw e
+    }
+
+    suspend fun search(query: String): List<PageDto> =
+        getList("api/notes/pages", mapOf("search" to query, "summary" to "titles"), PageDto.serializer())
+            .filter { it.type == null || it.type == "page" }
+
+    /** Replaces the page's tabs. A tab with `_id = null` is new: the key is left out (`explicitNulls = false`). */
+    suspend fun updateTabs(id: String, tabs: List<TabDto>): PageDto {
+        val body = json.encodeToString(TabsBody.serializer(), TabsBody(tabs))
+        return call(Request.Builder().url(url("api/notes/pages/$id")).put(body.toRequestBody(jsonType)), PageDto.serializer())!!
+    }
+
+    suspend fun createPage(title: String, sectionId: String?, notebookId: String?, tabs: List<TabDto>): PageDto {
+        val body = json.encodeToString(
+            CreatePageBody.serializer(),
+            CreatePageBody(title, sectionId, if (sectionId == null) notebookId else null, tabs),
+        )
+        return call(Request.Builder().url(url("api/notes/pages")).post(body.toRequestBody(jsonType)), PageDto.serializer())!!
+    }
+
+    /** Email of the signed-in account, or null when signed out. */
+    suspend fun account(): String? = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url(url("api/auth/session")).get().authed().build()
+        client.newCall(req).execute().use { res ->
+            if (!res.isSuccessful) return@withContext null
+            val text = res.body.string()
+            if (text.isBlank() || text == "{}") null else json.decodeFromString(SessionDto.serializer(), text).user?.email
+        }
+    }
+
+    private suspend fun <T> getList(path: String, query: Map<String, String>, item: KSerializer<T>): List<T> {
+        val url = url(path).newBuilder().apply { query.forEach { (k, v) -> addQueryParameter(k, v) } }.build()
+        return call(Request.Builder().url(url).get(), ListSerializer(item)) ?: emptyList()
+    }
+
+    private suspend fun <T> call(builder: Request.Builder, data: KSerializer<T>): T? = withContext(Dispatchers.IO) {
+        client.newCall(builder.authed().build()).execute().use { res ->
+            val text = res.body.string()
+            when {
+                res.code == 401 -> throw AuthExpiredException()
+                !res.isSuccessful -> throw ApiException(res.code, errorText(text) ?: "HTTP ${res.code}")
+                else -> json.decodeFromString(Envelope.serializer(data), text).data
+            }
+        }
+    }
+
+    private fun errorText(body: String): String? = try {
+        json.decodeFromString(Envelope.serializer(kotlinx.serialization.json.JsonElement.serializer()), body).error
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun Request.Builder.authed() = apply { cookie()?.let { header("Cookie", it) } }
+
+    private fun url(path: String): HttpUrl = baseUrl.resolve(path)!!
+}
