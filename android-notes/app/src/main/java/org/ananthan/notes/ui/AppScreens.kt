@@ -22,7 +22,7 @@ import org.ananthan.notes.ui.page.shareSessionWithReader
 class AppScreens(private val c: AppContainer) {
     val extra = ExtraScreens(
         page = { id, nav ->
-            val vm = viewModel(key = "page-$id") { PageViewModel(id, c.repo, c.tasks, c.session, c.online, c::requestSync) }
+            val vm = viewModel(key = "page-$id") { PageViewModel(id, c.repo, c.tasks, c.session, c.online, c::requestSync, c.attachments) }
             val ui by vm.state.collectAsStateWithLifecycle()
             LaunchedEffect(Unit) { shareSessionWithReader(c.session.cookie()) }
             val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -34,6 +34,12 @@ class AppScreens(private val c: AppContainer) {
                 onFlag = vm::toggleFlag,
                 onRetry = vm::refresh,
                 onTaskDone = vm::setTaskDone,
+                onAttach = { files -> files.forEach { f -> vm.attach(f.name, f.mime, f.open) } },
+                onRemoveFile = vm::removeFile,
+                onCancelUpload = vm::cancelUpload,
+                onRetryUpload = vm::retryUpload,
+                onReloadFiles = vm::loadFiles,
+                onNoticeShown = vm::noticeShown,
             ))
         },
         edit = { _, _, _ -> Soon("Editor") },

@@ -83,6 +83,11 @@ fun NotesNav(c: AppContainer, onSignIn: () -> Unit, extra: ExtraScreens, nav: Na
     val dur = 280
     val entry by nav.currentBackStackEntryAsState()
     val currentTab = Tab.entries.firstOrNull { it.route == entry?.destination?.route }
+    // Something shared into the app opens Tasks, where it becomes a task
+    val sharedIn by c.shared.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(sharedIn) {
+        if (sharedIn != null && entry?.destination?.route != Routes.TASKS) nav.navigate(Routes.TASKS) { popUpTo(Routes.TASKS) { inclusive = false }; launchSingleTop = true }
+    }
     Scaffold(
         bottomBar = {
             if (currentTab != null) BottomBar(currentTab) { tab ->
@@ -170,9 +175,11 @@ fun NotesNav(c: AppContainer, onSignIn: () -> Unit, extra: ExtraScreens, nav: Na
         composable(Routes.QUICK) { extra.newPage(null, null, true, nav) }
         composable(Routes.SETTINGS) { extra.settings(nav) }
         composable(Routes.TASKS) {
-            val vm = viewModel { TasksViewModel(c.tasks, c.session, c.online, c::requestSync, TaskViewPrefs(c.prefs)) }
+            val vm = viewModel { TasksViewModel(c.tasks, c.session, c.online, c::requestSync, TaskViewPrefs(c.prefs), c.attachments) }
             val ui by vm.state.collectAsStateWithLifecycle()
             val account by c.session.account.collectAsStateWithLifecycle()
+            val uploads by vm.uploads.collectAsStateWithLifecycle()
+            val shared by c.shared.collectAsStateWithLifecycle()
             TasksScreen(ui, TasksActions(
                 onRefresh = { vm.refresh(); c.requestSync() },
                 onToggle = vm::setDone,
@@ -191,7 +198,16 @@ fun NotesNav(c: AppContainer, onSignIn: () -> Unit, extra: ExtraScreens, nav: Na
                 onToggleLane = vm::toggleCollapsed,
                 onAllLanes = vm::setAllCollapsed,
                 onShown = vm::setShown,
-            ), account)
+                onAddWithFiles = { d, files -> vm.add(d, picked = files) },
+                onCapture = { text, image -> vm.capture(text, image) },
+                onAttachImage = vm::setAttachImage,
+                onNoticeShown = vm::noticeShown,
+                onAttach = { id, files -> files.forEach { f -> vm.attach(id, f.name, f.mime, f.open) } },
+                onRemoveFile = vm::removeFile,
+                onCancelUpload = vm::cancelUpload,
+                onRetryUpload = vm::retryUpload,
+                onSharedUsed = { c.shared.value = null },
+            ), account, uploads, shared)
         }
         composable(Routes.ACTIVITY) { extra.activity(nav) }
         composable(Routes.STOCKS) {

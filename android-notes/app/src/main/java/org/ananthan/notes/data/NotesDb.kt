@@ -16,8 +16,8 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
 @Database(
-    entities = [NotebookEntity::class, SectionEntity::class, PageEntity::class, TabEntity::class, PendingEdit::class, PendingCreate::class, IdAlias::class, org.ananthan.notes.tasks.TaskEntity::class, org.ananthan.notes.tasks.MyGroup::class, org.ananthan.notes.tasks.PendingTaskOp::class],
-    version = 1,
+    entities = [NotebookEntity::class, SectionEntity::class, PageEntity::class, TabEntity::class, PendingEdit::class, PendingCreate::class, IdAlias::class, org.ananthan.notes.tasks.TaskEntity::class, org.ananthan.notes.tasks.MyGroup::class, org.ananthan.notes.tasks.PendingTaskOp::class, org.ananthan.notes.files.PendingUpload::class],
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -27,7 +27,23 @@ abstract class NotesDb : RoomDatabase() {
     abstract fun pages(): PageDao
     abstract fun outbox(): OutboxDao
     abstract fun tasks(): org.ananthan.notes.tasks.TaskDao
+    abstract fun files(): org.ananthan.notes.files.FileDao
+
+    companion object {
+        /** Version 2: files on tasks, and the queue of files waiting to upload. */
+        val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                MIGRATION_1_2_SQL.forEach(db::execSQL)
+            }
+        }
+        val MIGRATIONS = arrayOf(MIGRATION_1_2)
+    }
 }
+
+internal val MIGRATION_1_2_SQL = listOf(
+    "ALTER TABLE `tasks` ADD COLUMN `files` TEXT NOT NULL DEFAULT '[]'",
+    "CREATE TABLE IF NOT EXISTS `pending_uploads` (`id` TEXT NOT NULL, `kind` TEXT NOT NULL, `targetId` TEXT NOT NULL, `path` TEXT NOT NULL, `name` TEXT NOT NULL, `mime` TEXT NOT NULL, `size` INTEGER NOT NULL, `addedAt` INTEGER NOT NULL, `failed` INTEGER NOT NULL, `error` TEXT, PRIMARY KEY(`id`))",
+)
 
 class Converters {
     private val set = SetSerializer(String.serializer())
@@ -40,6 +56,9 @@ class Converters {
     private val strings: kotlinx.serialization.KSerializer<List<String>> = ListSerializer(String.serializer())
     @TypeConverter fun fromSubs(v: List<org.ananthan.notes.tasks.Subtask>): String = Json.encodeToString(subs, v)
     @TypeConverter fun toSubs(v: String): List<org.ananthan.notes.tasks.Subtask> = Json.decodeFromString(subs, v)
+    private val taskFiles: kotlinx.serialization.KSerializer<List<org.ananthan.notes.files.TaskFile>> = ListSerializer(org.ananthan.notes.files.TaskFile.serializer())
+    @TypeConverter fun fromTaskFiles(v: List<org.ananthan.notes.files.TaskFile>): String = Json.encodeToString(taskFiles, v)
+    @TypeConverter fun toTaskFiles(v: String): List<org.ananthan.notes.files.TaskFile> = Json.decodeFromString(taskFiles, v)
     @TypeConverter fun fromStrings(v: List<String>): String = Json.encodeToString(strings, v)
     @TypeConverter fun toStrings(v: String): List<String> = Json.decodeFromString(strings, v)
 }

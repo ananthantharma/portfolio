@@ -54,6 +54,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import org.ananthan.notes.ui.files.toItem
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,6 +91,12 @@ data class PageActions(
     val onFlag: () -> Unit,
     val onRetry: () -> Unit,
     val onTaskDone: (String, Boolean) -> Unit,
+    val onAttach: (List<org.ananthan.notes.ui.files.PickedFile>) -> Unit = {},
+    val onRemoveFile: (String) -> Unit = {},
+    val onCancelUpload: (String) -> Unit = {},
+    val onRetryUpload: (String) -> Unit = {},
+    val onReloadFiles: () -> Unit = {},
+    val onNoticeShown: () -> Unit = {},
 )
 
 private val updatedFormat = DateTimeFormatter.ofPattern("d MMM yyyy")
@@ -108,16 +119,26 @@ fun PageScreen(ui: PageUi, pageId: String, dark: Boolean, a: PageActions, textZo
     val pager = rememberPagerState { ui.tabs.size.coerceAtLeast(1) }
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
+    var showFiles by rememberSaveable { mutableStateOf(false) }
     val current = ui.tabs.getOrNull(pager.currentPage)
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    androidx.compose.runtime.LaunchedEffect(ui.notice) { ui.notice?.let { snackbar.showSnackbar(it); a.onNoticeShown() } }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = {},
                 navigationIcon = { IconButton(onClick = a.onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
                 actions = {
                     if (ui.status == PageStatus.Ready) {
+                        val count = ui.files.size + ui.uploads.size
+                        IconButton(onClick = { showFiles = true }) {
+                            androidx.compose.material3.BadgedBox(badge = { if (count > 0) androidx.compose.material3.Badge { Text("$count") } }) {
+                                Icon(Icons.Outlined.AttachFile, if (count > 0) "Files ($count)" else "Files", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                         IconButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); a.onStar() }) {
                             Icon(if (ui.starred) Icons.Outlined.Star else Icons.Outlined.StarBorder, if (ui.starred) "Unstar" else "Star",
                                 tint = if (ui.starred) Color(0xFFD9A441) else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -205,6 +226,43 @@ fun PageScreen(ui: PageUi, pageId: String, dark: Boolean, a: PageActions, textZo
             }
         }
     }
+    if (showFiles) PageFilesSheet(ui, a) { showFiles = false }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PageFilesSheet(ui: PageUi, a: PageActions, onDismiss: () -> Unit) {
+    val pick = org.ananthan.notes.ui.files.rememberFilePicker(a.onAttach)
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.background) {
+        PageFilesBody(ui, a, pick)
+    }
+}
+
+/** What the page's files sheet shows. */
+@Composable
+fun PageFilesBody(ui: PageUi, a: PageActions, pick: () -> Unit) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
+            Text("Files", style = MaterialTheme.typography.headlineSmall)
+            Text("Kept in your Google Drive, the same files as on the website.", style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp, bottom = 14.dp))
+            if (ui.filesOffline) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 10.dp)) {
+                    Icon(Icons.Outlined.CloudOff, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("  Can't load the list offline.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                    androidx.compose.material3.TextButton(onClick = a.onReloadFiles) { Text("Retry") }
+                }
+            }
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                org.ananthan.notes.ui.files.FilesList(ui.files.map { it.toItem() }, ui.uploads, { a.onRemoveFile(it.id) }, a.onCancelUpload, a.onRetryUpload)
+                if (ui.files.isEmpty() && ui.uploads.isEmpty() && !ui.filesOffline) Text("No files yet.", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 12.dp))
+            }
+            FilledTonalButton(onClick = pick, modifier = Modifier.fillMaxWidth().padding(top = 14.dp).height(48.dp)) {
+                Icon(Icons.Outlined.AttachFile, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Add file")
+            }
+            if (ui.uploads.isNotEmpty()) Text("New files upload when you're online, even if you leave this page.",
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+        }
 }
 
 @Composable

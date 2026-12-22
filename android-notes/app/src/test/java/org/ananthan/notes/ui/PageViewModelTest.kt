@@ -44,7 +44,9 @@ class PageViewModelTest {
     }
     @After fun tearDown() { env.db.close(); Dispatchers.resetMain() }
 
-    private fun vm(id: String = "P1") = PageViewModel(id, env.repo, tasks, env.session, env.online, env.requestSync)
+    private val remoteFiles = org.ananthan.notes.data.FakeFiles(remoteTasks)
+    private val files by lazy { org.ananthan.notes.files.FilesRepository(env.db, remoteFiles, java.nio.file.Files.createTempDirectory("pf").toFile(), io = dispatcher) }
+    private fun vm(id: String = "P1") = PageViewModel(id, env.repo, tasks, env.session, env.online, env.requestSync, files)
 
     @Test fun opensWithTabsAndRemembersItWasOpened() = runTest(dispatcher) {
         val vm = vm(); advanceUntilIdle()
@@ -111,5 +113,25 @@ class PageViewModelTest {
         vm.setTaskDone("T1", true); advanceUntilIdle()
         assertTrue(vm.state.value.tasks.single().done)
         assertTrue(env.syncRequests > before)
+    }
+
+    @Test fun pageFilesShowAndNewOnesUploadBySync() = runTest(dispatcher) {
+        remoteFiles.pageFiles["P1"] = mutableListOf(org.ananthan.notes.api.PageFileDto("N1", "plan.docx", size = 2048, storageType = "drive", webViewLink = "https://drive.google.com/file/d/F9/view"))
+        val vm = vm(); advanceUntilIdle()
+        assertEquals(listOf("plan.docx"), vm.state.value.files.map { it.filename })
+        vm.attach("scan.pdf", "application/pdf") { byteArrayOf(1, 2, 3).inputStream() }; advanceUntilIdle()
+        assertEquals(listOf("scan.pdf"), vm.state.value.uploads.map { it.name })
+        files.syncAll(); advanceUntilIdle()
+        assertTrue(vm.state.value.uploads.isEmpty())
+        assertEquals(listOf("scan.pdf", "plan.docx"), vm.state.value.files.map { it.filename }) // list reloads once sent
+        vm.removeFile("N1"); advanceUntilIdle()
+        assertEquals(listOf("scan.pdf"), vm.state.value.files.map { it.filename })
+    }
+
+    @Test fun pageFilesOfflineSaySo() = runTest(dispatcher) {
+        vm(); advanceUntilIdle()
+        remoteFiles.offline = true; env.remote.offline = true
+        val vm = vm(); advanceUntilIdle()
+        assertTrue(vm.state.value.filesOffline)
     }
 }

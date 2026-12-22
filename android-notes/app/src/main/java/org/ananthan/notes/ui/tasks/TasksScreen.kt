@@ -53,6 +53,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.AutoAwesome
+import org.ananthan.notes.ui.files.toItem
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -108,12 +110,29 @@ data class TasksActions(
     val onToggleLane: (String) -> Unit = {},
     val onAllLanes: (collapse: Boolean) -> Unit = {},
     val onShown: (Set<String>) -> Unit = {},
+    val onAddWithFiles: (DraftTask, List<org.ananthan.notes.ui.files.PickedFile>) -> Unit = { d, _ -> },
+    val onCapture: (String, CapturedImage?) -> Unit = { _, _ -> },
+    val onAttachImage: (Boolean) -> Unit = {},
+    val onNoticeShown: () -> Unit = {},
+    val onAttach: (String, List<org.ananthan.notes.ui.files.PickedFile>) -> Unit = { _, _ -> },
+    val onRemoveFile: (String, String) -> Unit = { _, _ -> },
+    val onCancelUpload: (String) -> Unit = {},
+    val onRetryUpload: (String) -> Unit = {},
+    val onSharedUsed: () -> Unit = {},
 )
+
+/** Text and/or a picture shared into the app from another app, to make a task from. */
+class SharedCapture(val text: String, val image: CapturedImage?)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TasksScreen(ui: TasksUi, actions: TasksActions, account: String? = null) {
+fun TasksScreen(ui: TasksUi, actions: TasksActions, account: String? = null,
+    uploads: List<org.ananthan.notes.files.PendingUpload> = emptyList(), shared: SharedCapture? = null) {
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
+    var capturing by rememberSaveable { mutableStateOf(false) }
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    androidx.compose.runtime.LaunchedEffect(ui.notice) { ui.notice?.let { snackbar.showSnackbar(it); actions.onNoticeShown() } }
+    androidx.compose.runtime.LaunchedEffect(shared) { if (shared != null) capturing = true }
     var adding by rememberSaveable { mutableStateOf(false) }
     var voice by rememberSaveable { mutableStateOf(false) }
     var filtering by rememberSaveable { mutableStateOf(false) }
@@ -121,12 +140,19 @@ fun TasksScreen(ui: TasksUi, actions: TasksActions, account: String? = null) {
     val all = remember(ui.lanes) { ui.lanes.flatMap { it.tasks } }
 
     Scaffold(
+        snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
         floatingActionButton = {
+          Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            androidx.compose.material3.SmallFloatingActionButton(onClick = { capturing = true },
+                containerColor = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
+                Icon(Icons.Outlined.AutoAwesome, "Make a task from text or a screenshot")
+            }
             ExtendedFloatingActionButton(
                 onClick = { voice = true; speech.start() },
                 containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
                 shape = RoundedCornerShape(50), icon = { Icon(Icons.Outlined.Mic, null) }, text = { Text("Speak") },
             )
+          }
         },
     ) { padding ->
         PullToRefreshBox(isRefreshing = ui.refreshing, onRefresh = actions.onRefresh, modifier = Modifier.padding(padding)) {
@@ -161,9 +187,21 @@ fun TasksScreen(ui: TasksUi, actions: TasksActions, account: String? = null) {
         onToggleItem = { key, done -> actions.onToggleItem(open.id, key, done) },
         onAddItem = { actions.onAddItem(open.id, it) },
         onOpenPage = { openId = null; actions.onOpenPage(it) },
+        files = open.files.map { it.toItem(open.id) },
+        uploads = uploads.filter { it.targetId == open.id },
+        onAddFiles = { actions.onAttach(open.id, it) },
+        onRemoveFile = { actions.onRemoveFile(open.id, it.id) },
+        onCancelUpload = actions.onCancelUpload,
+        onRetryUpload = actions.onRetryUpload,
     )
     if (filtering) FilterSheet(ui.options, ui.shown, onShown = actions.onShown, onDismiss = { filtering = false })
-    if (adding) TaskSheet(task = null, onDismiss = { adding = false }, onSave = { actions.onAdd(it.toDraft()); adding = false })
+    if (adding) TaskSheet(task = null, onDismiss = { adding = false }, onSave = { actions.onAddWithFiles(it.toDraft(), it.files); adding = false },
+        onAddFiles = {})
+    if (capturing) CaptureSheet(ui.thinking, ui.review, initialText = shared?.text.orEmpty(), initialImage = shared?.image,
+        onCapture = actions.onCapture, onAttachImage = actions.onAttachImage,
+        onEditDraft = actions.onEditDraft, onRemoveDraft = actions.onRemoveDraft,
+        onSave = { actions.onSaveDrafts(); capturing = false; actions.onSharedUsed() },
+        onDismiss = { capturing = false; actions.onDismissReview(); actions.onSharedUsed() })
     if (voice) VoiceSheet(speech, ui.thinking, ui.review,
         onDismiss = { voice = false; speech.cancel(); actions.onDismissReview() },
         onEditDraft = actions.onEditDraft, onRemoveDraft = actions.onRemoveDraft,

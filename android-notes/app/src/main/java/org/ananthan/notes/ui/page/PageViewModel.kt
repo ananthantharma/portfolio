@@ -9,6 +9,13 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.ananthan.notes.api.ApiException
+import org.ananthan.notes.api.PageFileDto
+import org.ananthan.notes.files.FileTarget
+import org.ananthan.notes.files.FileTooBigException
+import org.ananthan.notes.files.FilesRepository
+import org.ananthan.notes.files.PendingUpload
+import org.ananthan.notes.files.sizeLabel
+import kotlinx.coroutines.flow.flowOf
 import org.ananthan.notes.api.AuthExpiredException
 import org.ananthan.notes.auth.SessionStore
 import org.ananthan.notes.data.NotesRepository
@@ -33,9 +40,15 @@ data class PageUi(
     val refreshing: Boolean = false,
     val tasks: List<TaskEntity> = emptyList(),
     val signedOut: Boolean = false,
+    /** Files on the page (from the website) and those still waiting to upload. */
+    val files: List<PageFileDto> = emptyList(),
+    val uploads: List<PendingUpload> = emptyList(),
+    val filesOffline: Boolean = false,
+    val notice: String? = null,
 )
 
 private data class Extra(val fetched: Boolean = false, val offline: Boolean = false, val refreshing: Boolean = false, val gone: Boolean = false, val signedOut: Boolean = false)
+private data class FilesState(val list: List<PageFileDto> = emptyList(), val offline: Boolean = false, val notice: String? = null)
 
 /** A page: the phone's copy at once, then the website's latest. */
 class PageViewModel(
@@ -45,14 +58,24 @@ class PageViewModel(
     private val session: SessionStore,
     online: StateFlow<Boolean>,
     private val requestSync: () -> Unit,
+    private val files: FilesRepository? = null,
 ) : ViewModel() {
     private val extra = MutableStateFlow(Extra())
+    private val fileState = MutableStateFlow(FilesState())
+    private val uploads = files?.pending(FileTarget.Page, pageId) ?: flowOf(emptyList())
 
-    val state: StateFlow<PageUi> = combine(repo.page(pageId), tasks.forPage(pageId), extra) { page, linked, x -> build(page, linked, x) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, PageUi())
+    val state: StateFlow<PageUi> = combine(repo.page(pageId), tasks.forPage(pageId), extra, fileState, uploads) { page, linked, x, f, up ->
+        build(page, linked, x).copy(files = f.list, uploads = up, filesOffline = f.offline, notice = f.notice)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, PageUi())
 
     init {
         refresh()
+        loadFiles()
+        // When a file finishes uploading it leaves the queue: show the website's list again
+        viewModelScope.launch {
+            var before = 0
+            uploads.collect { now -> if (now.size < before) loadFiles(); before = now.size }
+        }
         viewModelScope.launch { online.collect { if (it && extra.value.offline) refresh() } }
     }
 
@@ -86,6 +109,54 @@ class PageViewModel(
             extra.value = Extra(fetched = true, offline = offline, refreshing = false, gone = gone, signedOut = signedOut)
         }
     }
+
+    fun loadFiles() {
+        val f = files ?: return
+        viewModelScope.launch {
+            fileState.value = try {
+                fileState.value.copy(list = f.pageFiles(pageId), offline = false)
+            } catch (_: AuthExpiredException) {
+                session.markExpired(); fileState.value
+            } catch (e: ApiException) {
+                if (e.code == 404) fileState.value.copy(list = emptyList(), offline = false) else fileState.value.copy(offline = true)
+            } catch (_: IOException) {
+                fileState.value.copy(offline = true)
+            }
+        }
+    }
+
+    /** Add a file to the page: kept on the phone, then sent to Google Drive by sync. */
+    fun attach(name: String, mime: String, open: () -> java.io.InputStream) {
+        val f = files ?: return
+        viewModelScope.launch {
+            try {
+                f.queue(FileTarget.Page, pageId, name, mime, open()); requestSync()
+            } catch (e: FileTooBigException) {
+                fileState.value = fileState.value.copy(notice = "That file is too big (over ${sizeLabel(e.limit)}).")
+            } catch (_: Exception) {
+                fileState.value = fileState.value.copy(notice = "Couldn't read that file.")
+            }
+        }
+    }
+
+    fun cancelUpload(id: String) { viewModelScope.launch { files?.cancel(id) } }
+    fun retryUpload(id: String) { viewModelScope.launch { files?.retry(id); requestSync() } }
+
+    fun removeFile(id: String) {
+        val f = files ?: return
+        viewModelScope.launch {
+            try {
+                f.removePageFile(id)
+                fileState.value = fileState.value.copy(list = fileState.value.list.filter { it._id != id })
+            } catch (_: AuthExpiredException) {
+                session.markExpired()
+            } catch (_: IOException) {
+                fileState.value = fileState.value.copy(notice = "Couldn't remove the file. Check your connection and try again.")
+            }
+        }
+    }
+
+    fun noticeShown() { fileState.value = fileState.value.copy(notice = null) }
 
     fun toggleStar() = setField("isStarred", !state.value.starred)
     fun toggleFlag() = setField("isFlagged", !state.value.flagged)

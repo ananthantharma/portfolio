@@ -45,6 +45,7 @@ class TasksApiTest {
         assertNull(list[1].dueDay)
         assertNull(list[1].linkedPageId)
         assertEquals("None", list[2].priority) // unknown priority is treated as none
+        assertEquals(listOf("a.pdf"), t.attachments.map { it.name }) // a file without an id still reads
     }
 
     @Test

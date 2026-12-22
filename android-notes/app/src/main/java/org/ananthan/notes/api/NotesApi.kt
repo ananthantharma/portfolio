@@ -6,6 +6,7 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl
+import okhttp3.MultipartBody
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -81,7 +82,7 @@ class NotesApi(
     private val baseUrl: HttpUrl,
     private val client: OkHttpClient,
     private val cookie: () -> String?,
-) : NotesRemote, TasksRemote, StocksRemote {
+) : NotesRemote, TasksRemote, StocksRemote, FilesRemote {
     internal val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true; coerceInputValues = true }
     private val jsonType = "application/json".toMediaType()
 
@@ -145,6 +146,69 @@ class NotesApi(
 
     override suspend fun voiceTasks(text: String, today: String, timeZone: String): List<DraftTask> =
         post("api/gemini/voice-tasks", json.encodeToString(VoiceBody.serializer(), VoiceBody(text, today, timeZone)), VoiceReply.serializer()).tasks
+
+    override suspend fun captureTask(text: String?, imageBase64: String?, mimeType: String?): DraftTask {
+        val image = imageBase64?.let { ImagePart(it, mimeType ?: "image/jpeg") }
+        return post("api/gemini/task-capture", json.encodeToString(CaptureBody.serializer(), CaptureBody(text?.takeIf { it.isNotBlank() }, image)), DraftTask.serializer())
+    }
+
+    override suspend fun startDriveUpload(name: String, type: String, size: Long, folder: DriveFolder): String {
+        val body = json.encodeToString(DriveStartBody.serializer(), DriveStartBody(name = name, type = type, folderName = folder.folderName, size = size))
+        val reply = drive(Request.Builder().url(url("api/drive/files")).post(body.toRequestBody(jsonType)), DriveStartReply.serializer())
+        return reply.uploadUrl ?: throw ApiException(500, reply.error ?: "Could not start the upload")
+    }
+
+    override suspend fun sendDrivePiece(uploadUrl: String, bytes: ByteArray, from: Long, total: Long): DriveFile? {
+        val form = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("action", "upload_chunk")
+            .addFormDataPart("chunk", "chunk", bytes.toRequestBody("application/octet-stream".toMediaType()))
+            .addFormDataPart("uploadUrl", uploadUrl)
+            .addFormDataPart("contentRange", "bytes $from-${from + bytes.size - 1}/$total")
+            .build()
+        val reply = drive(Request.Builder().url(url("api/drive/files")).post(form), DrivePieceReply.serializer())
+        return if (reply.status == 308) null else reply.file ?: throw ApiException(500, "The upload did not finish")
+    }
+
+    /** Drive routes: plain JSON; 401/403 mean Google Drive isn't connected for this account. */
+    private suspend fun <T> drive(builder: Request.Builder, data: KSerializer<T>): T = withContext(Dispatchers.IO) {
+        client.newCall(builder.authed().build()).execute().use { res ->
+            val text = res.body.string()
+            when {
+                res.code == 401 || res.code == 403 -> throw DriveNotConnectedException()
+                !res.isSuccessful -> throw ApiException(res.code, errorText(text) ?: "HTTP ${res.code}")
+                else -> json.decodeFromString(data, text)
+            }
+        }
+    }
+
+    override suspend fun attachToTask(taskId: String, file: DriveFile, size: Long): TaskDto {
+        val body = TaskFileBody(file.id, file.name, file.mimeType ?: "application/octet-stream", size, file.webViewLink)
+        return post("api/todos/${seg(taskId)}/attachments", json.encodeToString(TaskFileBody.serializer(), body), TaskDto.serializer())
+    }
+
+    override suspend fun removeTaskFile(taskId: String, fileId: String): TaskDto {
+        val u = url("api/todos/${seg(taskId)}/attachments").newBuilder().addQueryParameter("attachmentId", fileId).build()
+        return call(Request.Builder().url(u).delete(), TaskDto.serializer())!!
+    }
+
+    override suspend fun pageFiles(pageId: String): List<PageFileDto> = getList("api/notes/pages/${seg(pageId)}/attachments", emptyMap(), PageFileDto.serializer())
+
+    override suspend fun attachToPage(pageId: String, file: DriveFile, size: Long): PageFileDto {
+        val form = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("pageId", pageId).addFormDataPart("storageType", "drive")
+            .addFormDataPart("filename", file.name).addFormDataPart("contentType", file.mimeType ?: "application/octet-stream")
+            .addFormDataPart("size", size.toString()).addFormDataPart("fileId", file.id)
+            .addFormDataPart("webViewLink", file.webViewLink ?: "https://drive.google.com/file/d/${file.id}/view")
+            .build()
+        return call(Request.Builder().url(url("api/attachments")).post(form), PageFileDto.serializer())!!
+    }
+
+    override suspend fun removePageFile(id: String) {
+        call(Request.Builder().url(url("api/attachments/${seg(id)}")).delete(), JsonElement.serializer())
+    }
+
+    /** One URL path segment (ids are never allowed to add path parts). */
+    private fun seg(id: String) = java.net.URLEncoder.encode(id, "UTF-8")
 
     // Stock routes answer with plain JSON (no {success, data} wrapper)
     override suspend fun stocks(): Overview = plain(Request.Builder().url(url("api/stocks")).get(), Overview.serializer())

@@ -1,5 +1,6 @@
 package org.ananthan.notes.tasks
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Index
@@ -36,6 +37,8 @@ data class TaskEntity(
     val taskGroupId: String? = null,
     /** Position arranged on the website; tasks without one come after, newest first. */
     val sortOrder: Double? = null,
+    /** Files on the task (they live in Google Drive). */
+    @ColumnInfo(defaultValue = "[]") val files: List<org.ananthan.notes.files.TaskFile> = emptyList(),
 )
 
 /** One of your own task groups ("My groups"), kept on the phone so headings show offline. */

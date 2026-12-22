@@ -113,9 +113,10 @@ private fun Thinking(heard: String) {
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.ColumnScope.ReviewList(review: Review, onEdit: (Int, DraftTask) -> Unit, onRemove: (Int) -> Unit, onSave: () -> Unit, onCancel: () -> Unit) {
+internal fun androidx.compose.foundation.layout.ColumnScope.ReviewList(review: Review, onEdit: (Int, DraftTask) -> Unit, onRemove: (Int) -> Unit, onSave: () -> Unit, onCancel: () -> Unit,
+    source: String = "what you said", extra: @Composable () -> Unit = {}) {
     Text(if (review.drafts.size == 1) "1 task" else "${review.drafts.size} tasks", style = MaterialTheme.typography.headlineSmall)
-    Text(if (review.fromGemini) "Gemini's reading of what you said. Edit anything, then add." else "Couldn't reach Gemini, so here's what you said as one task.",
+    Text(if (review.fromGemini) "Gemini's reading of $source. Edit anything, then add." else "Couldn't reach Gemini, so here's $source as one task.",
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Spacer(Modifier.height(14.dp))
     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -141,6 +142,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.ReviewList(review: Re
             }
         }
     }
+    extra()
     Spacer(Modifier.height(16.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         TextButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Discard") }
