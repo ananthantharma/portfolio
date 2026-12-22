@@ -258,3 +258,26 @@ Features:
 - [ ] **Step 2: Live API check** without a phone: with Tasks 1–2 deployed, call `/api/mobile-auth/bridge?app=notes` (expect 307 to `/mobile-signin?…app=notes…`) and `/api/notes/pages/<random id>` signed out (expect 401). There is no emulator (no KVM) — on-device sign-in is checked by Ananthan.
 - [ ] **Step 3: README:** install by sideloading the APK (allow "Install unknown apps"), first sign-in, what works offline, what stays on the website.
 - [ ] **Step 4: Commit and push** the branch; send the APK to Ananthan with a short list of what to try (sign in, open a few pages, airplane mode, edit, reconnect).
+
+---
+
+## Additions requested during the build (2026-12-22)
+
+The user added three requests while Tasks 1–9 were being built. They come before Task 10 so later screens are built in the new style.
+
+### Task 9a: Calm "paper" restyle (user's reference image)
+- Always use the app's own warm palette, never Android's wallpaper colours: cream paper background, white cards, terracotta accent, sage and sand secondary colours, warm dark-grey text. Dark mode is warm charcoal.
+- Headings are light and airy. Small labels use spaced capitals.
+- Notebooks and sections show as tall cards painted with soft layered hills. The art is original and drawn in code, tinted by the notebook's colour.
+- A bottom tab bar holds Home, Tasks and Activity. Activity shows white stat cards: notes on the phone, notebooks, open and done tasks, starred, flagged, and changes waiting.
+- Check: screen images from the screenshot harness in light and dark.
+
+### Task 9b: Tasks, as on the website's notes page
+- Uses `/api/todos`: GET lists open tasks plus those done in the last 30 days, POST creates, PUT `/api/todos/[id]` with `isCompleted`/`subtasks` (the server only allows the owner).
+- Tasks tab: groups Overdue, Today, Upcoming, No date, Done. Tick a task off, tick checklist items, and open a task to see its notes, priority, due date and linked page.
+- Add a task with title, priority, due date and checklist. From a page, the new task is linked to that page and tab (`sourcePageId`, `tabId`, `tabName`). The page screen lists the tasks linked to it.
+- Offline: ticks and new tasks are queued and sent on the next sync, never lost. A new task is sent once (outbox by local id).
+
+### Task 9c: Speak tasks (Gemini)
+- New server route `POST /api/gemini/voice-tasks {text, today, timeZone}`. It requires sign-in and caps the transcript at 4000 characters. It uses `gemini-flash-latest` with a JSON-only reply and returns `{tasks:[{title, notes, priority, dueDate, subtasks[]}]}`, at most 10 tasks with up to 20 checklist items each. It reads relative dates ("tomorrow", "Friday") against `today`. Its normalising code is a pure function with unit tests. The key stays on the server.
+- Phone: a mic button on Tasks and on the page screen. Android speech recognition shows live words, then Gemini returns its proposals. A review sheet lets you edit, remove or keep each task, then save. Offline, or if Gemini fails, the transcript is offered as one plain task.
