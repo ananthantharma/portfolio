@@ -19,11 +19,18 @@ object DisplayHtml {
     fun clean(html: String): String = Jsoup.clean(html, "https://www.ananthan.org", safelist)
 
     fun page(html: String, dark: Boolean, textZoomPercent: Int = 100): String {
-        val fg = if (dark) "#E6E6EE" else "#1C1B22"
-        val muted = if (dark) "#A1A1B5" else "#6B6B7B"
-        val link = if (dark) "#A5B4FC" else "#4F46E5"
-        val border = if (dark) "#33333F" else "#E3E3EC"
-        val head = if (dark) "#22222C" else "#F3F3F8"
+        val fg = if (dark) "#EDE4D8" else "#2F2A26"
+        val muted = if (dark) "#B3A89C" else "#625951"
+        val link = if (dark) "#F0A48F" else "#B4533D"
+        val border = if (dark) "#4A423B" else "#E3D9CD"
+        val head = if (dark) "#2E2823" else "#F1E9DE"
+        // Notes are written on white: in dark mode, drop near-black text and painted backgrounds so text stays readable.
+        val darkFix = if (!dark) "" else """
+[style*="background"] { background-color: transparent !important; }
+[style*="color: rgb(0, 0, 0)"], [style*="color:#000"], [style*="color: #000"], [style*="color: black"],
+[style*="color: rgb(31, 41, 55)"], [style*="color: rgb(17, 24, 39)"], [style*="color: rgb(55, 65, 81)"],
+font[color="#000000"], font[color="black"] { color: inherit !important; }
+mark { background: #6B4E1F !important; color: inherit !important; }"""
         return """<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
@@ -47,6 +54,19 @@ table { border-collapse: collapse; width: 100%; display: block; overflow-x: auto
 th, td { border: 1px solid $border; padding: 6px 10px; vertical-align: top; min-width: 60px; }
 th { background: $head; text-align: left; }
 hr { border: 0; border-top: 1px solid $border; margin: 1.2em 0; }
+.lex-checklist { padding-left: 0.2em; }
+.lex-check { list-style: none; position: relative; padding-left: 1.7em; }
+.lex-check::before { content: ""; position: absolute; left: 0; top: 0.28em; width: 1.05em; height: 1.05em; box-sizing: border-box;
+  border: 1.5px solid $muted; border-radius: 5px; }
+.lex-check-on { color: $muted; text-decoration: line-through; }
+.lex-check-on::before { background: $link; border-color: $link; }
+.lex-check-on::after { content: "✓"; position: absolute; left: 0.2em; top: 0.12em; font-size: 0.8em; color: #fff; font-weight: 700; }
+.lex-nested-item { list-style: none; }
+.lex-quote { margin: 0.6em 0; padding: 0.2em 0 0.2em 0.9em; border-left: 3px solid $link; color: $muted; }
+.lex-code-block { display: block; font-family: ui-monospace, monospace; font-size: 0.88em; background: $head; padding: 12px; border-radius: 10px; white-space: pre-wrap; }
+.lex-inline-code { font-family: ui-monospace, monospace; font-size: 0.9em; background: $head; padding: 0.1em 0.35em; border-radius: 4px; }
+.font-bold { font-weight: 700; } .italic { font-style: italic; } .underline { text-decoration: underline; }
+.line-through { text-decoration: line-through; }$darkFix
 </style></head><body>${clean(html)}</body></html>"""
     }
 }

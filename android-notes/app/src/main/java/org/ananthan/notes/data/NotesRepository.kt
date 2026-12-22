@@ -30,6 +30,7 @@ open class NotesRepository(
     fun starred(): Flow<List<PageEntity>> = db.pages().starred()
     fun flagged(): Flow<List<PageEntity>> = db.pages().flagged()
     fun tabHtml(pageId: String, key: String): String? = files.read(pageId, key)
+    suspend fun hasPage(id: String): Boolean = db.pages().get(id) != null
 
     fun pendingCount(): Flow<Int> = db.outbox().count()
 
@@ -54,6 +55,21 @@ open class NotesRepository(
             val existing = db.outbox().edit(pageId)
             val base = existing?.baseUpdatedAt ?: db.pages().get(pageId)?.updatedAt
             db.outbox().upsertEdit((existing ?: PendingEdit(pageId, base)).copy(editedKeys = (existing?.editedKeys ?: emptySet()) + key, failed = false, error = null))
+        }
+    }
+
+    /**
+     * Star or flag a page ([field] is "isStarred" or "isFlagged"). Shown at once; sent by sync.
+     * A page made on the phone and not yet sent keeps it locally only.
+     */
+    suspend fun setField(pageId: String, field: String, value: Boolean) {
+        require(field == "isStarred" || field == "isFlagged")
+        db.withTransaction {
+            val page = db.pages().get(pageId) ?: return@withTransaction
+            db.pages().upsert(listOf(if (field == "isStarred") page.copy(isStarred = value) else page.copy(isFlagged = value)))
+            if (pageId.startsWith(LOCAL_PREFIX)) return@withTransaction
+            val existing = db.outbox().edit(pageId)
+            db.outbox().upsertEdit((existing ?: PendingEdit(pageId, page.updatedAt)).copy(fields = (existing?.fields ?: emptyMap()) + (field to value), failed = false, error = null))
         }
     }
 
