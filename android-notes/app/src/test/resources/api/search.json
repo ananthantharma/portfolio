@@ -1,0 +1,5 @@
+{"success":true,"data":[
+ {"_id":"8850a1b2c3d4e5f6a7b8c001","title":"Budget review","tabs":[],"sectionId":"7750a1b2c3d4e5f6a7b8c901","categoryId":null,"isFlagged":false,"isImportant":false,"updatedAt":"2026-12-19T09:00:00.000Z","createdAt":"2026-12-18T09:00:00.000Z","type":"page"},
+ {"_id":"7750a1b2c3d4e5f6a7b8c901","name":"Budget","categoryId":"6650a1b2c3d4e5f6a7b8c9d1","type":"section"},
+ {"_id":"8850a1b2c3d4e5f6a7b8c003","title":"Budget 2027","tabs":[],"sectionId":null,"categoryId":"6650a1b2c3d4e5f6a7b8c9d1","isFlagged":false,"isImportant":false,"updatedAt":"2026-12-20T09:00:00.000Z","createdAt":"2026-12-20T09:00:00.000Z"}
+]}

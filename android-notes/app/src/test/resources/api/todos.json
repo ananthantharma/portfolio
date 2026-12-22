@@ -1,0 +1,9 @@
+{"success":true,"olderDoneCount":4,"doneWindowDays":30,"data":[
+ {"_id":"T1","userEmail":"me@example.test","title":"Send revised SOW","priority":"High","dueDate":"2026-12-23T00:00:00.000Z","notes":"Ask for the new rates.","isCompleted":false,"status":"todo",
+  "subtasks":[{"_id":"s1","title":"Draft","isCompleted":true},{"_id":"s2","title":"Review with Sarah","isCompleted":false}],
+  "sourcePageId":{"_id":"P1","title":"Weekly sync","sectionId":{"_id":"S1","categoryId":"N1"}},"tabId":"T-tab-1","tabName":"Actions",
+  "vendorSectionId":{"_id":"V1","name":"Acme Corp","categoryId":"N2"},"attachments":[{"name":"a.pdf","type":"application/pdf","size":12}],"tags":["work"],"createdAt":"2026-12-20T10:00:00.000Z","updatedAt":"2026-12-21T10:00:00.000Z"},
+ {"_id":"T2","userEmail":"me@example.test","title":"Buy milk","priority":"None","dueDate":null,"isCompleted":true,"status":"done","completedAt":"2026-12-21T08:00:00.000Z",
+  "subtasks":[],"sourcePageId":null,"taskGroupId":"G1","order":3,"createdAt":"2026-12-19T10:00:00.000Z","updatedAt":"2026-12-21T08:00:00.000Z"},
+ {"_id":"T3","title":"Weird priority","priority":"Urgent","isCompleted":false,"createdAt":"2026-12-19T10:00:00.000Z","updatedAt":"2026-12-19T10:00:00.000Z"}
+]}

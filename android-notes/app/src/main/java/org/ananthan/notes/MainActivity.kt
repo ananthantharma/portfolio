@@ -1,0 +1,83 @@
+package org.ananthan.notes
+
+import android.content.Intent
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import org.ananthan.notes.auth.SessionState
+import org.ananthan.notes.auth.isAuthDeepLink
+import org.ananthan.notes.ui.AppScreens
+import org.ananthan.notes.ui.NotesNav
+import org.ananthan.notes.ui.signin.SignInScreen
+import org.ananthan.notes.ui.theme.NotesTheme
+
+class MainActivity : ComponentActivity() {
+    private val container get() = (application as NotesApp).container
+    private var signingIn by mutableStateOf(false)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen().setKeepOnScreenCondition { !container.ready.value }
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        handleAuthLink(intent)
+        setContent {
+            NotesTheme {
+                val session by container.session.state.collectAsStateWithLifecycle()
+                val screens = remember { AppScreens(container) }
+                if (session == SessionState.NeverSignedIn) {
+                    SignInScreen(onSignIn = ::startSignIn, busy = signingIn)
+                } else {
+                    NotesNav(container, onSignIn = ::startSignIn, extra = screens.extra)
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        signingIn = false
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleAuthLink(intent)
+    }
+
+    /** Opens the website's Google sign-in in a browser tab; it comes back via ananthannotes://auth. */
+    private fun startSignIn() {
+        signingIn = true
+        lifecycleScope.launch {
+            val url = container.signIn.startUrl()
+            runCatching { CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(this@MainActivity, url) }
+                .onFailure { startActivity(Intent(Intent.ACTION_VIEW, url)) }
+        }
+    }
+
+    /** Finishes Google sign-in when the website sends the browser back with a one-time code. */
+    private fun handleAuthLink(intent: Intent?) {
+        val uri = intent?.data
+        if (!isAuthDeepLink(uri)) return
+        setIntent(Intent(intent).setData(null))
+        signingIn = true
+        lifecycleScope.launch {
+            val result = container.signIn.complete(uri!!)
+            signingIn = false
+            if (result.isFailure) {
+                Toast.makeText(this@MainActivity, "Sign-in didn't finish. Please try again.", Toast.LENGTH_LONG).show()
+            } else {
+                container.requestSync()
+            }
+        }
+    }
+}

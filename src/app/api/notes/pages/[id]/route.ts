@@ -8,12 +8,12 @@ import {authOptions} from '@/lib/auth';
 
 export async function GET(_request: Request, {params}: {params: {id: string}}) {
   const session = await getServerSession(authOptions);
-  if (!session) {
+  if (!session?.user?.email) {
     return NextResponse.json({error: 'Unauthorized'}, {status: 401});
   }
   await dbConnect();
   try {
-    const page = await NotePage.findById(params.id).populate('sectionId');
+    const page = await NotePage.findOne({_id: params.id, userEmail: session.user.email}).populate('sectionId');
     if (!page) {
       return NextResponse.json({success: false, error: 'Page not found'}, {status: 404});
     }
@@ -26,19 +26,21 @@ export async function GET(_request: Request, {params}: {params: {id: string}}) {
 
 export async function PUT(request: Request, {params}: {params: {id: string}}) {
   const session = await getServerSession(authOptions);
-  if (!session) {
+  if (!session?.user?.email) {
     return NextResponse.json({error: 'Unauthorized'}, {status: 401});
   }
   await dbConnect();
   try {
     const body = await request.json();
+    // A page always stays with its owner
+    delete body.userEmail;
     // Normalize move semantics: a page belongs to EITHER a section OR a category root
     if (body.sectionId) {
       body.categoryId = null;
     } else if (body.categoryId) {
       body.sectionId = null;
     }
-    const page = await NotePage.findByIdAndUpdate(params.id, body, {
+    const page = await NotePage.findOneAndUpdate({_id: params.id, userEmail: session.user.email}, body, {
       new: true,
       runValidators: true,
     });
@@ -54,12 +56,12 @@ export async function PUT(request: Request, {params}: {params: {id: string}}) {
 
 export async function DELETE(_request: Request, {params}: {params: {id: string}}) {
   const session = await getServerSession(authOptions);
-  if (!session) {
+  if (!session?.user?.email) {
     return NextResponse.json({error: 'Unauthorized'}, {status: 401});
   }
   await dbConnect();
   try {
-    const page = await NotePage.findByIdAndDelete(params.id);
+    const page = await NotePage.findOneAndDelete({_id: params.id, userEmail: session.user.email});
     if (!page) {
       return NextResponse.json({success: false, error: 'Page not found'}, {status: 404});
     }

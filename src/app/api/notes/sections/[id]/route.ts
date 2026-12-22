@@ -11,13 +11,15 @@ import {authOptions} from '@/lib/auth';
 
 export async function PUT(request: Request, {params}: {params: {id: string}}) {
   const session = await getServerSession(authOptions);
-  if (!session) {
+  if (!session?.user?.email) {
     return NextResponse.json({error: 'Unauthorized'}, {status: 401});
   }
   await dbConnect();
   try {
     const body = await request.json();
-    const section = await NoteSection.findByIdAndUpdate(params.id, body, {
+    // A section always stays with its owner
+    delete body.userEmail;
+    const section = await NoteSection.findOneAndUpdate({_id: params.id, userEmail: session.user.email}, body, {
       new: true,
       runValidators: true,
     });
@@ -32,20 +34,20 @@ export async function PUT(request: Request, {params}: {params: {id: string}}) {
 
 export async function DELETE(_request: Request, {params}: {params: {id: string}}) {
   const session = await getServerSession(authOptions);
-  if (!session) {
+  if (!session?.user?.email) {
     return NextResponse.json({error: 'Unauthorized'}, {status: 401});
   }
   await dbConnect();
   try {
-    const deletedSection = await NoteSection.deleteOne({_id: params.id});
+    const deletedSection = await NoteSection.findOneAndDelete({_id: params.id, userEmail: session.user.email});
     if (!deletedSection) {
       return NextResponse.json({success: false, error: 'Section not found'}, {status: 404});
     }
     // Delete associated pages
-    await NotePage.deleteMany({sectionId: params.id});
+    await NotePage.deleteMany({sectionId: params.id, userEmail: session.user.email});
 
     // Vendor sections also own a profile and its uploaded files
-    const vendor = await VendorProfile.findOneAndDelete({sectionId: params.id, userEmail: session.user?.email});
+    const vendor = await VendorProfile.findOneAndDelete({sectionId: params.id, userEmail: session.user.email});
     if (vendor) {
       const fileIds = [
         vendor.orgChart?.imageFileId,

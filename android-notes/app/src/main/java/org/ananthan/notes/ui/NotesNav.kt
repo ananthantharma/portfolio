@@ -1,0 +1,218 @@
+package org.ananthan.notes.ui
+
+import android.net.Uri
+import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.navigation.compose.currentBackStackEntryAsState
+import org.ananthan.notes.ui.common.BottomBar
+import org.ananthan.notes.ui.common.Tab
+import org.ananthan.notes.stocks.StockPrefs
+import org.ananthan.notes.ui.stocks.StockDetailActions
+import org.ananthan.notes.ui.stocks.StockDetailScreen
+import org.ananthan.notes.ui.stocks.StockDetailViewModel
+import org.ananthan.notes.ui.stocks.StocksActions
+import org.ananthan.notes.ui.stocks.StocksScreen
+import org.ananthan.notes.ui.stocks.StocksViewModel
+import org.ananthan.notes.ui.tasks.TaskViewPrefs
+import org.ananthan.notes.ui.tasks.TasksActions
+import org.ananthan.notes.ui.tasks.TasksScreen
+import org.ananthan.notes.ui.tasks.TasksViewModel
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import kotlinx.coroutines.launch
+import org.ananthan.notes.AppContainer
+import org.ananthan.notes.ui.common.guarded
+import org.ananthan.notes.ui.home.HomeActions
+import org.ananthan.notes.ui.home.HomeScreen
+import org.ananthan.notes.ui.home.HomeViewModel
+import org.ananthan.notes.ui.lists.PageList
+import org.ananthan.notes.ui.lists.PageListScreen
+import org.ananthan.notes.ui.notebook.NotebookScreen
+import org.ananthan.notes.ui.notebook.NotebookViewModel
+import org.ananthan.notes.ui.search.SearchScreen
+import org.ananthan.notes.ui.search.SearchViewModel
+import org.ananthan.notes.ui.section.SectionScreen
+import org.ananthan.notes.ui.section.SectionViewModel
+
+object Routes {
+    const val STOCKS = "stocks"
+    const val STOCK = "stock/{symbol}"
+    fun stock(symbol: String) = "stock/" + android.net.Uri.encode(symbol)
+    const val HOME = "home"
+    const val SEARCH = "search"
+    const val SETTINGS = "settings"
+    const val QUICK = "quick"
+    const val TASKS = "tasks"
+    const val ACTIVITY = "activity"
+    fun notebook(id: String) = "notebook/${Uri.encode(id)}"
+    fun section(id: String) = "section/${Uri.encode(id)}"
+    fun page(id: String) = "page/${Uri.encode(id)}"
+    fun list(list: PageList) = "list/${list.route}"
+    fun newPage(sectionId: String?, notebookId: String?) =
+        "new?section=${Uri.encode(sectionId.orEmpty())}&notebook=${Uri.encode(notebookId.orEmpty())}"
+    fun edit(pageId: String, key: String) = "edit/${Uri.encode(pageId)}/${Uri.encode(key)}"
+}
+
+/** Screens shown by [NotesNav] for routes added in later tasks. */
+data class ExtraScreens(
+    val page: @Composable (id: String, nav: NavHostController) -> Unit,
+    val edit: @Composable (pageId: String, key: String, nav: NavHostController) -> Unit,
+    val newPage: @Composable (sectionId: String?, notebookId: String?, quick: Boolean, nav: NavHostController) -> Unit,
+    val settings: @Composable (nav: NavHostController) -> Unit,
+    val activity: @Composable (nav: NavHostController) -> Unit,
+)
+
+@Composable
+fun NotesNav(c: AppContainer, onSignIn: () -> Unit, extra: ExtraScreens, nav: NavHostController = rememberNavController(), start: String = Routes.TASKS) {
+    val dur = 280
+    val entry by nav.currentBackStackEntryAsState()
+    val currentTab = Tab.entries.firstOrNull { it.route == entry?.destination?.route }
+    Scaffold(
+        bottomBar = {
+            if (currentTab != null) BottomBar(currentTab) { tab ->
+                nav.navigate(tab.route) {
+                    popUpTo(Routes.TASKS) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }
+        },
+        contentWindowInsets = WindowInsets(0),
+    ) { padding ->
+    NavHost(
+        navController = nav,
+        startDestination = start,
+        modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+        enterTransition = { slideIntoContainer(SlideDirection.Start, tween(dur)) + fadeIn(tween(dur)) },
+        exitTransition = { fadeOut(tween(dur / 2)) },
+        popEnterTransition = { fadeIn(tween(dur)) },
+        popExitTransition = { slideOutOfContainer(SlideDirection.End, tween(dur)) + fadeOut(tween(dur)) },
+    ) {
+        composable(Routes.HOME) {
+            val vm = viewModel { HomeViewModel(c.repo, c.session, c.online, c::requestSync) }
+            val ui by vm.state.collectAsStateWithLifecycle()
+            HomeScreen(ui, HomeActions(
+                onSearch = { nav.navigate(Routes.SEARCH) },
+                onOpenPage = { nav.navigate(Routes.page(it)) },
+                onOpenNotebook = { nav.navigate(Routes.notebook(it)) },
+                onQuickNote = { nav.navigate(Routes.QUICK) },
+                onSettings = { nav.navigate(Routes.SETTINGS) },
+                onSignIn = onSignIn,
+                onRefresh = { vm.refresh(); c.requestSync() },
+                onStarred = { nav.navigate(Routes.list(PageList.Starred)) },
+                onFlagged = { nav.navigate(Routes.list(PageList.Flagged)) },
+            ))
+        }
+        composable("notebook/{id}", listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+            val id = entry.arguments?.getString("id").orEmpty()
+            val vm = viewModel { NotebookViewModel(id, c.repo, c.session, c.online) }
+            val ui by vm.state.collectAsStateWithLifecycle()
+            NotebookScreen(ui, onBack = { nav.popBackStack() }, onRefresh = vm::refresh,
+                onOpenSection = { nav.navigate(Routes.section(it)) },
+                onOpenPage = { nav.navigate(Routes.page(it)) },
+                onNewPage = { nav.navigate(Routes.newPage(null, id)) })
+        }
+        composable("section/{id}", listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+            val id = entry.arguments?.getString("id").orEmpty()
+            val vm = viewModel { SectionViewModel(id, c.repo, c.session, c.online) }
+            val ui by vm.state.collectAsStateWithLifecycle()
+            SectionScreen(ui, onBack = { nav.popBackStack() }, onRefresh = vm::refresh,
+                onOpenPage = { nav.navigate(Routes.page(it)) },
+                onNewPage = { nav.navigate(Routes.newPage(id, null)) })
+        }
+        composable(Routes.SEARCH) {
+            val vm = viewModel { SearchViewModel(c.repo, c.online) }
+            val ui by vm.state.collectAsStateWithLifecycle()
+            SearchScreen(ui, vm::onQuery, onBack = { nav.popBackStack() }, onOpenPage = { nav.navigate(Routes.page(it)) })
+        }
+        composable("list/{kind}") { entry ->
+            val list = PageList.entries.firstOrNull { it.route == entry.arguments?.getString("kind") } ?: PageList.Starred
+            val flow = when (list) {
+                PageList.Starred -> c.repo.starred()
+                PageList.Flagged -> c.repo.flagged()
+                PageList.Recent -> c.repo.recent(20)
+            }
+            val pages by flow.collectAsStateWithLifecycle(emptyList())
+            val scope = rememberCoroutineScope()
+            val refresh: () -> Unit = {
+                scope.launch { guarded(c.session) { if (list == PageList.Flagged) c.repo.refreshFlagged() else c.repo.refreshNotebooks() } }
+            }
+            androidx.compose.runtime.LaunchedEffect(list) { refresh() }
+            PageListScreen(list, pages, onBack = { nav.popBackStack() }, onRefresh = refresh, refreshing = false,
+                onOpenPage = { nav.navigate(Routes.page(it)) })
+        }
+        composable("page/{id}") { entry -> extra.page(entry.arguments?.getString("id").orEmpty(), nav) }
+        composable("edit/{pageId}/{key}") { entry ->
+            extra.edit(entry.arguments?.getString("pageId").orEmpty(), entry.arguments?.getString("key").orEmpty(), nav)
+        }
+        composable("new?section={section}&notebook={notebook}", listOf(
+            navArgument("section") { type = NavType.StringType; defaultValue = "" },
+            navArgument("notebook") { type = NavType.StringType; defaultValue = "" },
+        )) { entry ->
+            extra.newPage(entry.arguments?.getString("section")?.ifEmpty { null }, entry.arguments?.getString("notebook")?.ifEmpty { null }, false, nav)
+        }
+        composable(Routes.QUICK) { extra.newPage(null, null, true, nav) }
+        composable(Routes.SETTINGS) { extra.settings(nav) }
+        composable(Routes.TASKS) {
+            val vm = viewModel { TasksViewModel(c.tasks, c.session, c.online, c::requestSync, TaskViewPrefs(c.prefs)) }
+            val ui by vm.state.collectAsStateWithLifecycle()
+            val account by c.session.account.collectAsStateWithLifecycle()
+            TasksScreen(ui, TasksActions(
+                onRefresh = { vm.refresh(); c.requestSync() },
+                onToggle = vm::setDone,
+                onToggleItem = vm::toggleSubtask,
+                onAddItem = vm::addSubtask,
+                onEdit = { id, f -> vm.edit(id, f.title, f.notes, f.priority, f.dueDay) },
+                onAdd = { vm.add(it) },
+                onHeard = { vm.heard(it) },
+                onEditDraft = vm::updateDraft,
+                onRemoveDraft = vm::removeDraft,
+                onSaveDrafts = vm::saveDrafts,
+                onDismissReview = vm::dismissReview,
+                onOpenPage = { nav.navigate(Routes.page(it)) },
+                onSignIn = onSignIn,
+                onSettings = { nav.navigate(Routes.SETTINGS) },
+                onToggleLane = vm::toggleCollapsed,
+                onAllLanes = vm::setAllCollapsed,
+                onShown = vm::setShown,
+            ), account)
+        }
+        composable(Routes.ACTIVITY) { extra.activity(nav) }
+        composable(Routes.STOCKS) {
+            val vm = viewModel { StocksViewModel(c.stocks, c.session, c.online, StockPrefs(c.prefs)) }
+            val ui by vm.state.collectAsStateWithLifecycle()
+            StocksScreen(ui, StocksActions(
+                onRefresh = vm::refresh, onUpdatePrices = vm::updatePrices, onDisplay = vm::setDisplay, onRange = vm::setRange,
+                onDismissAlert = vm::dismissAlert, onOpen = { nav.navigate(Routes.stock(it)) }, onSearch = vm::search, onAdd = vm::add,
+                onMessageShown = vm::messageShown,
+            ))
+        }
+        composable(Routes.STOCK, arguments = listOf(navArgument("symbol") { type = NavType.StringType })) { entry ->
+            val symbol = entry.arguments?.getString("symbol").orEmpty()
+            val vm = viewModel(key = "stock-$symbol") { StockDetailViewModel(symbol, c.stocks, c.session) }
+            val ui by vm.state.collectAsStateWithLifecycle()
+            StockDetailScreen(ui, StockDetailActions(
+                onBack = { nav.popBackStack() }, onRange = vm::setRange, onAddTrade = vm::addTrade, onDeleteTrade = vm::deleteTrade,
+                onAddAlert = vm::addAlert, onDeleteAlert = vm::deleteAlert, onFollow = vm::follow, onUnfollow = vm::unfollow,
+                onMessageShown = vm::messageShown,
+            ))
+        }
+    }
+    }
+}

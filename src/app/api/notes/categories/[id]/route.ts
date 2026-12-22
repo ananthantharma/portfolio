@@ -9,13 +9,15 @@ import {authOptions} from '@/lib/auth';
 
 export async function PUT(request: Request, {params}: {params: {id: string}}) {
   const session = await getServerSession(authOptions);
-  if (!session) {
+  if (!session?.user?.email) {
     return NextResponse.json({error: 'Unauthorized'}, {status: 401});
   }
   await dbConnect();
   try {
     const body = await request.json();
-    const category = await NoteCategory.findByIdAndUpdate(params.id, body, {
+    // A notebook always stays with its owner
+    delete body.userEmail;
+    const category = await NoteCategory.findOneAndUpdate({_id: params.id, userEmail: session.user.email}, body, {
       new: true,
       runValidators: true,
     });
@@ -30,17 +32,17 @@ export async function PUT(request: Request, {params}: {params: {id: string}}) {
 
 export async function DELETE(_request: Request, {params}: {params: {id: string}}) {
   const session = await getServerSession(authOptions);
-  if (!session) {
+  if (!session?.user?.email) {
     return NextResponse.json({error: 'Unauthorized'}, {status: 401});
   }
   await dbConnect();
   try {
-    const category = await NoteCategory.findByIdAndDelete(params.id);
+    const category = await NoteCategory.findOneAndDelete({_id: params.id, userEmail: session.user.email});
     if (!category) {
       return NextResponse.json({success: false, error: 'Category not found'}, {status: 404});
     }
     // Cascade delete pages
-    await NotePage.deleteMany({categoryId: params.id});
+    await NotePage.deleteMany({categoryId: params.id, userEmail: session.user.email});
 
     return NextResponse.json({success: true, data: {}});
   } catch (error) {

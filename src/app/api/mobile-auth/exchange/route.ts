@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import {NextResponse} from 'next/server';
 import {encode} from 'next-auth/jwt';
 
@@ -10,6 +11,13 @@ export const runtime = 'nodejs';
 const COLLECTION = 'mobile_auth_codes';
 const MAX_AGE_MS = 2 * 60 * 1000; // 2 minutes
 const SESSION_SECONDS = 60 * 60 * 24 * 30; // 30 days
+
+function verifierMatches(verifier: string, challenge: string): boolean {
+  if (verifier.length < 43 || verifier.length > 128) return false;
+  const hashed = Buffer.from(crypto.createHash('sha256').update(verifier).digest('base64url'));
+  const expected = Buffer.from(challenge);
+  return hashed.length === expected.length && crypto.timingSafeEqual(hashed, expected);
+}
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
@@ -28,12 +36,24 @@ export async function GET(req: Request) {
   // Atomically consume the one-time handoff code
   const result = await col.findOneAndDelete({code});
   const doc = result?.value as
-    | {userId?: string; userEmail?: string; userName?: string | null; userImage?: string | null; createdAt?: Date}
+    | {
+        userId?: string;
+        userEmail?: string;
+        userName?: string | null;
+        userImage?: string | null;
+        createdAt?: Date;
+        challenge?: string;
+      }
     | null
     | undefined;
 
   if (!doc?.userId || !doc?.userEmail || !doc?.createdAt) {
     return NextResponse.redirect(new URL('/login?error=ExpiredMobileCode', url.origin));
+  }
+
+  // A code issued with a PKCE challenge only works with the matching verifier
+  if (doc.challenge && !verifierMatches(url.searchParams.get('verifier') || '', doc.challenge)) {
+    return NextResponse.redirect(new URL('/login?error=InvalidMobileCode', url.origin));
   }
 
   const age = Date.now() - new Date(doc.createdAt).getTime();

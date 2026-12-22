@@ -1,0 +1,15 @@
+{"items":[
+ {"symbol":"AAPL","name":"Apple Inc","logo":null,"industry":"Technology","quote":{"c":120,"d":2,"dp":1.69,"h":121,"l":117,"o":118,"pc":118,"t":1766400000},"quoteAt":"2026-12-22T15:00:00.000Z","notes":"","alerts":[{"id":"A1","direction":"above","price":119,"createdAt":"2026-12-01T00:00:00.000Z","triggeredAt":"2026-12-22T15:00:00.000Z","triggeredPrice":120,"seen":false}],"addedAt":"2026-01-01T00:00:00.000Z","order":0,"rating":{"period":"2026-12-01","strongBuy":10,"buy":20,"hold":5,"sell":1,"strongSell":0}},
+ {"symbol":"SHOP.TO","name":"Shopify Inc","logo":null,"industry":"Technology","quote":{"c":150,"d":-3,"dp":-1.96,"h":155,"l":149,"o":154,"pc":153,"t":1766400000},"quoteAt":"2026-12-22T15:00:00.000Z","notes":"","alerts":[],"addedAt":"2026-02-01T00:00:00.000Z","order":null,"rating":null},
+ {"symbol":"NEW","name":null,"quote":null,"quoteAt":null,"notes":"","alerts":[],"addedAt":"2026-12-22T00:00:00.000Z","order":null,"rating":null}
+],
+"transactions":[
+ {"id":"X1","symbol":"AAPL","type":"buy","quantity":10,"price":100,"fees":0,"date":"2026-01-02","account":"TFSA","notes":""},
+ {"id":"X2","symbol":"SHOP.TO","type":"buy","quantity":2,"price":100,"fees":0,"date":"2026-02-02","account":"","notes":""}
+],
+"closes":{"AAPL":[["2026-12-19",115],["2026-12-22",120,119.5]],"SHOP.TO":[["2026-12-19",151],["2026-12-22",150]]},
+"lastRefresh":{"ok":true,"at":"2026-12-22T15:00:00.000Z","source":"cron","updated":3,"failed":[],"message":"Updated 3"},
+"market":{"exchange":"US","holiday":null,"isOpen":true,"session":"regular","t":1766400000,"timezone":"America/New_York","checkedAt":"2026-12-22T15:00:00.000Z"},
+"fx":{"usdcad":1.37,"at":"2026-12-22T00:00:00.000Z"},
+"configured":true,
+"source":{"mode":"auto","finnhub":true,"canChange":false}}

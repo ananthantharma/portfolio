@@ -1,0 +1,4 @@
+{"success":true,"data":{"tasks":[
+ {"title":"Call the plumber","notes":"About the kitchen leak.","priority":"High","dueDate":"2026-12-23","subtasks":[]},
+ {"title":"Groceries","notes":"","priority":"None","dueDate":null,"subtasks":["Milk","Eggs","Bread"]}
+]}}

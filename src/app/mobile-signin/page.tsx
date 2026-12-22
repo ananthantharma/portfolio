@@ -11,7 +11,13 @@ export default function MobileSignInPage() {
     const params = new URLSearchParams(window.location.search);
     const to = params.get('to') || '/tasks';
     const safeTo = to.startsWith('/') && !to.startsWith('//') ? to : '/tasks';
-    void signIn('google', {callbackUrl: `/api/mobile-auth/bridge?to=${encodeURIComponent(safeTo)}`});
+    const back = new URLSearchParams({to: safeTo});
+    // Hand the app choice and PKCE challenge back to the bridge after Google sign-in
+    const app = params.get('app');
+    const challenge = params.get('challenge');
+    if (app) back.set('app', app);
+    if (challenge) back.set('challenge', challenge);
+    void signIn('google', {callbackUrl: `/api/mobile-auth/bridge?${back.toString()}`});
   };
 
   useEffect(() => {
