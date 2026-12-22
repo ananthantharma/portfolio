@@ -3,6 +3,7 @@ package org.ananthan.notes.tasks
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Index
+import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
@@ -30,7 +31,16 @@ data class TaskEntity(
     val createdAt: String? = null,
     val updatedAt: String? = null,
     val isLocalOnly: Boolean = false,
+    val vendorId: String? = null,
+    val vendorName: String? = null,
+    val taskGroupId: String? = null,
+    /** Position arranged on the website; tasks without one come after, newest first. */
+    val sortOrder: Double? = null,
 )
+
+/** One of your own task groups ("My groups"), kept on the phone so headings show offline. */
+@Entity(tableName = "my_groups")
+data class MyGroup(@PrimaryKey val id: String, val name: String)
 
 /**
  * Unsent task changes. A [create] sends the whole task as it is at send time. Otherwise only
@@ -65,6 +75,10 @@ interface TaskDao {
     @Upsert suspend fun upsertOp(op: PendingTaskOp)
     @Query("DELETE FROM task_outbox WHERE taskId = :id") suspend fun deleteOp(id: String)
     @Query("SELECT COUNT(*) FROM task_outbox") fun opCount(): Flow<Int>
+
+    @Query("SELECT * FROM my_groups") fun groups(): Flow<List<MyGroup>>
+    @Query("DELETE FROM my_groups") suspend fun clearGroups()
+    @Upsert suspend fun upsertGroups(items: List<MyGroup>)
 }
 
 /** The page (and tab) a new task comes from. */

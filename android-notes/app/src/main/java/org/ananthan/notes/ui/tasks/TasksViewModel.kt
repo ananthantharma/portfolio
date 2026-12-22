@@ -13,10 +13,11 @@ import org.ananthan.notes.api.DraftTask
 import org.ananthan.notes.auth.SessionState
 import org.ananthan.notes.auth.SessionStore
 import org.ananthan.notes.tasks.PageLink
-import org.ananthan.notes.tasks.TaskEntity
-import org.ananthan.notes.tasks.TaskGroup
+import org.ananthan.notes.tasks.Lane
+import org.ananthan.notes.tasks.LaneOption
 import org.ananthan.notes.tasks.TasksRepository
-import org.ananthan.notes.tasks.groupTasks
+import org.ananthan.notes.tasks.laneOptions
+import org.ananthan.notes.tasks.laneTasks
 import org.ananthan.notes.ui.common.Outcome
 import org.ananthan.notes.ui.common.guarded
 import java.time.LocalDate
@@ -26,7 +27,12 @@ import java.time.ZoneId
 data class Review(val heard: String, val drafts: List<DraftTask>, val fromGemini: Boolean, val link: PageLink? = null)
 
 data class TasksUi(
-    val groups: List<Pair<TaskGroup, List<TaskEntity>>> = emptyList(),
+    val lanes: List<Lane> = emptyList(),
+    /** Every heading the filter can show, with open counts. */
+    val options: List<LaneOption> = emptyList(),
+    /** Headings the filter shows; empty means all. */
+    val shown: Set<String> = emptySet(),
+    val collapsed: Set<String> = emptySet(),
     val openToday: Int = 0,
     val overdue: Int = 0,
     val session: SessionState = SessionState.NeverSignedIn,
@@ -36,6 +42,8 @@ data class TasksUi(
     val loaded: Boolean = false,
     val thinking: Boolean = false,
     val review: Review? = null,
+    /** "yyyy-MM-dd", for marking overdue tasks. */
+    val todayKey: String = java.time.LocalDate.now().toString(),
 )
 
 private data class Extra(val refreshing: Boolean = false, val offline: Boolean = false, val loaded: Boolean = false, val thinking: Boolean = false, val review: Review? = null)
@@ -45,20 +53,42 @@ class TasksViewModel(
     private val session: SessionStore,
     online: StateFlow<Boolean>,
     private val requestSync: () -> Unit,
+    private val view: TaskViewPrefs,
     private val today: () -> LocalDate = { LocalDate.now() },
 ) : ViewModel() {
     private val extra = MutableStateFlow(Extra())
+    private val layout = combine(repo.groups(), view.shown, view.collapsed) { g, s, c -> Triple(g, s, c) }
 
-    val state: StateFlow<TasksUi> = combine(repo.tasks(), session.state, repo.pendingCount(), extra) { tasks, ss, pending, x ->
-        val groups = groupTasks(tasks, today())
+    val state: StateFlow<TasksUi> = combine(repo.tasks(), layout, session.state, repo.pendingCount(), extra) { tasks, (groups, shownRaw, collapsed), ss, pending, x ->
+        val options = laneOptions(tasks, groups)
+        // A chosen heading that no longer exists is ignored (and if none is left, everything shows)
+        val shown = shownRaw.filter { k -> options.any { it.key == k } }.toSet()
+        val lanes = laneTasks(tasks, groups, shown)
+        val open = lanes.filter { it.kind != Lane.Kind.Done }.flatMap { it.tasks }
+        val day = today().toString()
         TasksUi(
-            groups = groups,
-            openToday = groups.firstOrNull { it.first == TaskGroup.Today }?.second?.size ?: 0,
-            overdue = groups.firstOrNull { it.first == TaskGroup.Overdue }?.second?.size ?: 0,
+            todayKey = day, lanes = lanes, options = options, shown = shown, collapsed = collapsed,
+            openToday = open.count { it.dueDay == day },
+            overdue = open.count { it.dueDay != null && it.dueDay < day },
             session = ss, pending = pending, offline = x.offline, refreshing = x.refreshing, loaded = x.loaded,
             thinking = x.thinking, review = x.review,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, TasksUi())
+
+    /** Show only these headings (empty: all). Remembered across restarts. */
+    fun setShown(keys: Set<String>) { viewModelScope.launch { view.setShown(keys) } }
+
+    fun toggleCollapsed(key: String) {
+        val now = state.value.collapsed
+        viewModelScope.launch { view.setCollapsed(if (key in now) now - key else now + key) }
+    }
+
+    /** Fold or open every heading on screen. */
+    fun setAllCollapsed(collapse: Boolean) {
+        val keys = state.value.lanes.map { it.key }.toSet()
+        val now = state.value.collapsed
+        viewModelScope.launch { view.setCollapsed(if (collapse) now + keys else now - keys) }
+    }
 
     init {
         refresh()

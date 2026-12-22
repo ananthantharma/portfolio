@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.compose.currentBackStackEntryAsState
 import org.ananthan.notes.ui.common.BottomBar
 import org.ananthan.notes.ui.common.Tab
+import org.ananthan.notes.ui.tasks.TaskViewPrefs
 import org.ananthan.notes.ui.tasks.TasksActions
 import org.ananthan.notes.ui.tasks.TasksScreen
 import org.ananthan.notes.ui.tasks.TasksViewModel
@@ -159,7 +160,7 @@ fun NotesNav(c: AppContainer, onSignIn: () -> Unit, extra: ExtraScreens, nav: Na
         composable(Routes.QUICK) { extra.newPage(null, null, true, nav) }
         composable(Routes.SETTINGS) { extra.settings(nav) }
         composable(Routes.TASKS) {
-            val vm = viewModel { TasksViewModel(c.tasks, c.session, c.online, c::requestSync) }
+            val vm = viewModel { TasksViewModel(c.tasks, c.session, c.online, c::requestSync, TaskViewPrefs(c.prefs)) }
             val ui by vm.state.collectAsStateWithLifecycle()
             val account by c.session.account.collectAsStateWithLifecycle()
             TasksScreen(ui, TasksActions(
@@ -177,6 +178,9 @@ fun NotesNav(c: AppContainer, onSignIn: () -> Unit, extra: ExtraScreens, nav: Na
                 onOpenPage = { nav.navigate(Routes.page(it)) },
                 onSignIn = onSignIn,
                 onSettings = { nav.navigate(Routes.SETTINGS) },
+                onToggleLane = vm::toggleCollapsed,
+                onAllLanes = vm::setAllCollapsed,
+                onShown = vm::setShown,
             ), account)
         }
         composable(Routes.ACTIVITY) { extra.activity(nav) }

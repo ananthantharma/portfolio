@@ -16,7 +16,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
 @Database(
-    entities = [NotebookEntity::class, SectionEntity::class, PageEntity::class, TabEntity::class, PendingEdit::class, PendingCreate::class, IdAlias::class, org.ananthan.notes.tasks.TaskEntity::class, org.ananthan.notes.tasks.PendingTaskOp::class],
+    entities = [NotebookEntity::class, SectionEntity::class, PageEntity::class, TabEntity::class, PendingEdit::class, PendingCreate::class, IdAlias::class, org.ananthan.notes.tasks.TaskEntity::class, org.ananthan.notes.tasks.MyGroup::class, org.ananthan.notes.tasks.PendingTaskOp::class],
     version = 1,
     exportSchema = true,
 )

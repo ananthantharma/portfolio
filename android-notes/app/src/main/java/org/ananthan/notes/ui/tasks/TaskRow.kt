@@ -57,11 +57,11 @@ fun dueLabel(day: String?, today: LocalDate = LocalDate.now()): String? {
 
 /** Round tick: empty ring, or filled terracotta with a check. */
 @Composable
-fun TickCircle(done: Boolean, onToggle: (Boolean) -> Unit, label: String, size: Int = 24) {
+fun TickCircle(done: Boolean, onToggle: (Boolean) -> Unit, label: String, size: Int = 24, touch: Int = 40) {
     val haptics = LocalHapticFeedback.current
     val fill by animateColorAsState(if (done) MaterialTheme.colorScheme.primary else Color.Transparent, label = "tick")
     Box(
-        Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Checkbox) {
+        Modifier.size(touch.dp).clip(CircleShape).clickable(role = Role.Checkbox) {
             haptics.performHapticFeedback(HapticFeedbackType.LongPress); onToggle(!done)
         }.semantics { contentDescription = if (done) "Mark $label not done" else "Mark $label done" },
         contentAlignment = Alignment.Center,
@@ -74,31 +74,26 @@ fun TickCircle(done: Boolean, onToggle: (Boolean) -> Unit, label: String, size: 
     }
 }
 
+/** One line per task: tick, title, checklist progress, due day, priority dot. */
 @Composable
 fun TaskRow(task: TaskEntity, onToggle: (Boolean) -> Unit, onOpen: () -> Unit, today: LocalDate = LocalDate.now()) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        TickCircle(task.done, onToggle, task.title)
-        Spacer(Modifier.width(6.dp))
-        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-            Text(task.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                color = if (task.done) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
-                textDecoration = if (task.done) TextDecoration.LineThrough else null)
-            val due = if (task.done) null else dueLabel(task.dueDay, today)
-            val checklist = task.subtasks.takeIf { it.isNotEmpty() }?.let { "${it.count { s -> s.done }}/${it.size}" }
-            if (due != null || checklist != null || task.sourcePageTitle != null) {
-                Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (due != null) Text(due.uppercase(), style = MaterialTheme.typography.labelSmall,
-                        color = if (due.startsWith("Overdue")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-                    if (checklist != null) Meta(Icons.Outlined.Checklist, checklist)
-                    task.sourcePageTitle?.let { Meta(Icons.Outlined.Description, it, Modifier.weight(1f, fill = false)) }
-                }
-            }
-        }
+    Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 2.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        TickCircle(task.done, onToggle, task.title, size = 18, touch = 36)
+        Text(task.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = if (task.done) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
+            textDecoration = if (task.done) TextDecoration.LineThrough else null, modifier = Modifier.weight(1f).padding(start = 2.dp))
+        task.subtasks.takeIf { it.isNotEmpty() }?.let { Meta(Icons.Outlined.Checklist, "${it.count { s -> s.done }}/${it.size}", Modifier.padding(start = 8.dp)) }
+        val due = if (task.done) null else dueLabel(task.dueDay, today)?.let { shortDue(it) }
+        if (due != null) Text(due, style = MaterialTheme.typography.labelMedium, maxLines = 1, modifier = Modifier.padding(start = 8.dp),
+            color = if (task.dueDay!! < today.toString()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
         priorityColor(task.priority)?.let { c ->
-            if (!task.done) Box(Modifier.padding(start = 8.dp).size(8.dp).clip(CircleShape).background(c).semantics { contentDescription = "${task.priority} priority" })
+            if (!task.done) Box(Modifier.padding(start = 8.dp).size(7.dp).clip(CircleShape).background(c).semantics { contentDescription = "${task.priority} priority" })
         }
     }
 }
+
+/** "Overdue · 20 Dec" becomes "20 Dec" in a row (the red colour says overdue). */
+private fun shortDue(label: String) = label.removePrefix("Overdue · ")
 
 @Composable
 private fun Meta(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, modifier: Modifier = Modifier) {

@@ -38,6 +38,8 @@ interface NotesRemote {
 interface TasksRemote {
     /** Open tasks plus those finished in the last 30 days. */
     suspend fun tasks(): List<TaskDto>
+    /** Your own groups, A–Z. */
+    suspend fun taskGroups(): List<TaskGroupDto>
     suspend fun createTask(body: NewTaskBody): TaskDto
     suspend fun updateTask(id: String, changes: TaskChanges): TaskDto
     /** Gemini (on the website) turns a spoken transcript into proposed tasks. */
@@ -100,6 +102,8 @@ class NotesApi(
     }
 
     override suspend fun tasks(): List<TaskDto> = getList("api/todos", emptyMap(), TaskDto.serializer())
+
+    override suspend fun taskGroups(): List<TaskGroupDto> = getList("api/task-groups", emptyMap(), TaskGroupDto.serializer())
 
     override suspend fun createTask(body: NewTaskBody): TaskDto =
         post("api/todos", json.encodeToString(NewTaskBody.serializer(), body), TaskDto.serializer())

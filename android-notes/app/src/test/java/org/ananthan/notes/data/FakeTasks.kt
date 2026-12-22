@@ -14,6 +14,7 @@ import java.io.IOException
 /** In-memory website tasks for tests. */
 class FakeTasks : TasksRemote {
     val tasks = linkedMapOf<String, TaskDto>()
+    val groups = mutableListOf<org.ananthan.notes.api.TaskGroupDto>()
     val posts = mutableListOf<NewTaskBody>()
     val puts = mutableListOf<Pair<String, TaskChanges>>()
     var offline = false
@@ -32,6 +33,7 @@ class FakeTasks : TasksRemote {
     private fun ids(list: List<SubtaskDto>) = list.map { if (it._id == null) it.copy(_id = "s${sub++}") else it }
 
     override suspend fun tasks(): List<TaskDto> { gate(); return tasks.values.toList() }
+    override suspend fun taskGroups(): List<org.ananthan.notes.api.TaskGroupDto> { gate(); return groups.toList() }
 
     override suspend fun createTask(body: NewTaskBody): TaskDto {
         gate()

@@ -48,6 +48,26 @@ class TasksApiTest {
     }
 
     @Test
+    fun tasksReadTheirHeading() = runTest {
+        ok("todos")
+        val list = api.tasks()
+        assertEquals("V1", list[0].vendorId)
+        assertEquals("Acme Corp", list[0].vendorName)
+        assertNull(list[0].taskGroupId)
+        assertEquals("G1", list[1].taskGroupId)
+        assertEquals(3.0, list[1].order!!, 0.0)
+        assertNull(list[1].vendorId)
+    }
+
+    @Test
+    fun myGroupsAreListed() = runTest {
+        ok("task-groups")
+        val groups = api.taskGroups()
+        assertEquals("/api/task-groups", server.takeRequest().url.encodedPath)
+        assertEquals(listOf("G1" to "Home", "G2" to "Side project"), groups.map { it._id to it.name })
+    }
+
+    @Test
     fun createSendsLinkChecklistAndPlainDate() = runTest {
         okTask()
         api.createTask(NewTaskBody("Plan trip", "Medium", "2026-12-24", "Book early", listOf(SubtaskDto(title = "Train"), SubtaskDto(title = "Hotel")), "P1", "T-tab-1", "Actions"))

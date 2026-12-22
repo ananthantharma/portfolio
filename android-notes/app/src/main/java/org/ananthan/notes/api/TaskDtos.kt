@@ -42,8 +42,20 @@ data class TaskDto(
     val tabName: String? = null,
     val createdAt: String? = null,
     val updatedAt: String? = null,
+    /** The vendor, project or person the task is linked to ({_id, name} when filled in), which heads its group. */
+    @Serializable(with = RawSerializer::class) val vendorSectionId: JsonElement? = null,
+    /** One of your own groups ("My groups"), for tasks not linked to a vendor or project. */
+    @Serializable(with = RefIdSerializer::class) val taskGroupId: String? = null,
+    /** Position you arranged on the website. */
+    val order: Double? = null,
 ) {
     val done: Boolean get() = isCompleted || status == "done"
+    val vendorId: String? get() = when (val v = vendorSectionId) {
+        is JsonPrimitive -> v.content.takeIf { v.isString }
+        is JsonObject -> v["_id"]?.jsonPrimitive?.content
+        else -> null
+    }
+    val vendorName: String? get() = (vendorSectionId as? JsonObject)?.get("name")?.jsonPrimitive?.content
     val linkedPageId: String? get() = when (val p = sourcePageId) {
         is JsonPrimitive -> p.content.takeIf { p.isString }
         is JsonObject -> p["_id"]?.jsonPrimitive?.content
@@ -100,3 +112,7 @@ data class DraftTask(
 
 @Serializable internal data class VoiceBody(val text: String, val today: String, val timeZone: String)
 @Serializable internal data class VoiceReply(val tasks: List<DraftTask> = emptyList())
+
+/** One of your own task groups ("My groups" on the website). */
+@Serializable
+data class TaskGroupDto(val _id: String, val name: String)

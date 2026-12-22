@@ -27,9 +27,15 @@ class TasksRepository(
     fun pendingCount(): Flow<Int> = dao.opCount()
 
     /** Load tasks from the website. Tasks with unsent changes keep the phone's version. */
+    /** Your own groups, for headings and the filter. */
+    fun groups(): Flow<List<MyGroup>> = dao.groups()
+
     suspend fun refresh() {
         val fresh = remote.tasks()
+        val groups = remote.taskGroups()
         db.withTransaction {
+            dao.clearGroups()
+            dao.upsertGroups(groups.map { MyGroup(it._id, it.name) })
             val pending = dao.ops().map { it.taskId }.toSet()
             val old = dao.list().associateBy { it.id }
             dao.upsert(fresh.filter { it._id !in pending }.map { fromDto(it, old[it._id]) })
@@ -121,6 +127,7 @@ class TasksRepository(
                 subtasks = d.subtasks.map { Subtask(keys[it._id] ?: it._id ?: UUID.randomUUID().toString(), it.title, it.isCompleted, it._id) },
                 sourcePageId = d.linkedPageId, sourcePageTitle = d.linkedPageTitle ?: old?.sourcePageTitle,
                 tabId = d.tabId, tabName = d.tabName, createdAt = d.createdAt, updatedAt = d.updatedAt,
+                vendorId = d.vendorId, vendorName = d.vendorName ?: old?.vendorName, taskGroupId = d.taskGroupId, sortOrder = d.order,
             )
         }
     }
