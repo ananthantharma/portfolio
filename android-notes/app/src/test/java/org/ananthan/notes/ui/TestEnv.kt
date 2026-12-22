@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.ananthan.notes.auth.FakeCipher
 import org.ananthan.notes.auth.SessionStore
@@ -21,7 +23,8 @@ class TestEnv(dispatcher: CoroutineDispatcher) {
     val remote = FakeRemote()
     val files = TabFiles(Files.createTempDirectory("tabs").toFile())
     val repo = NotesRepository(db, files, remote)
-    val prefs = testPrefs().first
+    /** Settings store on the test scheduler, so advanceUntilIdle also waits for its writes. */
+    val prefs = testPrefs(scope = CoroutineScope(dispatcher + SupervisorJob())).first
     val session = SessionStore(prefs, FakeCipher())
     val online = MutableStateFlow(true)
     var syncRequests = 0
