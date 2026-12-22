@@ -101,7 +101,12 @@ matches titles and text of locally stored pages when offline.
 
 **Server changes in this repo.**
 - Owner checks on `/api/notes/pages/[id]` GET, PUT and DELETE (`userEmail` = signed-in user).
+  *Planning call:* the same gap exists on `/api/notes/sections/[id]` and `/api/notes/categories/[id]`;
+  they get the same fix.
 - `app` parameter on the mobile-auth bridge (fixed mapping, as above).
+- *Planning call:* PKCE on the phone sign-in (the app sends a challenge, the exchange needs the
+  matching verifier), so another app that grabs the `ananthannotes://` link cannot use the code.
+  Codes from the existing app, which sends no challenge, work as before.
 - Nothing else on the website changes.
 
 **Delivery.** Source in `android-notes/`, and an installable APK built here and handed over
