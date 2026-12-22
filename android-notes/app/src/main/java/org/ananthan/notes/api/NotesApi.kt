@@ -24,6 +24,8 @@ interface NotesRemote {
     suspend fun sections(notebookId: String): List<SectionDto>
     suspend fun pagesInSection(sectionId: String): List<PageDto>
     suspend fun pagesInNotebook(notebookId: String): List<PageDto>
+    /** Flagged pages from every notebook (titles and details only). */
+    suspend fun flagged(): List<PageDto>
     suspend fun page(id: String): PageDto?
     suspend fun search(query: String): List<PageDto>
     suspend fun updateTabs(id: String, tabs: List<TabDto>): PageDto
@@ -53,6 +55,9 @@ class NotesApi(
         getList("api/notes/pages", mapOf("categoryId" to notebookId, "summary" to "titles"), PageDto.serializer())
 
     /** Full page with every tab's content; null when it no longer exists. */
+    override suspend fun flagged(): List<PageDto> =
+        getList("api/notes/pages", mapOf("isFlagged" to "true", "summary" to "titles"), PageDto.serializer())
+
     override suspend fun page(id: String): PageDto? = try {
         call(Request.Builder().url(url("api/notes/pages/$id")).get(), PageDto.serializer())
     } catch (e: ApiException) {

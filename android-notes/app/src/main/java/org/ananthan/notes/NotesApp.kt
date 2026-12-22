@@ -10,6 +10,9 @@ import org.ananthan.notes.data.NotesDb
 import org.ananthan.notes.data.NotesRepository
 import org.ananthan.notes.data.TabFiles
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import org.ananthan.notes.net.Connectivity
 import org.ananthan.notes.sync.SyncEngine
 import org.ananthan.notes.sync.SyncReport
 import org.ananthan.notes.sync.SyncWorker
@@ -39,6 +42,7 @@ class NotesApp : Application() {
         container = AppContainer(this, prefs)
         container.appScope.launch {
             container.session.load()
+            container.ready.value = true
             container.requestSync()
         }
     }
@@ -70,6 +74,11 @@ class AppContainer(val app: Application, val prefs: DataStore<Preferences>) {
     val sync by lazy { SyncEngine(db, files, api, repo) { session.markExpired() } }
     /** Results of background syncs, for in-app messages (phone copies, problems). */
     val syncEvents = MutableSharedFlow<SyncReport>(extraBufferCapacity = 4)
+
+    /** True once the saved sign-in has been read (the splash screen stays up until then). */
+    val ready = MutableStateFlow(false)
+    private val connectivity by lazy { Connectivity(app) { requestSync() } }
+    val online: StateFlow<Boolean> get() = connectivity.online
 
     /** Ask for a background sync. Never throws (WorkManager may be unavailable, e.g. in tests). */
     fun requestSync() {

@@ -22,6 +22,7 @@ class FakeRemote : NotesRemote {
     val puts = mutableListOf<Pair<String, List<TabDto>>>()
     val posts = mutableListOf<PageDto>()
     val fieldPuts = mutableListOf<Pair<String, Map<String, Boolean>>>()
+    val searches = mutableListOf<String>()
     private var nextId = 1
     private var clock = 1000
 
@@ -38,8 +39,9 @@ class FakeRemote : NotesRemote {
     override suspend fun sections(notebookId: String) = run { gate(); sections.filter { it.categoryId == notebookId } }
     override suspend fun pagesInSection(sectionId: String) = run { gate(); pages.values.filter { it.sectionId == sectionId }.map(::summary) }
     override suspend fun pagesInNotebook(notebookId: String) = run { gate(); pages.values.filter { it.sectionId == null && it.categoryId == notebookId }.map(::summary) }
+    override suspend fun flagged() = run { gate(); pages.values.filter { it.isFlagged || it.tabs.any { t -> t.isFlagged } }.map(::summary) }
     override suspend fun page(id: String): PageDto? { gate(); return pages[id] }
-    override suspend fun search(query: String) = run { gate(); pages.values.filter { it.title.contains(query, true) || it.tabs.any { t -> t.content.contains(query, true) } }.map(::summary) }
+    override suspend fun search(query: String) = run { gate(); searches += query; pages.values.filter { it.title.contains(query, true) || it.tabs.any { t -> t.content.contains(query, true) } }.map(::summary) }
 
     override suspend fun updateTabs(id: String, tabs: List<TabDto>): PageDto {
         gate()

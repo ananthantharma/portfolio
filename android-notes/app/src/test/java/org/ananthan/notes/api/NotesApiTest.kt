@@ -118,6 +118,17 @@ class NotesApiTest {
     }
 
     @Test
+    fun flaggedAsksForFlaggedTitlesFromEveryNotebook() = runTest {
+        ok("pages")
+        val results = api.flagged()
+        val url = server.takeRequest().url
+        assertEquals("true", url.queryParameter("isFlagged"))
+        assertEquals("titles", url.queryParameter("summary"))
+        assertEquals(null, url.queryParameter("sectionId"))
+        assertEquals(listOf("Weekly sync", "Ideas"), results.map { it.title })
+    }
+
+    @Test
     fun updateTabsSendsTabsWithoutIdForNewTabs() = runTest {
         ok("page")
         api.updateTabs("P1", listOf(TabDto(_id = "T1", title = "Notes", content = "<p>a</p>"), TabDto(_id = null, title = "New", content = "<p>b</p>", order = 1)))

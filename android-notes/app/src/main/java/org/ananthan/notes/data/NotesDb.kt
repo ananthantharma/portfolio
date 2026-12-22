@@ -69,6 +69,7 @@ interface PageDao {
     @Query("SELECT * FROM pages WHERE lastOpenedAt IS NOT NULL ORDER BY lastOpenedAt DESC LIMIT :limit") fun recent(limit: Int): Flow<List<PageEntity>>
     @Query("SELECT * FROM pages WHERE isStarred = 1 ORDER BY updatedAt DESC") fun starred(): Flow<List<PageEntity>>
     @Query("SELECT * FROM pages WHERE isFlagged = 1 ORDER BY updatedAt DESC") fun flagged(): Flow<List<PageEntity>>
+    @Query("SELECT * FROM pages WHERE isFlagged = 1") suspend fun flaggedList(): List<PageEntity>
     @Query("SELECT * FROM pages") fun allFlow(): Flow<List<PageEntity>>
     @Upsert suspend fun upsert(items: List<PageEntity>)
     @Query("DELETE FROM pages WHERE id = :id") suspend fun delete(id: String)

@@ -103,6 +103,18 @@ open class NotesRepository(
         mergePages(remote.pagesInSection(sectionId), db.pages().listInSection(sectionId))
     }
 
+    /** Flagged pages from every notebook; pages no longer flagged on the website are unflagged here. */
+    suspend fun refreshFlagged() {
+        val fresh = remote.flagged()
+        val freshIds = fresh.map { it._id }.toSet()
+        val pending = db.outbox().pendingIds().toSet()
+        db.withTransaction {
+            db.pages().upsert(fresh.map { mergeListItem(it, db.pages().get(it._id)) })
+            db.pages().flaggedList().filter { it.id !in freshIds && it.id !in pending && !it.isLocalOnly }
+                .forEach { db.pages().upsert(listOf(it.copy(isFlagged = false))) }
+        }
+    }
+
     /** Fetch a page with all its tabs and keep it on the phone. A page gone from the website is removed here. */
     suspend fun openPage(id: String) {
         val dto = remote.page(id)

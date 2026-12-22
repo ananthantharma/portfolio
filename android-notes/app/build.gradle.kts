@@ -42,6 +42,10 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             isReturnDefaultValues = true
+            all { test ->
+                // -Pshots=<dir> renders screen images (visual check); off by default
+                (project.findProperty("shots") as String?)?.let { test.systemProperty("shots", it) }
+            }
         }
     }
 }

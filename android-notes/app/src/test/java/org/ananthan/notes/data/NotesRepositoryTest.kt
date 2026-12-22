@@ -153,4 +153,16 @@ class NotesRepositoryTest {
         assertEquals("Budget for Q1", p.preview)
         assertFalse(p.isLocalOnly)
     }
+
+    @Test
+    fun refreshFlaggedBringsInPagesFromEveryNotebookAndClearsOldFlags() = runTest {
+        remote.pages["F1"] = PageDto("F1", "Call plumber", sectionId = "S9", isFlagged = true, updatedAt = "f1")
+        remote.pages["F2"] = PageDto("F2", "Old flag", sectionId = "S9", isFlagged = true, updatedAt = "f2")
+        repo.refreshFlagged()
+        assertEquals(setOf("F1", "F2"), repo.flagged().first().map { it.id }.toSet())
+        remote.pages["F2"] = remote.pages["F2"]!!.copy(isFlagged = false)
+        repo.refreshFlagged()
+        assertEquals(listOf("F1"), repo.flagged().first().map { it.id })
+        assertNotNull(db.pages().get("F2"))
+    }
 }
