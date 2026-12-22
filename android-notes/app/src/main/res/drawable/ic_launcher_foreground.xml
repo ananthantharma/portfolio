@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A page with a folded corner and three lines, centred in the 108dp adaptive-icon safe zone -->
+<!-- "A" for Ananthan; its crossbar is an infinity loop (Ananta: endless). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFFFFF"
-        android:pathData="M38,32h22l12,12v30a4,4 0,0 1,-4 4H38a4,4 0,0 1,-4 -4V36a4,4 0,0 1,4 -4z" />
-    <path android:fillColor="#C7D2FE" android:pathData="M60,32v8a4,4 0,0 0,4 4h8z" />
-    <path android:fillColor="#6366F1" android:pathData="M41,52h26v3.5H41z M41,60h26v3.5H41z M41,68h17v3.5H41z" />
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:strokeColor="#B4533D" android:strokeWidth="7.5"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M40.5,74 L54,35 L67.5,74" />
+    <path android:strokeColor="#4F7568" android:strokeWidth="3.6" android:strokeLineJoin="round"
+        android:pathData="M54,61 C51,56.4 44,56.4 44,61 C44,65.6 51,65.6 54,61 C57,56.4 64,56.4 64,61 C64,65.6 57,65.6 54,61 Z" />
 </vector>
