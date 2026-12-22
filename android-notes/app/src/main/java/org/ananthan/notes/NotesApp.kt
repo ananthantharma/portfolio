@@ -5,6 +5,11 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
+import androidx.room.Room
+import org.ananthan.notes.data.NotesDb
+import org.ananthan.notes.data.NotesRepository
+import org.ananthan.notes.data.TabFiles
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -52,4 +57,7 @@ class AppContainer(val app: Application, val prefs: DataStore<Preferences>) {
     val session = SessionStore(prefs, cipher)
     val api = NotesApi(baseUrl, http) { session.cookie() }
     val signIn = SignIn(baseUrl, http, session, prefs, cipher)
+    val db: NotesDb by lazy { Room.databaseBuilder(app, NotesDb::class.java, "notes.db").build() }
+    val files = TabFiles(File(app.filesDir, "tabs"))
+    val repo by lazy { NotesRepository(db, files, api) }
 }

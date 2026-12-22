@@ -151,4 +151,13 @@ class NotesApiTest {
         assertEquals("me@example.test", api.account())
         assertEquals("/api/auth/session", server.takeRequest().url.encodedPath)
     }
+
+    @Test
+    fun updateFieldsSendsOnlyThoseFields() = runTest {
+        ok("page")
+        api.updateFields("P1", mapOf("isStarred" to true))
+        val req = server.takeRequest()
+        assertEquals("PUT", req.method)
+        assertEquals("""{"isStarred":true}""", req.body!!.utf8())
+    }
 }

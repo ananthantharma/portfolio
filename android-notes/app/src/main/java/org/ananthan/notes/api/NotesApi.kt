@@ -18,44 +18,58 @@ class AuthExpiredException : IOException("Signed out")
 /** The website refused the request. */
 class ApiException(val code: Int, message: String) : IOException(message)
 
+/** The website's notes, as the app needs them (a fake stands in for it in tests). */
+interface NotesRemote {
+    suspend fun notebooks(): List<NotebookDto>
+    suspend fun sections(notebookId: String): List<SectionDto>
+    suspend fun pagesInSection(sectionId: String): List<PageDto>
+    suspend fun pagesInNotebook(notebookId: String): List<PageDto>
+    suspend fun page(id: String): PageDto?
+    suspend fun search(query: String): List<PageDto>
+    suspend fun updateTabs(id: String, tabs: List<TabDto>): PageDto
+    suspend fun updateFields(id: String, fields: Map<String, Boolean>): PageDto
+    suspend fun createPage(title: String, sectionId: String?, notebookId: String?, tabs: List<TabDto>): PageDto
+    suspend fun account(): String?
+}
+
 /** Talks to the website's notes API with the signed-in session cookie. */
 class NotesApi(
     private val baseUrl: HttpUrl,
     private val client: OkHttpClient,
     private val cookie: () -> String?,
-) {
+) : NotesRemote {
     internal val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true; coerceInputValues = true }
     private val jsonType = "application/json".toMediaType()
 
-    suspend fun notebooks(): List<NotebookDto> = getList("api/notes/categories", emptyMap(), NotebookDto.serializer())
+    override suspend fun notebooks(): List<NotebookDto> = getList("api/notes/categories", emptyMap(), NotebookDto.serializer())
 
-    suspend fun sections(notebookId: String): List<SectionDto> =
+    override suspend fun sections(notebookId: String): List<SectionDto> =
         getList("api/notes/sections", mapOf("categoryId" to notebookId), SectionDto.serializer())
 
-    suspend fun pagesInSection(sectionId: String): List<PageDto> =
+    override suspend fun pagesInSection(sectionId: String): List<PageDto> =
         getList("api/notes/pages", mapOf("sectionId" to sectionId, "summary" to "titles"), PageDto.serializer())
 
-    suspend fun pagesInNotebook(notebookId: String): List<PageDto> =
+    override suspend fun pagesInNotebook(notebookId: String): List<PageDto> =
         getList("api/notes/pages", mapOf("categoryId" to notebookId, "summary" to "titles"), PageDto.serializer())
 
     /** Full page with every tab's content; null when it no longer exists. */
-    suspend fun page(id: String): PageDto? = try {
+    override suspend fun page(id: String): PageDto? = try {
         call(Request.Builder().url(url("api/notes/pages/$id")).get(), PageDto.serializer())
     } catch (e: ApiException) {
         if (e.code == 404) null else throw e
     }
 
-    suspend fun search(query: String): List<PageDto> =
+    override suspend fun search(query: String): List<PageDto> =
         getList("api/notes/pages", mapOf("search" to query, "summary" to "titles"), PageDto.serializer())
             .filter { it.type == null || it.type == "page" }
 
     /** Replaces the page's tabs. A tab with `_id = null` is new: the key is left out (`explicitNulls = false`). */
-    suspend fun updateTabs(id: String, tabs: List<TabDto>): PageDto {
+    override suspend fun updateTabs(id: String, tabs: List<TabDto>): PageDto {
         val body = json.encodeToString(TabsBody.serializer(), TabsBody(tabs))
         return call(Request.Builder().url(url("api/notes/pages/$id")).put(body.toRequestBody(jsonType)), PageDto.serializer())!!
     }
 
-    suspend fun createPage(title: String, sectionId: String?, notebookId: String?, tabs: List<TabDto>): PageDto {
+    override suspend fun createPage(title: String, sectionId: String?, notebookId: String?, tabs: List<TabDto>): PageDto {
         val body = json.encodeToString(
             CreatePageBody.serializer(),
             CreatePageBody(title, sectionId, if (sectionId == null) notebookId else null, tabs),
@@ -63,8 +77,15 @@ class NotesApi(
         return call(Request.Builder().url(url("api/notes/pages")).post(body.toRequestBody(jsonType)), PageDto.serializer())!!
     }
 
+    /** Star or flag a page: sends only these boolean fields. */
+    override suspend fun updateFields(id: String, fields: Map<String, Boolean>): PageDto {
+        val body = json.encodeToString(kotlinx.serialization.json.JsonObject.serializer(),
+            kotlinx.serialization.json.JsonObject(fields.mapValues { kotlinx.serialization.json.JsonPrimitive(it.value) }))
+        return call(Request.Builder().url(url("api/notes/pages/$id")).put(body.toRequestBody(jsonType)), PageDto.serializer())!!
+    }
+
     /** Email of the signed-in account, or null when signed out. */
-    suspend fun account(): String? = withContext(Dispatchers.IO) {
+    override suspend fun account(): String? = withContext(Dispatchers.IO) {
         val req = Request.Builder().url(url("api/auth/session")).get().authed().build()
         client.newCall(req).execute().use { res ->
             if (!res.isSuccessful) return@withContext null
