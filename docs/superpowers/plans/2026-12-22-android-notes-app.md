@@ -210,6 +210,44 @@ Screens: Notebooks (list with colour dot, search field on top that shows page re
 - [ ] **Step 2: Run; FAIL.**  **Step 3: Implement.**  **Step 4: Run; PASS.**
 - [ ] **Step 5: Commit** `feat(android-notes): page view, editor and new notes`.
 
+### Task 10a: Look and feel ("modern")
+
+Added after plan approval: Ananthan asked for the app to look modern and have a lot of features.
+
+**Files:** Modify `ui/theme/*`, the screens from Tasks 9–10; Create `ui/common/NotebookCard.kt`, `ui/common/EmptyState.kt`, `ui/common/Shimmer.kt`.
+
+- Material 3 with **dynamic colour** (Material You, Android 12+) and a hand-picked indigo/teal fallback palette; edge-to-edge with transparent system bars; predictive back.
+- Home is a **dashboard**: greeting + date, search bar, horizontal "Recent" carousel, "Starred" and "Flagged" rows, then notebooks as a two-column grid of colour cards (notebook colour as a soft gradient, icon, section count).
+- Collapsing large top app bars, shared-element style transitions between list and page (Compose `SharedTransitionLayout`), shimmer placeholders while loading, friendly empty states, haptic feedback on star/flag.
+- Reader: comfortable typography (16 sp body, 1.5 line height), adjustable text size (Settings: S/M/L/XL, applied to WebView text zoom).
+- [ ] Tests: theme falls back to the fixed palette below API 31; text-size setting maps to WebView zoom 85/100/120/140 %.
+- [ ] Commit `feat(android-notes): modern look`.
+
+### Task 10b: More features
+
+**Files:** Create `ui/home/*` (dashboard), `share/ShareReceiverActivity.kt`, `widget/QuickNoteWidget.kt` (Glance), `security/AppLock.kt`, `res/xml/shortcuts.xml`; Modify `NotesRepository.kt`, `SyncEngine.kt`, `NotesApi.kt`, `EditorScreen.kt`, `PageScreen.kt`, `SettingsScreen.kt`.
+
+**Interfaces:**
+- `PendingEdit` gains `fields: Map<String, Boolean>` for `isStarred` / `isFlagged`; `NotesApi.updateFields(id, fields)` (`PUT {isStarred|isFlagged}`). Field changes never conflict-copy: they are sent as-is (a flag is not note content).
+- `NotesApi.starred()` / `flagged()` (`/api/notes/pages?isFlagged=true&summary=titles`; starred filtered locally from cached lists).
+- `RecentDao` — last 20 opened pages, local only.
+
+Features:
+1. **Star / flag** a page from the page screen or by swiping a page row; works offline via the outbox.
+2. **Recent pages** and **Starred / Flagged** views on the home dashboard.
+3. **Share into the app:** text or links shared from any app create a quick note (`ACTION_SEND` text/plain); title = first line (≤100), body = the text.
+4. **Share out / copy:** a page tab shared or copied as plain text.
+5. **Find in page** (WebView `findAllAsync`, next/previous).
+6. **Voice typing** in the editor: mic button using the system speech recogniser (`RecognizerIntent`, no microphone permission needed), inserts text at the cursor.
+7. **Make notebook available offline:** downloads every page in a notebook (and its sections), with progress; WorkManager job, Wi-Fi-only toggle.
+8. **Home-screen widget:** "Quick note" button + the 3 most recent pages (Glance).
+9. **App shortcuts** (long-press icon): Quick note, Search, Starred.
+10. **App lock:** optional fingerprint/face/PIN lock (androidx.biometric, `BIOMETRIC_STRONG or DEVICE_CREDENTIAL`) when the app opens or returns after 1 minute away; off by default; page contents hidden in the app switcher while locked (`FLAG_SECURE` only when lock is on).
+
+- [ ] Tests: `starOfflineQueuedAndSent`; `flagChangeNeverMakesPhoneCopy`; `sharedTextBecomesQuickNote` (first line title trimmed to 100); `recentKeepsTwentyMostRecent`; `offlineNotebookDownloadsAllPages` (fake API, 2 sections × 3 pages → 6 local copies + root pages); `appLockRequiredAfterOneMinute` (fake clock).
+- [ ] Run `./gradlew testDebugUnitTest`; PASS.
+- [ ] Commit `feat(android-notes): stars, recents, sharing, widget, shortcuts, voice, offline notebooks, app lock`.
+
 ### Task 11: Build, real-site check and hand-over
 
 **Files:**
