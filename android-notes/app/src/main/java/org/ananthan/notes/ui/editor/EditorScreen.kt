@@ -59,6 +59,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -86,14 +88,16 @@ class EditorActions(
 
 @OptIn(ExperimentalMaterial3Api::class, FlowPreview::class)
 @Composable
-fun EditorScreen(ui: EditorUi, a: EditorActions, state: RichTextState = rememberRichTextState()) {
+fun EditorScreen(ui: EditorUi, a: EditorActions, state: RichTextState = rememberRichTextState(), dark: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f) {
     val changed by rememberUpdatedState(a.onChanged)
-    var linking by remember { mutableStateOf(false) }
+    var link by remember { mutableStateOf<LinkDraft?>(null) }
     val linkColor = MaterialTheme.colorScheme.primary
     val focus = remember { FocusRequester() }
+    val rich = remember { RichEditorControl() }
+    val simple = !ui.loading && ui.editable && !ui.rich
 
-    LaunchedEffect(ui.loading) {
-        if (ui.loading) return@LaunchedEffect
+    LaunchedEffect(ui.loading, ui.rich) {
+        if (ui.loading || ui.rich) return@LaunchedEffect
         state.config.linkColor = linkColor
         state.config.listIndent = 22
         state.setHtml(ui.html)
@@ -103,13 +107,20 @@ fun EditorScreen(ui: EditorUi, a: EditorActions, state: RichTextState = remember
         snapshotFlow { state.annotatedString }.drop(1).debounce(250).collect { changed(state.toHtml()) }
     }
     // Leaving the screen: hand over the very latest text so nothing typed is lost
-    DisposableEffect(Unit) { onDispose { if (!ui.loading && ui.editable) changed(state.toHtml()) } }
+    DisposableEffect(simple) { onDispose { if (simple) changed(state.toHtml()) } }
+    // The full editor is a web page: ask it for the last keystrokes before going back
+    val back = { if (ui.rich && ui.editable) rich.latest { h -> h?.let(changed); a.onBack() } else a.onBack() }
+    BackHandler(enabled = ui.rich && ui.editable) { back() }
+
+    val format = if (ui.rich) rich.formatState() else state.formatState()
+    val actions = if (ui.rich) rich.formatActions { url, text, selected -> link = LinkDraft(url, text, url.isNotEmpty(), !selected && url.isEmpty()) }
+        else state.formatActions { link = state.linkDraft() }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                navigationIcon = { IconButton(onClick = a.onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Done") } },
+                navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Done") } },
                 title = {
                     Column {
                         Text(ui.pageTitle, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -126,6 +137,10 @@ fun EditorScreen(ui: EditorUi, a: EditorActions, state: RichTextState = remember
             when {
                 ui.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 !ui.editable -> ReadOnly(a.onOpenWebsite)
+                ui.rich -> {
+                    RichEditor(ui.html, dark, rich, a.onBaseline, a.onChanged, Modifier.weight(1f))
+                    FormatBar(format, actions)
+                }
                 else -> {
                     Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                         BasicRichTextEditor(
@@ -136,13 +151,58 @@ fun EditorScreen(ui: EditorUi, a: EditorActions, state: RichTextState = remember
                             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                         )
                     }
-                    FormatBar(state) { linking = true }
+                    FormatBar(format, actions)
                 }
             }
         }
     }
-    if (linking) LinkDialog(state) { linking = false }
+    link?.let { d ->
+        LinkDialog(d, onDismiss = { link = null },
+            onSave = { url, text ->
+                if (ui.rich) rich.link(url, text)
+                else when {
+                    d.editing -> state.updateLink(url)
+                    !d.needsText -> state.addLinkToSelection(url)
+                    else -> state.addLink(text, url)
+                }
+                link = null
+            },
+            onRemove = { if (ui.rich) rich.unlink() else state.removeLink(); link = null })
+    }
 }
+
+/** What the toolbar shows as on. */
+data class FormatState(val bold: Boolean = false, val italic: Boolean = false, val underline: Boolean = false, val strike: Boolean = false,
+                       val heading: String = "", val bullets: Boolean = false, val numbers: Boolean = false, val link: Boolean = false)
+
+class FormatActions(val bold: () -> Unit, val italic: () -> Unit, val underline: () -> Unit, val strike: () -> Unit,
+                    val heading: (String) -> Unit, val bullets: () -> Unit, val numbers: () -> Unit, val link: () -> Unit)
+
+private fun RichTextState.formatState(): FormatState {
+    val span = currentSpanStyle
+    return FormatState(span.fontWeight == FontWeight.Bold, span.fontStyle == FontStyle.Italic,
+        span.textDecoration?.contains(TextDecoration.Underline) == true, span.textDecoration?.contains(TextDecoration.LineThrough) == true,
+        when (currentHeadingStyle) { HeadingStyle.H1 -> "h1"; HeadingStyle.H2 -> "h2"; else -> "" }, isUnorderedList, isOrderedList, isLink)
+}
+
+private fun RichTextState.formatActions(onLink: () -> Unit) = FormatActions(
+    { toggleSpanStyle(SpanStyle(fontWeight = FontWeight.Bold)) }, { toggleSpanStyle(SpanStyle(fontStyle = FontStyle.Italic)) },
+    { toggleSpanStyle(SpanStyle(textDecoration = TextDecoration.Underline)) }, { toggleSpanStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) },
+    { h -> val want = if (h == "h1") HeadingStyle.H1 else HeadingStyle.H2; setHeadingStyle(if (currentHeadingStyle == want) HeadingStyle.Normal else want) },
+    { toggleUnorderedList() }, { toggleOrderedList() }, onLink)
+
+private fun RichTextState.linkDraft(): LinkDraft {
+    val sel = selection
+    return if (isLink) LinkDraft(selectedLinkUrl.orEmpty(), selectedLinkText.orEmpty(), editing = true, needsText = false)
+    else LinkDraft("", if (sel.collapsed) "" else annotatedString.text.substring(sel.min, sel.max), editing = false, needsText = sel.collapsed)
+}
+
+private fun RichEditorControl.formatState() = selection.let { s ->
+    FormatState(s.bold, s.italic, s.underline, s.strike, s.heading, s.list == "ul", s.list == "ol", s.link)
+}
+
+private fun RichEditorControl.formatActions(onLink: (String, String, Boolean) -> Unit) = FormatActions(
+    ::bold, ::italic, ::underline, ::strike, { heading(it) }, ::bullets, ::numbers, { linkInfo(onLink) })
 
 @Composable
 private fun SaveLabel(s: SaveState) {
@@ -160,25 +220,23 @@ private fun SaveLabel(s: SaveState) {
 
 /** Formatting the website keeps: bold, italic, underline, strikethrough, two heading sizes, lists and links. */
 @Composable
-fun FormatBar(state: RichTextState, onLink: () -> Unit) {
-    val span = state.currentSpanStyle
-    val heading = state.currentHeadingStyle
+fun FormatBar(f: FormatState, a: FormatActions) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Column {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Toggle(span.fontWeight == FontWeight.Bold, "Bold", { state.toggleSpanStyle(SpanStyle(fontWeight = FontWeight.Bold)) }) { Icon(Icons.Outlined.FormatBold, null) }
-                Toggle(span.fontStyle == FontStyle.Italic, "Italic", { state.toggleSpanStyle(SpanStyle(fontStyle = FontStyle.Italic)) }) { Icon(Icons.Outlined.FormatItalic, null) }
-                Toggle(span.textDecoration?.contains(TextDecoration.Underline) == true, "Underline", { state.toggleSpanStyle(SpanStyle(textDecoration = TextDecoration.Underline)) }) { Icon(Icons.Outlined.FormatUnderlined, null) }
-                Toggle(span.textDecoration?.contains(TextDecoration.LineThrough) == true, "Strikethrough", { state.toggleSpanStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) }) { Icon(Icons.Outlined.FormatStrikethrough, null) }
+                Toggle(f.bold, "Bold", a.bold) { Icon(Icons.Outlined.FormatBold, null) }
+                Toggle(f.italic, "Italic", a.italic) { Icon(Icons.Outlined.FormatItalic, null) }
+                Toggle(f.underline, "Underline", a.underline) { Icon(Icons.Outlined.FormatUnderlined, null) }
+                Toggle(f.strike, "Strikethrough", a.strike) { Icon(Icons.Outlined.FormatStrikethrough, null) }
                 Bar()
-                Toggle(heading == HeadingStyle.H1, "Large heading", { state.setHeadingStyle(if (heading == HeadingStyle.H1) HeadingStyle.Normal else HeadingStyle.H1) }) { Text("H1", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold) }
-                Toggle(heading == HeadingStyle.H2, "Small heading", { state.setHeadingStyle(if (heading == HeadingStyle.H2) HeadingStyle.Normal else HeadingStyle.H2) }) { Text("H2", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold) }
+                Toggle(f.heading == "h1", "Large heading", { a.heading("h1") }) { Text("H1", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold) }
+                Toggle(f.heading == "h2", "Small heading", { a.heading("h2") }) { Text("H2", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold) }
                 Bar()
-                Toggle(state.isUnorderedList, "Bulleted list", { state.toggleUnorderedList() }) { Icon(Icons.AutoMirrored.Outlined.FormatListBulleted, null) }
-                Toggle(state.isOrderedList, "Numbered list", { state.toggleOrderedList() }) { Icon(Icons.Outlined.FormatListNumbered, null) }
-                Toggle(state.isLink, "Link", onLink) { Icon(Icons.Outlined.Link, null) }
+                Toggle(f.bullets, "Bulleted list", a.bullets) { Icon(Icons.AutoMirrored.Outlined.FormatListBulleted, null) }
+                Toggle(f.numbers, "Numbered list", a.numbers) { Icon(Icons.Outlined.FormatListNumbered, null) }
+                Toggle(f.link, "Link", a.link) { Icon(Icons.Outlined.Link, null) }
             }
         }
     }
@@ -204,42 +262,36 @@ internal fun cleanLink(raw: String): String? {
     return if (t.contains('@') && !t.contains('/')) "mailto:$t" else "https://$t"
 }
 
+/** The link being added or changed: [needsText] when nothing is selected, so the words to show are asked for. */
+data class LinkDraft(val url: String, val text: String, val editing: Boolean, val needsText: Boolean)
+
 @Composable
-private fun LinkDialog(state: RichTextState, onDone: () -> Unit) {
-    val editing = state.isLink
-    val selected = state.selection
-    var text by remember { mutableStateOf(if (editing) state.selectedLinkText.orEmpty() else if (selected.collapsed) "" else state.annotatedString.text.substring(selected.min, selected.max)) }
-    var url by remember { mutableStateOf(if (editing) state.selectedLinkUrl.orEmpty() else "") }
+private fun LinkDialog(d: LinkDraft, onDismiss: () -> Unit, onSave: (url: String, text: String) -> Unit, onRemove: () -> Unit) {
+    var text by remember { mutableStateOf(d.text) }
+    var url by remember { mutableStateOf(d.url) }
     val clean = cleanLink(url)
-    AlertDialog(onDismissRequest = onDone,
-        title = { Text(if (editing) "Edit link" else "Add link") },
+    AlertDialog(onDismissRequest = onDismiss,
+        title = { Text(if (d.editing) "Edit link" else "Add link") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (!editing && selected.collapsed) OutlinedTextField(text, { text = it }, label = { Text("Text") }, singleLine = true)
+                if (d.needsText) OutlinedTextField(text, { text = it }, label = { Text("Text") }, singleLine = true)
                 OutlinedTextField(url, { url = it }, label = { Text("Web address") }, singleLine = true, isError = url.isNotBlank() && clean == null,
                     supportingText = { if (url.isNotBlank() && clean == null) Text("Use a web address or email") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-                if (editing) OutlinedButton(onClick = { state.removeLink(); onDone() }) { Text("Remove link") }
+                if (d.editing) OutlinedButton(onClick = onRemove) { Text("Remove link") }
             }
         },
         confirmButton = {
-            TextButton(enabled = clean != null && (editing || !selected.collapsed || text.isNotBlank()), onClick = {
-                when {
-                    editing -> state.updateLink(clean!!)
-                    !selected.collapsed -> state.addLinkToSelection(clean!!)
-                    else -> state.addLink(text.trim(), clean!!)
-                }
-                onDone()
-            }) { Text("Save") }
+            TextButton(enabled = clean != null && (!d.needsText || text.isNotBlank()), onClick = { onSave(clean!!, text.trim()) }) { Text("Save") }
         },
-        dismissButton = { TextButton(onClick = onDone) { Text("Cancel") } })
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 
 @Composable
 private fun ReadOnly(onOpenWebsite: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Edit this tab on the website", style = MaterialTheme.typography.titleMedium)
-        Text("It has tables, pictures or coloured text, which the phone can't edit without losing them.",
+        Text("This tab isn't on your phone", style = MaterialTheme.typography.titleMedium)
+        Text("Go back and open the page while online, or edit it on the website.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
         OutlinedButton(onClick = onOpenWebsite, shape = RoundedCornerShape(50)) { Text("Open on website") }
     }

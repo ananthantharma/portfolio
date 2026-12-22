@@ -85,12 +85,19 @@ class EditorViewModelTest {
         assertEquals(0, env.syncRequests)
     }
 
-    @Test fun aTabThePhoneCantEditSafelyIsNeverSaved() = runTest(dispatcher) {
+    @Test fun aTabWithATableOpensInTheFullEditorAndSaves() = runTest(dispatcher) {
         opened(); val vm = vm("t2"); advanceUntilIdle()
-        assertFalse(vm.state.value.editable)
-        vm.baseline("<p>a</p>"); vm.changed("<p>broken table</p>"); advanceTimeBy(2000); advanceUntilIdle()
-        assertEquals("<table><tr><td>a</td></tr></table>", env.repo.tabHtml("P1", "t2"))
-        assertEquals(0, env.repo.pendingCount().first())
+        assertTrue(vm.state.value.editable)
+        assertTrue(vm.state.value.rich)
+        vm.baseline("<table><tbody><tr><td>a</td></tr></tbody></table>")
+        vm.changed("<table><tbody><tr><td>a and b</td></tr></tbody></table><div>after</div>"); advanceTimeBy(1001); advanceUntilIdle()
+        assertEquals("<table><tbody><tr><td>a and b</td></tr></tbody></table><p>after</p>", env.repo.tabHtml("P1", "t2"))
+        assertEquals(1, env.repo.pendingCount().first())
+    }
+
+    @Test fun simpleTabsKeepTheSimpleEditor() = runTest(dispatcher) {
+        opened(); val vm = vm("t1"); advanceUntilIdle()
+        assertFalse(vm.state.value.rich)
     }
 
     @Test fun newPageIsMadeOnThePhoneInItsSection() = runTest(dispatcher) {

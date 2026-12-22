@@ -171,7 +171,7 @@ fun PageScreen(ui: PageUi, pageId: String, dark: Boolean, a: PageActions, textZo
         },
         floatingActionButton = {
             val edit = a.onEdit
-            if (current?.editable == true && edit != null) {
+            if (current != null && edit != null) {
                 FloatingActionButton(onClick = { edit(current.key) }, containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary) { Icon(Icons.Outlined.Edit, "Edit") }
             }

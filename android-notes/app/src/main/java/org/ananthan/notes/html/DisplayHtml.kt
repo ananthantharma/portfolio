@@ -18,7 +18,13 @@ object DisplayHtml {
 
     fun clean(html: String): String = Jsoup.clean(html, "https://www.ananthan.org", safelist)
 
-    fun page(html: String, dark: Boolean, textZoomPercent: Int = 100): String {
+    fun page(html: String, dark: Boolean, textZoomPercent: Int = 100): String =
+        """<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>${styles(dark, textZoomPercent)}</style></head><body>${clean(html)}</body></html>"""
+
+    /** The reader's look, shared with the in-place editor so a note looks the same while editing. */
+    fun styles(dark: Boolean, textZoomPercent: Int = 100): String {
         val fg = if (dark) "#EDE4D8" else "#2F2A26"
         val muted = if (dark) "#B3A89C" else "#625951"
         val link = if (dark) "#F0A48F" else "#B4533D"
@@ -31,9 +37,7 @@ object DisplayHtml {
 [style*="color: rgb(31, 41, 55)"], [style*="color: rgb(17, 24, 39)"], [style*="color: rgb(55, 65, 81)"],
 font[color="#000000"], font[color="black"] { color: inherit !important; }
 mark { background: #6B4E1F !important; color: inherit !important; }"""
-        return """<!doctype html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<style>
+        return """
 :root { color-scheme: ${if (dark) "dark" else "light"}; }
 html { font-size: $textZoomPercent%; }
 body { margin: 0; padding: 4px 20px 96px; background: transparent; color: $fg;
@@ -67,6 +71,6 @@ hr { border: 0; border-top: 1px solid $border; margin: 1.2em 0; }
 .lex-inline-code { font-family: ui-monospace, monospace; font-size: 0.9em; background: $head; padding: 0.1em 0.35em; border-radius: 4px; }
 .font-bold { font-weight: 700; } .italic { font-style: italic; } .underline { text-decoration: underline; }
 .line-through { text-decoration: line-through; }$darkFix
-</style></head><body>${clean(html)}</body></html>"""
+"""
     }
 }

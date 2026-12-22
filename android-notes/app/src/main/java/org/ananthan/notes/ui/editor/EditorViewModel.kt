@@ -19,8 +19,10 @@ data class EditorUi(
     val pageTitle: String = "",
     val tabTitle: String = "",
     val html: String = "",
-    /** False for a tab with tables, pictures or colours: the phone leaves those to the website. */
+    /** False only when the tab isn't on the phone. */
     val editable: Boolean = false,
+    /** Tables, pictures, colours or checklists: edited in place in the full editor so none of it is lost. */
+    val rich: Boolean = false,
     val save: SaveState = SaveState.Saved,
 )
 
@@ -48,7 +50,7 @@ class EditorViewModel(
             val p = repo.page(pageId).first()
             val tab = p?.tabs?.firstOrNull { it.key == key }
             _state.value = EditorUi(false, p?.page?.title.orEmpty(), tab?.title.orEmpty(),
-                repo.tabHtml(pageId, key).orEmpty(), tab?.editable == true)
+                repo.tabHtml(pageId, key).orEmpty(), editable = tab != null, rich = tab != null && !tab.editable)
         }
     }
 
@@ -67,15 +69,17 @@ class EditorViewModel(
         val html = latest ?: return
         if (html == saved) return
         _state.update { it.copy(save = SaveState.Saving) }
-        repo.saveTabEdit(pageId, key, html)
+        repo.saveTabEdit(pageId, key, forSaving(html))
         saved = html
         requestSync()
         if (latest == html) _state.update { it.copy(save = SaveState.Saved) }
     }
 
+    private fun forSaving(html: String) = if (_state.value.rich) org.ananthan.notes.html.RichEditHtml.forSaving(html) else html
+
     override fun onCleared() {
         pending?.cancel()
         val html = latest
-        if (html != null && html != saved) saveScope.launch { repo.saveTabEdit(pageId, key, html); requestSync() }
+        if (html != null && html != saved) saveScope.launch { repo.saveTabEdit(pageId, key, forSaving(html)); requestSync() }
     }
 }
