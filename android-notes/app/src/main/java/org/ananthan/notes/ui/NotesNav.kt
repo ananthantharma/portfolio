@@ -14,6 +14,13 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.compose.currentBackStackEntryAsState
 import org.ananthan.notes.ui.common.BottomBar
 import org.ananthan.notes.ui.common.Tab
+import org.ananthan.notes.stocks.StockPrefs
+import org.ananthan.notes.ui.stocks.StockDetailActions
+import org.ananthan.notes.ui.stocks.StockDetailScreen
+import org.ananthan.notes.ui.stocks.StockDetailViewModel
+import org.ananthan.notes.ui.stocks.StocksActions
+import org.ananthan.notes.ui.stocks.StocksScreen
+import org.ananthan.notes.ui.stocks.StocksViewModel
 import org.ananthan.notes.ui.tasks.TaskViewPrefs
 import org.ananthan.notes.ui.tasks.TasksActions
 import org.ananthan.notes.ui.tasks.TasksScreen
@@ -44,6 +51,9 @@ import org.ananthan.notes.ui.section.SectionScreen
 import org.ananthan.notes.ui.section.SectionViewModel
 
 object Routes {
+    const val STOCKS = "stocks"
+    const val STOCK = "stock/{symbol}"
+    fun stock(symbol: String) = "stock/" + android.net.Uri.encode(symbol)
     const val HOME = "home"
     const val SEARCH = "search"
     const val SETTINGS = "settings"
@@ -184,6 +194,25 @@ fun NotesNav(c: AppContainer, onSignIn: () -> Unit, extra: ExtraScreens, nav: Na
             ), account)
         }
         composable(Routes.ACTIVITY) { extra.activity(nav) }
+        composable(Routes.STOCKS) {
+            val vm = viewModel { StocksViewModel(c.stocks, c.session, c.online, StockPrefs(c.prefs)) }
+            val ui by vm.state.collectAsStateWithLifecycle()
+            StocksScreen(ui, StocksActions(
+                onRefresh = vm::refresh, onUpdatePrices = vm::updatePrices, onDisplay = vm::setDisplay, onRange = vm::setRange,
+                onDismissAlert = vm::dismissAlert, onOpen = { nav.navigate(Routes.stock(it)) }, onSearch = vm::search, onAdd = vm::add,
+                onMessageShown = vm::messageShown,
+            ))
+        }
+        composable(Routes.STOCK, arguments = listOf(navArgument("symbol") { type = NavType.StringType })) { entry ->
+            val symbol = entry.arguments?.getString("symbol").orEmpty()
+            val vm = viewModel(key = "stock-$symbol") { StockDetailViewModel(symbol, c.stocks, c.session) }
+            val ui by vm.state.collectAsStateWithLifecycle()
+            StockDetailScreen(ui, StockDetailActions(
+                onBack = { nav.popBackStack() }, onRange = vm::setRange, onAddTrade = vm::addTrade, onDeleteTrade = vm::deleteTrade,
+                onAddAlert = vm::addAlert, onDeleteAlert = vm::deleteAlert, onFollow = vm::follow, onUnfollow = vm::unfollow,
+                onMessageShown = vm::messageShown,
+            ))
+        }
     }
     }
 }

@@ -74,6 +74,7 @@ class AppContainer(val app: Application, val prefs: DataStore<Preferences>) {
     val tasks by lazy { org.ananthan.notes.tasks.TasksRepository(db, api) }
     val taskSync by lazy { org.ananthan.notes.tasks.TaskSync(db, api) { session.markExpired() } }
     val sync by lazy { SyncEngine(db, files, api, repo) { session.markExpired() } }
+    val stocks by lazy { org.ananthan.notes.stocks.StocksRepository(File(app.filesDir, "stocks"), api) }
     /** Results of background syncs, for in-app messages (phone copies, problems). */
     val syncEvents = MutableSharedFlow<SyncReport>(extraBufferCapacity = 4)
 
