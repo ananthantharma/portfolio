@@ -31,6 +31,7 @@ import {
   CloudIcon,
   UserGroupIcon,
   BookmarkIcon,
+  LightBulbIcon,
   ChatBubbleBottomCenterTextIcon,
   ShareIcon,
   ExclamationCircleIcon,
@@ -95,6 +96,7 @@ const GoogleCalendarModal = dynamic(() => import('./GoogleCalendarModal'), {ssr:
 const BadgeSettingsModal = dynamic(() => import('./BadgeSettingsModal').then(m => m.BadgeSettingsModal), {ssr: false});
 const CommandPalette = dynamic(() => import('./CommandPalette'), {ssr: false});
 const BookmarkListModal = dynamic(() => import('./BookmarkListModal'), {ssr: false});
+const RememberModal = dynamic(() => import('./RememberModal'), {ssr: false});
 const PromptLibraryModal = dynamic(() => import('../PromptLibrary/PromptLibraryModal'), {ssr: false});
 const AudioRecorderModal = dynamic(() => import('./AudioRecorderModal'), {ssr: false});
 const ScrollCaptureModal = dynamic(() => import('./ScrollCaptureModal'), {ssr: false});
@@ -1306,6 +1308,7 @@ const NotesLayout: React.FC = React.memo(() => {
   const [isDirectTaskCreateOpen, setIsDirectTaskCreateOpen] = useState(false);
 
   const [isBookmarksOpen, setIsBookmarksOpen] = useState(false);
+  const [isRememberOpen, setIsRememberOpen] = useState(false);
   const [isPromptLibraryOpen, setIsPromptLibraryOpen] = useState(false);
 
   const handleToggleCategoryCollapse = useCallback(() => setMobileNavigation(v => !v), []);
@@ -1394,6 +1397,7 @@ const NotesLayout: React.FC = React.memo(() => {
       {label: 'Google Drive', Icon: CloudIcon, action: () => setIsDriveOpen(true)},
       {label: 'Contacts', Icon: UserGroupIcon, action: handleOpenContactList},
       {label: 'Bookmarks', Icon: BookmarkIcon, action: () => setIsBookmarksOpen(true)},
+      {label: 'Remember', Icon: LightBulbIcon, action: () => setIsRememberOpen(true)},
       {label: 'Prompt library', Icon: ChatBubbleBottomCenterTextIcon, action: () => setIsPromptLibraryOpen(true)},
       {label: 'Process flows', Icon: ShareIcon, action: () => window.open('/process-flow', '_blank', 'noopener')},
       {label: 'Important notes', Icon: ExclamationCircleIcon, action: handleOpenImportant},
@@ -1498,6 +1502,7 @@ const NotesLayout: React.FC = React.memo(() => {
   const tasksTabMounted = useOpenedOnce(workspaceView === 'tasks');
   const contactsMounted = useOpenedOnce(isContactListOpen);
   const bookmarksMounted = useOpenedOnce(isBookmarksOpen);
+  const rememberMounted = useOpenedOnce(isRememberOpen);
   const rewriteMounted = useOpenedOnce(isRewriteOpen);
   const imageExtractMounted = useOpenedOnce(isImageExtractOpen);
   const assessmentMounted = useOpenedOnce(isAssessmentOpen);
@@ -1695,6 +1700,7 @@ const NotesLayout: React.FC = React.memo(() => {
                   {label: 'Prompt library', Icon: ChatBubbleBottomCenterTextIcon, action: () => setIsPromptLibraryOpen(true)},
                   {label: 'Process flow', Icon: ShareIcon, action: () => window.open('/process-flow', '_blank', 'noopener')},
                   {label: 'Bookmarks', Icon: BookmarkIcon, action: () => setIsBookmarksOpen(true)},
+                  {label: 'Remember', Icon: LightBulbIcon, action: () => setIsRememberOpen(true)},
                   {label: 'Contacts', Icon: UserGroupIcon, action: handleOpenContactList},
                   {label: 'Scroll capture', Icon: ViewfinderCircleIcon, action: () => setIsScrollCaptureOpen(true)},
                   {label: 'Captures', Icon: RectangleStackIcon, action: () => setIsCaptureLibraryOpen(true)},
@@ -2171,6 +2177,7 @@ const NotesLayout: React.FC = React.memo(() => {
         )}
         {contactsMounted && <ContactListModal isOpen={isContactListOpen} onClose={handleCloseContactList} />}
         {bookmarksMounted && <BookmarkListModal isOpen={isBookmarksOpen} onClose={() => setIsBookmarksOpen(false)} />}
+        {rememberMounted && <RememberModal isOpen={isRememberOpen} onClose={() => setIsRememberOpen(false)} />}
         {isAdmin && isCameraOpen && <CameraModal onClose={() => setIsCameraOpen(false)} />}
         {isAssignWorkOpen && <AssignWorkWindow onClose={() => setIsAssignWorkOpen(false)} />}
         {isOrgChartOpen && <OrgChartLauncher onClose={() => setIsOrgChartOpen(false)} onOpenSection={openVendor} />}
