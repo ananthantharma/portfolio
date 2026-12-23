@@ -30,12 +30,21 @@ open class NotesRepository(
     fun starred(): Flow<List<PageEntity>> = db.pages().starred()
     fun flagged(): Flow<List<PageEntity>> = db.pages().flagged()
     fun tabHtml(pageId: String, key: String): String? = files.read(pageId, key)
+    suspend fun hasPage(id: String): Boolean = db.pages().get(id) != null
 
     fun pendingCount(): Flow<Int> = db.outbox().count()
 
     fun syncProblems(): Flow<List<SyncProblem>> = combine(db.outbox().problems(), db.pages().allFlow()) { rows, pages ->
         val titles = pages.associate { it.id to it.title }
         rows.map { SyncProblem(it.id, titles[it.id] ?: "Note", it.error ?: "The website refused this change") }
+    }
+
+    /** Where a page and tab live now: a phone-made page's website id once synced, and its website tab for the phone's single tab. */
+    private suspend fun current(pageId: String, key: String): Pair<String, String> {
+        if (!pageId.startsWith(LOCAL_PREFIX)) return pageId to key
+        val server = db.outbox().alias(pageId) ?: return pageId to key
+        val tabs = db.pages().tabs(server)
+        return server to (if (key == DEFAULT_TAB && tabs.none { it.key == key }) tabs.firstOrNull()?.key ?: key else key)
     }
 
     /** The website id of a page made on the phone, once it has synced (else null). */
@@ -45,7 +54,9 @@ open class NotesRepository(
      * Save a tab edited on the phone. The website copy is updated by sync; the page's `updatedAt`
      * at the first unsynced edit is kept, so sync can tell whether the website changed meanwhile.
      */
-    suspend fun saveTabEdit(pageId: String, key: String, editorHtml: String) {
+    suspend fun saveTabEdit(localOrServerId: String, tabKey: String, editorHtml: String) {
+        // A page made on the phone may have reached the website while it was being edited: follow it there
+        val (pageId, key) = current(localOrServerId, tabKey)
         val html = EditableHtml.forSaving(editorHtml)
         files.write(pageId, key, html)
         refreshLocalText(pageId)
@@ -54,6 +65,21 @@ open class NotesRepository(
             val existing = db.outbox().edit(pageId)
             val base = existing?.baseUpdatedAt ?: db.pages().get(pageId)?.updatedAt
             db.outbox().upsertEdit((existing ?: PendingEdit(pageId, base)).copy(editedKeys = (existing?.editedKeys ?: emptySet()) + key, failed = false, error = null))
+        }
+    }
+
+    /**
+     * Star or flag a page ([field] is "isStarred" or "isFlagged"). Shown at once; sent by sync.
+     * A page made on the phone and not yet sent keeps it locally only.
+     */
+    suspend fun setField(pageId: String, field: String, value: Boolean) {
+        require(field == "isStarred" || field == "isFlagged")
+        db.withTransaction {
+            val page = db.pages().get(pageId) ?: return@withTransaction
+            db.pages().upsert(listOf(if (field == "isStarred") page.copy(isStarred = value) else page.copy(isFlagged = value)))
+            if (pageId.startsWith(LOCAL_PREFIX)) return@withTransaction
+            val existing = db.outbox().edit(pageId)
+            db.outbox().upsertEdit((existing ?: PendingEdit(pageId, page.updatedAt)).copy(fields = (existing?.fields ?: emptyMap()) + (field to value), failed = false, error = null))
         }
     }
 

@@ -116,10 +116,21 @@ data class StockDetail(
     val notes: String = "",
     val alerts: List<StockAlert> = emptyList(),
     val transactions: List<Txn> = emptyList(),
+    /** Ratios and totals for the Fundamentals section (numbers, sometimes as text). */
+    val fund: Map<String, JsonElement> = emptyMap(),
+    val financials: List<FinancialYear> = emptyList(),
+    val target: PriceTarget? = null,
+    /** The currency the company reports in; may differ from the trading currency. */
+    val fundCurrency: String? = null,
 ) {
     /** A number from Finnhub's metrics (they arrive as numbers or strings). */
-    fun metric(key: String): Double? = (metrics[key] as? JsonPrimitive)?.let { it.doubleOrNull ?: it.content.toDoubleOrNull() }
+    fun metric(key: String): Double? = metrics[key].number()
+
+    /** The fundamentals that are real numbers. */
+    fun fundNumbers(): Map<String, Double> = fund.mapNotNull { (k, v) -> v.number()?.takeIf { it.isFinite() }?.let { k to it } }.toMap()
 }
+
+private fun JsonElement?.number(): Double? = (this as? JsonPrimitive)?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.let { it.doubleOrNull ?: it.content.toDoubleOrNull() }
 
 @Serializable data class SearchResult(val symbol: String, val name: String = "", val type: String = "", val exchange: String? = null)
 @Serializable data class SearchReply(val results: List<SearchResult> = emptyList())

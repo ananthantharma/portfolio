@@ -36,6 +36,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,7 +57,9 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 
 /** Fields being edited in [TaskSheet]. */
-data class TaskForm(val title: String = "", val notes: String = "", val priority: String = "None", val dueDay: String? = null, val items: List<String> = emptyList())
+data class TaskForm(val title: String = "", val notes: String = "", val priority: String = "None", val dueDay: String? = null, val items: List<String> = emptyList(),
+    /** Files chosen for a new task (sent once it is saved). */
+    val files: List<org.ananthan.notes.ui.files.PickedFile> = emptyList())
 
 /**
  * One sheet for both a new task and an existing one. For an existing task the checklist ticks
@@ -70,6 +76,12 @@ fun TaskSheet(
     onAddItem: (String) -> Unit = {},
     onOpenPage: ((String) -> Unit)? = null,
     linkTitle: String? = null,
+    files: List<org.ananthan.notes.ui.files.FileItem> = emptyList(),
+    uploads: List<org.ananthan.notes.files.PendingUpload> = emptyList(),
+    onAddFiles: ((List<org.ananthan.notes.ui.files.PickedFile>) -> Unit)? = null,
+    onRemoveFile: (org.ananthan.notes.ui.files.FileItem) -> Unit = {},
+    onCancelUpload: (String) -> Unit = {},
+    onRetryUpload: (String) -> Unit = {},
 ) {
     var form by remember(task?.id) { mutableStateOf(TaskForm(task?.title.orEmpty(), task?.notes.orEmpty(), task?.priority ?: "None", task?.dueDay)) }
     var newItem by rememberSaveable { mutableStateOf("") }
@@ -125,6 +137,27 @@ fun TaskSheet(
 
             Label("Notes")
             OutlinedTextField(form.notes, { form = form.copy(notes = it) }, Modifier.fillMaxWidth().height(110.dp), shape = RoundedCornerShape(14.dp))
+
+            if (onAddFiles != null) {
+                val pick = org.ananthan.notes.ui.files.rememberFilePicker { picked ->
+                    if (task == null) form = form.copy(files = form.files + picked) else onAddFiles(picked)
+                }
+                Label("Files")
+                if (task == null) {
+                    form.files.forEachIndexed { i, f ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(org.ananthan.notes.ui.files.fileIcon(f.mime, f.name), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                            Text(f.name, Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                            IconButton(onClick = { form = form.copy(files = form.files.filterIndexed { j, _ -> j != i }) }) { Icon(Icons.Outlined.Close, "Remove ${f.name}") }
+                        }
+                    }
+                } else {
+                    org.ananthan.notes.ui.files.FilesList(files, uploads, onRemoveFile, onCancelUpload, onRetryUpload)
+                }
+                TextButton(onClick = pick) {
+                    Icon(Icons.Outlined.AttachFile, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Add file")
+                }
+            }
 
             val page = task?.sourcePageId
             if (page != null && onOpenPage != null) {

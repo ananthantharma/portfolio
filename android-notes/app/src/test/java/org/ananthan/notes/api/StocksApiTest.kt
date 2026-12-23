@@ -56,6 +56,16 @@ class StocksApiTest {
         assertEquals("NASDAQ", d.profile.exchange)
     }
 
+    @Test fun detailReadsFundamentalsTargetAndYears() = runTest {
+        ok("stock-detail")
+        val d = api.stock("SHOP.TO")
+        assertEquals(mapOf("peTTM" to 31.2, "grossMargin" to 46.2), d.fundNumbers()) // text read as a number, nulls skipped
+        assertEquals(3.91e11, d.financials.single().revenue!!, 0.0)
+        assertEquals(250.5, d.target!!.mean!!, 0.0)
+        assertEquals(38, d.target!!.analysts)
+        assertEquals("USD", d.fundCurrency)
+    }
+
     @Test fun writesSendWhatTheWebsiteExpects() = runTest {
         reply(201, """{"ok":true,"symbol":"MSFT"}"""); api.follow("msft", "Microsoft")
         reply(200, """{"ok":true}"""); api.unfollow("SHOP.TO", withTrades = true)

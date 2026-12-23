@@ -31,6 +31,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         handleAuthLink(intent)
+        handleShare(intent)
         setContent {
             NotesTheme {
                 val session by container.session.state.collectAsStateWithLifecycle()
@@ -52,6 +53,27 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleAuthLink(intent)
+        handleShare(intent)
+    }
+
+    /** Text or a picture shared from another app: open Tasks with it ready to turn into a task. */
+    private fun handleShare(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty()
+        val body = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
+        val text = listOf(subject, body).filter { it.isNotBlank() }.joinToString("\n\n")
+        @Suppress("DEPRECATION")
+        val stream: android.net.Uri? = if (android.os.Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)
+            else intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        setIntent(Intent(intent).setAction(Intent.ACTION_MAIN))
+        lifecycleScope.launch {
+            // Read the picture now, while this app is allowed to
+            val image = if (stream != null && intent.type?.startsWith("image/") == true) org.ananthan.notes.ui.tasks.readPicture(this@MainActivity, stream) else null
+            if (text.isBlank() && image == null) {
+                Toast.makeText(this@MainActivity, "Nothing to make a task from.", Toast.LENGTH_SHORT).show(); return@launch
+            }
+            container.shared.value = org.ananthan.notes.ui.tasks.SharedCapture(text, image)
+        }
     }
 
     /** Opens the website's Google sign-in in a browser tab; it comes back via ananthannotes://auth. */

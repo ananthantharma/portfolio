@@ -45,6 +45,8 @@ android {
             all { test ->
                 // -Pshots=<dir> renders screen images (visual check); off by default
                 (project.findProperty("shots") as String?)?.let { test.systemProperty("shots", it) }
+                // -PrememberLive=<base url>|<session cookie> runs the Remember API against a real website
+                (project.findProperty("rememberLive") as String?)?.let { test.systemProperty("remember.live", it) }
             }
         }
     }

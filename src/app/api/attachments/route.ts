@@ -1,9 +1,11 @@
-export const dynamic = 'force-dynamic';
 import {NextResponse} from 'next/server';
 
 import dbConnect from '@/lib/dbConnect';
+import {ownsPage} from '@/lib/noteAttachments';
 import {requireUser} from '@/lib/requireUser';
 import Attachment from '@/models/Attachment';
+
+export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
   const gate = await requireUser();
@@ -18,6 +20,9 @@ export async function POST(req: Request) {
 
     if (!pageId) {
       return NextResponse.json({error: 'Page ID is required'}, {status: 400});
+    }
+    if (!(await ownsPage(pageId, gate.session.user.email as string))) {
+      return NextResponse.json({error: 'Page not found'}, {status: 404});
     }
 
     let attachment;

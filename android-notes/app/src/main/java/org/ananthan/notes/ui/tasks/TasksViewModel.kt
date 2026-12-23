@@ -8,6 +8,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.ananthan.notes.files.FileTarget
+import org.ananthan.notes.files.FileTooBigException
+import org.ananthan.notes.files.PendingUpload
+import org.ananthan.notes.files.sizeLabel
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import org.ananthan.notes.files.FilesRepository
+import java.io.IOException
 import org.ananthan.notes.api.AuthExpiredException
 import org.ananthan.notes.api.DraftTask
 import org.ananthan.notes.auth.SessionState
@@ -24,7 +32,18 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** Tasks Gemini (or the phone) proposed from speech, waiting for you to keep, edit or drop. */
-data class Review(val heard: String, val drafts: List<DraftTask>, val fromGemini: Boolean, val link: PageLink? = null)
+data class Review(
+    val heard: String,
+    val drafts: List<DraftTask>,
+    val fromGemini: Boolean,
+    val link: PageLink? = null,
+    /** A screenshot the task was made from; kept on the task when [attachImage]. */
+    val image: CapturedImage? = null,
+    val attachImage: Boolean = false,
+)
+
+/** A picture to read with Gemini (already shrunk for sending). */
+class CapturedImage(val bytes: ByteArray, val mime: String, val name: String)
 
 data class TasksUi(
     val lanes: List<Lane> = emptyList(),
@@ -42,11 +61,13 @@ data class TasksUi(
     val loaded: Boolean = false,
     val thinking: Boolean = false,
     val review: Review? = null,
+    /** A short message to show once (e.g. why a capture didn't work). */
+    val notice: String? = null,
     /** "yyyy-MM-dd", for marking overdue tasks. */
     val todayKey: String = java.time.LocalDate.now().toString(),
 )
 
-private data class Extra(val refreshing: Boolean = false, val offline: Boolean = false, val loaded: Boolean = false, val thinking: Boolean = false, val review: Review? = null)
+private data class Extra(val refreshing: Boolean = false, val offline: Boolean = false, val loaded: Boolean = false, val thinking: Boolean = false, val review: Review? = null, val notice: String? = null)
 
 class TasksViewModel(
     private val repo: TasksRepository,
@@ -54,6 +75,7 @@ class TasksViewModel(
     online: StateFlow<Boolean>,
     private val requestSync: () -> Unit,
     private val view: TaskViewPrefs,
+    private val files: FilesRepository? = null,
     private val today: () -> LocalDate = { LocalDate.now() },
 ) : ViewModel() {
     private val extra = MutableStateFlow(Extra())
@@ -71,7 +93,7 @@ class TasksViewModel(
             openToday = open.count { it.dueDay == day },
             overdue = open.count { it.dueDay != null && it.dueDay < day },
             session = ss, pending = pending, offline = x.offline, refreshing = x.refreshing, loaded = x.loaded,
-            thinking = x.thinking, review = x.review,
+            thinking = x.thinking, review = x.review, notice = x.notice,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, TasksUi())
 
@@ -111,7 +133,10 @@ class TasksViewModel(
     fun toggleSubtask(id: String, key: String, done: Boolean) = after { repo.toggleSubtask(id, key, done) }
     fun addSubtask(id: String, title: String) = after { repo.addSubtask(id, title) }
     fun edit(id: String, title: String, notes: String, priority: String, dueDay: String?) = after { repo.edit(id, title, notes, priority, dueDay) }
-    fun add(draft: DraftTask, link: PageLink? = null) = after { repo.addTask(draft, link) }
+    fun add(draft: DraftTask, link: PageLink? = null, picked: List<org.ananthan.notes.ui.files.PickedFile> = emptyList()) = after {
+        val id = repo.addTask(draft, link)
+        picked.forEach { p -> runCatching { files?.queue(FileTarget.Task, id, p.name, p.mime, p.open()) } }
+    }
 
     /** Speech recognised: ask Gemini for tasks, then show them for review. */
     fun heard(text: String, link: PageLink? = null) {
@@ -129,6 +154,74 @@ class TasksViewModel(
         }
     }
 
+    /**
+     * Pasted text and/or a screenshot: Gemini (through the website) proposes one task to review.
+     * Offline, text still becomes a plain task; a screenshot alone can't be read, so say why.
+     */
+    /** [fallbackTitle]: the task's title when Gemini can't be reached and there are no words (a parked photo). */
+    fun capture(text: String, image: CapturedImage?, link: PageLink? = null, fallbackTitle: String? = null) {
+        val f = files ?: return
+        if (text.isBlank() && image == null) return
+        viewModelScope.launch {
+            extra.value = extra.value.copy(thinking = true)
+            val draft = try {
+                f.capture(text, image?.bytes, image?.mime)
+            } catch (_: AuthExpiredException) {
+                session.markExpired(); null
+            } catch (_: IOException) {
+                null
+            }
+            val said = text.trim()
+            extra.value = when {
+                draft != null -> extra.value.copy(thinking = false, review = Review(said, listOf(draft), true, link, image, image != null))
+                said.isNotEmpty() -> extra.value.copy(thinking = false,
+                    review = Review(said, listOf(DraftTask(said.lineSequence().first().replaceFirstChar { it.uppercase() }.take(200),
+                        notes = if (said.contains('\n')) said.take(4000) else "", fromGemini = false)), false, link, image, image != null))
+                fallbackTitle != null -> extra.value.copy(thinking = false,
+                    review = Review("", listOf(DraftTask(fallbackTitle, fromGemini = false)), false, link, image, image != null))
+                else -> extra.value.copy(thinking = false, notice = "Couldn't read the screenshot. Check your connection and try again.")
+            }
+        }
+    }
+
+    /** Files waiting to upload (for any task), shown on their task until sent. */
+    val uploads: StateFlow<List<PendingUpload>> = (files?.allPending()?.map { l -> l.filter { it.kind == FileTarget.Task.kind } } ?: flowOf(emptyList()))
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Add a file to a task: kept on the phone, then sent to Google Drive by sync. */
+    fun attach(taskId: String, name: String, mime: String, open: () -> java.io.InputStream) {
+        val f = files ?: return
+        viewModelScope.launch {
+            try {
+                f.queue(FileTarget.Task, taskId, name, mime, open())
+                requestSync()
+            } catch (e: FileTooBigException) {
+                extra.value = extra.value.copy(notice = "That file is too big (over ${sizeLabel(e.limit)}). Add it to Google Drive and paste its link in the notes.")
+            } catch (_: Exception) {
+                extra.value = extra.value.copy(notice = "Couldn't read that file.")
+            }
+        }
+    }
+
+    fun cancelUpload(id: String) { viewModelScope.launch { files?.cancel(id) } }
+    fun retryUpload(id: String) { viewModelScope.launch { files?.retry(id); requestSync() } }
+
+    fun removeFile(taskId: String, fileId: String) {
+        val f = files ?: return
+        viewModelScope.launch {
+            try { f.removeTaskFile(taskId, fileId) } catch (_: AuthExpiredException) { session.markExpired() } catch (_: IOException) {
+                extra.value = extra.value.copy(notice = "Couldn't remove the file. Check your connection and try again.")
+            }
+        }
+    }
+
+    fun setAttachImage(on: Boolean) {
+        val r = extra.value.review ?: return
+        extra.value = extra.value.copy(review = r.copy(attachImage = on && r.image != null))
+    }
+
+    fun noticeShown() { extra.value = extra.value.copy(notice = null) }
+
     fun updateDraft(index: Int, draft: DraftTask) {
         val r = extra.value.review ?: return
         extra.value = extra.value.copy(review = r.copy(drafts = r.drafts.toMutableList().also { if (index in it.indices) it[index] = draft }))
@@ -145,6 +238,14 @@ class TasksViewModel(
     fun saveDrafts() {
         val r = extra.value.review ?: return
         extra.value = extra.value.copy(review = null)
-        after { r.drafts.filter { it.title.isNotBlank() }.forEach { repo.addTask(it, r.link) } }
+        after {
+            r.drafts.filter { it.title.isNotBlank() }.forEach { d ->
+                val id = repo.addTask(d, r.link)
+                val img = r.image
+                if (r.attachImage && img != null && r.drafts.size == 1) {
+                    runCatching { files?.queue(FileTarget.Task, id, img.name, img.mime, img.bytes.inputStream()) }
+                }
+            }
+        }
     }
 }

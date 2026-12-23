@@ -128,6 +128,7 @@ class TasksRepository(
                 sourcePageId = d.linkedPageId, sourcePageTitle = d.linkedPageTitle ?: old?.sourcePageTitle,
                 tabId = d.tabId, tabName = d.tabName, createdAt = d.createdAt, updatedAt = d.updatedAt,
                 vendorId = d.vendorId, vendorName = d.vendorName ?: old?.vendorName, taskGroupId = d.taskGroupId, sortOrder = d.order,
+                files = d.attachments.map(org.ananthan.notes.files.TaskFile::from),
             )
         }
     }

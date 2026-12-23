@@ -54,6 +54,7 @@ class TaskSync(private val db: NotesDb, private val remote: TasksRemote, private
                 db.withTransaction {
                     val now = dao.op(op.taskId)
                     dao.delete(t.id); dao.deleteOp(t.id)
+                    db.files().retarget("task", t.id, saved._id) // files waiting for this task follow it
                     dao.upsert(listOf(TasksRepository.fromDto(saved, null).copy(sourcePageTitle = t.sourcePageTitle)))
                     if (now != null && now.version != op.version) dao.upsertOp(PendingTaskOp(saved._id, done = dao.get(saved._id)?.done)) // later tick
                 }

@@ -2,7 +2,7 @@
 "profile":{"name":"Apple Inc","logo":null,"exchange":"NASDAQ","industry":"Technology","weburl":"https://www.apple.com/","ipo":"1980-12-12","country":"US","currency":"USD","marketCap":3500000,"sharesOutstanding":15000},
 "quote":{"c":120,"d":2,"dp":1.69,"h":121,"l":117,"o":118,"pc":118,"t":1766400000},"quoteAt":"2026-12-22T15:00:00.000Z","quoteSource":"finnhub","currency":"USD",
 "metrics":{"peTTM":31.2,"beta":"1.21","52WeekHigh":130,"52WeekLow":90,"dividendYieldIndicatedAnnual":0.5},
-"fund":{},"financials":[],"target":null,"fundCurrency":"USD","historyFrom":"2021-01-01",
+"fund":{"peTTM":31.2,"grossMargin":"46.2","odd":null},"financials":[{"year":"2025","revenue":391000000000,"netIncome":null}],"target":{"mean":250.5,"high":300,"low":null,"analysts":38,"rating":"buy"},"fundCurrency":"USD","historyFrom":"2021-01-01",
 "recommendations":[{"period":"2026-12-01","strongBuy":10,"buy":20,"hold":5,"sell":1,"strongSell":0}],
 "earnings":[],"peers":["MSFT","GOOG"],"snapshots":[[1766400000,120]],
 "daily":[{"date":"2026-12-19","o":114,"h":116,"l":113,"c":115},{"date":"2026-12-22","o":118,"h":121,"l":117,"c":120,"ac":119.5}],

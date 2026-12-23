@@ -48,6 +48,8 @@ data class TaskDto(
     @Serializable(with = RefIdSerializer::class) val taskGroupId: String? = null,
     /** Position you arranged on the website. */
     val order: Double? = null,
+    /** Files on the task (without their contents). */
+    val attachments: List<TaskFileDto> = emptyList(),
 ) {
     val done: Boolean get() = isCompleted || status == "done"
     val vendorId: String? get() = when (val v = vendorSectionId) {
