@@ -123,4 +123,13 @@ class CaptureTest {
         vm.attach("T9", "big.pdf", "application/pdf") { byteArrayOf(1, 2, 3).inputStream() }; advanceUntilIdle()
         assertTrue(vm.state.value.notice!!.contains("1 MB") || vm.state.value.notice!!.contains("too big"))
     }
+
+    @Test fun offlinePhotoWithAFallbackTitleStillBecomesATask() = runTest(dispatcher) {
+        remoteFiles.offline = true
+        val vm = vm(); advanceUntilIdle()
+        vm.capture("", CapturedImage(byteArrayOf(1, 2), "image/jpeg", "Photo.jpg"), fallbackTitle = "Photo from 23 Dec"); advanceUntilIdle()
+        val r = vm.state.value.review!!
+        assertEquals("Photo from 23 Dec", r.drafts.single().title)
+        assertTrue(r.attachImage)
+    }
 }

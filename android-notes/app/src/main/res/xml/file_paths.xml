@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shared with the camera app (photo to take) and with apps that open a Remember file -->
+<paths>
+    <cache-path name="camera" path="camera/" />
+    <cache-path name="opened" path="remember-open/" />
+</paths>

@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Eco
+import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.ShowChart
 import androidx.compose.material.icons.outlined.Spa
 import androidx.compose.material.icons.outlined.TaskAlt
@@ -31,14 +31,14 @@ import androidx.compose.ui.unit.sp
 
 enum class Tab(val route: String, val label: String, val icon: ImageVector) {
     Tasks("tasks", "Tasks", Icons.Outlined.TaskAlt),
+    Remember("remember", "Remember", Icons.Outlined.Lightbulb),
     Home("home", "Notes", Icons.Outlined.Spa),
     Stocks("stocks", "Stocks", Icons.Outlined.ShowChart),
-    Activity("activity", "Activity", Icons.Outlined.Eco),
 }
 
 /** Slim white tab bar (56dp, against Android's usual 80dp) with a hairline top; the current tab is terracotta. */
 @Composable
-fun BottomBar(current: Tab?, onSelect: (Tab) -> Unit) {
+fun BottomBar(current: Tab?, badges: Map<Tab, Int> = emptyMap(), onSelect: (Tab) -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest) {
         Column(Modifier.navigationBarsPadding()) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -50,7 +50,12 @@ fun BottomBar(current: Tab?, onSelect: (Tab) -> Unit) {
                         Modifier.weight(1f).fillMaxHeight().selectable(selected, role = Role.Tab) { onSelect(tab) }.padding(top = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Icon(tab.icon, null, Modifier.size(22.dp), tint = color)
+                        val badge = badges[tab] ?: 0
+                        androidx.compose.material3.BadgedBox(badge = {
+                            if (badge > 0) androidx.compose.material3.Badge(containerColor = MaterialTheme.colorScheme.primary) {
+                                Text(if (badge > 99) "99+" else "$badge")
+                            }
+                        }) { Icon(tab.icon, null, Modifier.size(22.dp), tint = color) }
                         Text(tab.label.uppercase(), color = color, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.8.sp),
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold, modifier = Modifier.padding(top = 3.dp))
                     }

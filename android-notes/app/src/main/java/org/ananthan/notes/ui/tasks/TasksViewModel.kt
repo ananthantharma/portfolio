@@ -158,7 +158,8 @@ class TasksViewModel(
      * Pasted text and/or a screenshot: Gemini (through the website) proposes one task to review.
      * Offline, text still becomes a plain task; a screenshot alone can't be read, so say why.
      */
-    fun capture(text: String, image: CapturedImage?, link: PageLink? = null) {
+    /** [fallbackTitle]: the task's title when Gemini can't be reached and there are no words (a parked photo). */
+    fun capture(text: String, image: CapturedImage?, link: PageLink? = null, fallbackTitle: String? = null) {
         val f = files ?: return
         if (text.isBlank() && image == null) return
         viewModelScope.launch {
@@ -176,6 +177,8 @@ class TasksViewModel(
                 said.isNotEmpty() -> extra.value.copy(thinking = false,
                     review = Review(said, listOf(DraftTask(said.lineSequence().first().replaceFirstChar { it.uppercase() }.take(200),
                         notes = if (said.contains('\n')) said.take(4000) else "", fromGemini = false)), false, link, image, image != null))
+                fallbackTitle != null -> extra.value.copy(thinking = false,
+                    review = Review("", listOf(DraftTask(fallbackTitle, fromGemini = false)), false, link, image, image != null))
                 else -> extra.value.copy(thinking = false, notice = "Couldn't read the screenshot. Check your connection and try again.")
             }
         }

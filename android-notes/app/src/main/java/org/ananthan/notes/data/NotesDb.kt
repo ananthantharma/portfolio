@@ -16,8 +16,8 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
 @Database(
-    entities = [NotebookEntity::class, SectionEntity::class, PageEntity::class, TabEntity::class, PendingEdit::class, PendingCreate::class, IdAlias::class, org.ananthan.notes.tasks.TaskEntity::class, org.ananthan.notes.tasks.MyGroup::class, org.ananthan.notes.tasks.PendingTaskOp::class, org.ananthan.notes.files.PendingUpload::class],
-    version = 2,
+    entities = [NotebookEntity::class, SectionEntity::class, PageEntity::class, TabEntity::class, PendingEdit::class, PendingCreate::class, IdAlias::class, org.ananthan.notes.tasks.TaskEntity::class, org.ananthan.notes.tasks.MyGroup::class, org.ananthan.notes.tasks.PendingTaskOp::class, org.ananthan.notes.files.PendingUpload::class, org.ananthan.notes.remember.ParkedItem::class],
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -28,6 +28,7 @@ abstract class NotesDb : RoomDatabase() {
     abstract fun outbox(): OutboxDao
     abstract fun tasks(): org.ananthan.notes.tasks.TaskDao
     abstract fun files(): org.ananthan.notes.files.FileDao
+    abstract fun parked(): org.ananthan.notes.remember.ParkedDao
 
     companion object {
         /** Version 2: files on tasks, and the queue of files waiting to upload. */
@@ -36,7 +37,13 @@ abstract class NotesDb : RoomDatabase() {
                 MIGRATION_1_2_SQL.forEach(db::execSQL)
             }
         }
-        val MIGRATIONS = arrayOf(MIGRATION_1_2)
+        /** Version 3: the Remember list. */
+        val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `parked` (`id` TEXT NOT NULL, `text` TEXT NOT NULL, `imagePath` TEXT, `createdAt` INTEGER NOT NULL, `serverId` TEXT, `files` TEXT NOT NULL, `textDirty` INTEGER NOT NULL, `deletedAt` INTEGER, PRIMARY KEY(`id`))")
+            }
+        }
+        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
     }
 }
 

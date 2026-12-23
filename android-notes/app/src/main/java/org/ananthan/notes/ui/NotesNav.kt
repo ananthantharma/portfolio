@@ -60,6 +60,7 @@ object Routes {
     const val QUICK = "quick"
     const val TASKS = "tasks"
     const val ACTIVITY = "activity"
+    const val REMEMBER = "remember"
     fun notebook(id: String) = "notebook/${Uri.encode(id)}"
     fun section(id: String) = "section/${Uri.encode(id)}"
     fun page(id: String) = "page/${Uri.encode(id)}"
@@ -88,9 +89,10 @@ fun NotesNav(c: AppContainer, onSignIn: () -> Unit, extra: ExtraScreens, nav: Na
     androidx.compose.runtime.LaunchedEffect(sharedIn) {
         if (sharedIn != null && entry?.destination?.route != Routes.TASKS) nav.navigate(Routes.TASKS) { popUpTo(Routes.TASKS) { inclusive = false }; launchSingleTop = true }
     }
+    val parkedCount by c.remember.count().collectAsStateWithLifecycle(0)
     Scaffold(
         bottomBar = {
-            if (currentTab != null) BottomBar(currentTab) { tab ->
+            if (currentTab != null) BottomBar(currentTab, mapOf(Tab.Remember to parkedCount)) { tab ->
                 nav.navigate(tab.route) {
                     popUpTo(Routes.TASKS) { saveState = true }
                     launchSingleTop = true
@@ -210,6 +212,33 @@ fun NotesNav(c: AppContainer, onSignIn: () -> Unit, extra: ExtraScreens, nav: Na
             ), account, uploads, shared)
         }
         composable(Routes.ACTIVITY) { extra.activity(nav) }
+        composable(Routes.REMEMBER) {
+            val vm = viewModel { org.ananthan.notes.ui.remember.RememberViewModel(c.remember, c::requestSync) }
+            val tasksVm = viewModel(key = "remember-tasks") { TasksViewModel(c.tasks, c.session, c.online, c::requestSync, TaskViewPrefs(c.prefs), c.attachments) }
+            val ui by vm.state.collectAsStateWithLifecycle()
+            val tasksUi by tasksVm.state.collectAsStateWithLifecycle()
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            org.ananthan.notes.ui.remember.RememberScreen(ui, org.ananthan.notes.ui.remember.RememberActions(
+                onAddNote = vm::addNote,
+                onAddPicture = { vm.addPicture(it) },
+                onEdit = vm::setText,
+                onDelete = vm::delete,
+                onUndo = vm::undo,
+                onUndoShown = vm::undoShown,
+                onNoticeShown = vm::noticeShown,
+                onRefresh = vm::refresh,
+                picture = vm::picture,
+                onMakeTask = { item -> vm.startTask(item.id); scope.launch { tasksVm.capture(org.ananthan.notes.ui.remember.taskText(item), org.ananthan.notes.ui.remember.taskPicture(item, vm.picture(item)),
+                    fallbackTitle = org.ananthan.notes.ui.remember.fallbackTitle(item)) } },
+                onOpenFile = { item, f -> scope.launch { org.ananthan.notes.ui.remember.openFile(ctx, vm.download(item, f, java.io.File(ctx.cacheDir, "remember-open")), f.mime) } },
+            )) {
+                if (ui.sorting != null) org.ananthan.notes.ui.remember.MakeTaskSheet(tasksUi.thinking, tasksUi.review,
+                    onAttachImage = tasksVm::setAttachImage, onEditDraft = tasksVm::updateDraft, onRemoveDraft = tasksVm::removeDraft,
+                    onSave = { tasksVm.saveDrafts(); vm.taskSaved() },
+                    onDismiss = { tasksVm.dismissReview(); vm.taskCancelled() })
+            }
+        }
         composable(Routes.STOCKS) {
             val vm = viewModel { StocksViewModel(c.stocks, c.session, c.online, StockPrefs(c.prefs)) }
             val ui by vm.state.collectAsStateWithLifecycle()

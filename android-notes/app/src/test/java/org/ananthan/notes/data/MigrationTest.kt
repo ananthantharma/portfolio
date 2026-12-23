@@ -22,8 +22,10 @@ import java.io.File
 class MigrationTest {
     private val ctx = ApplicationProvider.getApplicationContext<Context>()
 
-    private fun createVersion1(file: File) {
-        val schema = Json.parseToJsonElement(File("schemas/org.ananthan.notes.data.NotesDb/1.json").readText()).jsonObject["database"]!!.jsonObject
+    private fun createVersion1(file: File) = createVersion(file, 1)
+
+    private fun createVersion(file: File, version: Int) {
+        val schema = Json.parseToJsonElement(File("schemas/org.ananthan.notes.data.NotesDb/$version.json").readText()).jsonObject["database"]!!.jsonObject
         val db = SQLiteDatabase.openOrCreateDatabase(file, null)
         schema["entities"]!!.jsonArray.forEach { e ->
             val o = e.jsonObject
@@ -34,7 +36,7 @@ class MigrationTest {
         schema["setupQueries"]!!.jsonArray.forEach { db.execSQL(it.jsonPrimitive.content) }
         db.execSQL("INSERT INTO tasks (id, title, priority, notes, done, subtasks, isLocalOnly) VALUES ('T1', 'Keep me', 'High', '', 0, '[]', 0)")
         db.execSQL("INSERT INTO pages (id, title, isStarred, isFlagged, isImportant, `order`, hasLocalCopy, isLocalOnly, searchText, preview) VALUES ('P1', 'Page', 1, 0, 0, 0, 1, 0, '', '')")
-        db.version = 1
+        db.version = version
         db.close()
     }
 
@@ -48,6 +50,16 @@ class MigrationTest {
         assertEquals("Page", db.pages().get("P1")!!.title)
         db.files().add(PendingUpload("U1", "task", "T1", "/x", "a.pdf", "application/pdf", 3, 1L))
         assertEquals(1, db.files().all().size)
+        db.close()
+    }
+
+    @Test fun upgradeFromVersion2AddsTheRememberList() = runBlocking {
+        val file = ctx.getDatabasePath("migrate-test-2.db").also { it.parentFile!!.mkdirs(); it.delete() }
+        createVersion(file, 2)
+        val db = Room.databaseBuilder(ctx, NotesDb::class.java, file.absolutePath).addMigrations(*NotesDb.MIGRATIONS).allowMainThreadQueries().build()
+        assertEquals("Keep me", db.tasks().get("T1")!!.title)
+        db.parked().put(org.ananthan.notes.remember.ParkedItem("R1", "Call the plumber", null, 5))
+        assertEquals("Call the plumber", db.parked().get("R1")!!.text)
         db.close()
     }
 }

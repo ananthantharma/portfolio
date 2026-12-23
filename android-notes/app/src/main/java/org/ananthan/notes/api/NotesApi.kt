@@ -10,6 +10,7 @@ import okhttp3.MultipartBody
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import kotlinx.serialization.json.JsonElement
@@ -82,7 +83,7 @@ class NotesApi(
     private val baseUrl: HttpUrl,
     private val client: OkHttpClient,
     private val cookie: () -> String?,
-) : NotesRemote, TasksRemote, StocksRemote, FilesRemote {
+) : NotesRemote, TasksRemote, StocksRemote, FilesRemote, RememberRemote {
     internal val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true; coerceInputValues = true }
     private val jsonType = "application/json".toMediaType()
 
@@ -208,6 +209,40 @@ class NotesApi(
     }
 
     /** One URL path segment (ids are never allowed to add path parts). */
+    // ── Remember ────────────────────────────────────────────────────────────
+    override suspend fun rememberList(): List<RememberDto> = getList("api/remember", emptyMap(), RememberDto.serializer())
+
+    override suspend fun park(clientId: String, text: String, picture: java.io.File?): RememberDto {
+        val body = okhttp3.MultipartBody.Builder().setType(okhttp3.MultipartBody.FORM)
+            .addFormDataPart("clientId", clientId)
+            .addFormDataPart("text", text)
+            .apply { picture?.let { addFormDataPart("file", "Photo.jpg", it.asRequestBody("image/jpeg".toMediaType())) } }
+            .build()
+        return call(Request.Builder().url(url("api/remember")).post(body), RememberDto.serializer())!!
+    }
+
+    override suspend fun editRemember(id: String, text: String): RememberDto =
+        call(Request.Builder().url(url("api/remember/${seg(id)}")).patch(json.encodeToString(TextBody.serializer(), TextBody(text)).toRequestBody(jsonType)),
+            RememberDto.serializer())!!
+
+    override suspend fun deleteRemember(id: String) {
+        try {
+            call(Request.Builder().url(url("api/remember/${seg(id)}")).delete(), JsonElement.serializer())
+        } catch (e: ApiException) {
+            if (e.code != 404) throw e
+        }
+    }
+
+    override suspend fun rememberFile(id: String, fileId: String): ByteArray = withContext(Dispatchers.IO) {
+        client.newCall(Request.Builder().url(url("api/remember/${seg(id)}/files/${seg(fileId)}")).get().authed().build()).execute().use { res ->
+            when {
+                res.code == 401 -> throw AuthExpiredException()
+                !res.isSuccessful -> throw ApiException(res.code, "HTTP ${res.code}")
+                else -> res.body.bytes()
+            }
+        }
+    }
+
     private fun seg(id: String) = java.net.URLEncoder.encode(id, "UTF-8")
 
     // Stock routes answer with plain JSON (no {success, data} wrapper)
@@ -299,3 +334,6 @@ class NotesApi(
 
     private fun url(path: String): HttpUrl = baseUrl.resolve(path)!!
 }
+
+@kotlinx.serialization.Serializable
+private data class TextBody(val text: String)

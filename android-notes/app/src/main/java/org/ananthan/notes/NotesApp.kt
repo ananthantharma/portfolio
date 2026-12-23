@@ -75,6 +75,7 @@ class AppContainer(val app: Application, val prefs: DataStore<Preferences>) {
     val taskSync by lazy { org.ananthan.notes.tasks.TaskSync(db, api) { session.markExpired() } }
     val sync by lazy { SyncEngine(db, files, api, repo) { session.markExpired() } }
     val attachments by lazy { org.ananthan.notes.files.FilesRepository(db, api, File(app.filesDir, "uploads")) }
+    val remember by lazy { org.ananthan.notes.remember.RememberRepository(db, File(app.filesDir, "remember"), api) }
     /** Text or a picture shared into the app, waiting to become a task. */
     val shared = MutableStateFlow<org.ananthan.notes.ui.tasks.SharedCapture?>(null)
     val stocks by lazy { org.ananthan.notes.stocks.StocksRepository(File(app.filesDir, "stocks"), api) }
