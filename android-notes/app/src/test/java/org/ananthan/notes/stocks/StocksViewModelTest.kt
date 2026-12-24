@@ -121,4 +121,53 @@ class StocksViewModelTest {
         assertFalse(d.state.value.detail!!.following)
         assertNull(repo.overview.value!!.items.firstOrNull { it.symbol == "AAPL" })
     }
+
+    @Test fun choosingAPortfolioNarrowsEverythingAndIsRemembered() = runTest(dispatcher) {
+        remote.trades += Txn("X3", "MSFT", "buy", 1.0, 300.0, date = "2026-03-02", account = "TFSA")
+        remote.trades[0] = remote.trades[0].copy(account = "TFSA")
+        val vm = vm(); advanceUntilIdle()
+        assertEquals(listOf("TFSA", NO_PORTFOLIO), vm.state.value.portfolios)
+        vm.setPortfolio("TFSA"); advanceUntilIdle()
+        val ui = vm.state.value
+        assertEquals("TFSA", ui.portfolio)
+        assertEquals(listOf("AAPL", "MSFT"), ui.holdings.map { it.symbol }.sorted())
+        assertEquals(10 * 120 * 1.37 + 400 * 1.37, ui.totals!!.value, 1e-6)
+        assertEquals(listOf("X3", "X1"), ui.trades.map { it.id }) // newest first
+        assertEquals("TFSA", vm().also { advanceUntilIdle() }.state.value.portfolio)
+        vm.setPortfolio(null); advanceUntilIdle()
+        assertEquals(3, vm.state.value.trades.size)
+    }
+
+    @Test fun theChartHasTheGainEachDay() = runTest(dispatcher) {
+        val vm = vm(); advanceUntilIdle()
+        val last = vm.state.value.history.last()
+        assertEquals((10 * 120 - 1000) * 1.37 + (2 * 150 - 200.0), last.gain, 1e-6)
+    }
+
+    @Test fun editingATradeSendsItAndReloads() = runTest(dispatcher) {
+        val vm = vm(); advanceUntilIdle()
+        vm.editTrade("X1", TxnInput("AAPL", "buy", 12.0, 100.0, 0.0, "2026-01-02", "TFSA")); advanceUntilIdle()
+        assertEquals("X1" to TxnInput("AAPL", "buy", 12.0, 100.0, 0.0, "2026-01-02", "TFSA"), remote.edits.single())
+        assertEquals(12.0, vm.state.value.trades.first { it.id == "X1" }.quantity, 1e-9)
+        assertEquals("Trade saved", vm.state.value.message)
+    }
+
+    @Test fun aRefusedEditShowsTheWebsitesReason() = runTest(dispatcher) {
+        val vm = vm(); advanceUntilIdle()
+        remote.tradeError = "You held 2 shares of SHOP.TO on 2026-02-02."
+        vm.editTrade("X2", TxnInput("SHOP.TO", "sell", 5.0, 100.0, 0.0, "2026-02-02")); advanceUntilIdle()
+        assertEquals("You held 2 shares of SHOP.TO on 2026-02-02.", vm.state.value.message)
+    }
+
+    @Test fun importPreviewsFirstThenAddsAndReloads() = runTest(dispatcher) {
+        val vm = vm(); advanceUntilIdle()
+        vm.previewImport("csv text"); advanceUntilIdle()
+        assertEquals(2, vm.state.value.importing?.toAdd)
+        assertEquals(listOf("csv text" to true), remote.imports)
+        vm.confirmImport(); advanceUntilIdle()
+        assertEquals("csv text" to false, remote.imports.last())
+        assertEquals(null, vm.state.value.importing)
+        assertEquals("Imported 2 trades", vm.state.value.message)
+        assertEquals(listOf("TFSA", NO_PORTFOLIO), vm.state.value.portfolios)
+    }
 }

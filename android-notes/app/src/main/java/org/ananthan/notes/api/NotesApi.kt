@@ -14,6 +14,7 @@ import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import kotlinx.serialization.json.JsonElement
+import org.ananthan.notes.records.str
 import kotlinx.serialization.json.jsonObject
 import org.ananthan.notes.stocks.AlertBody
 import org.ananthan.notes.stocks.AlertChange
@@ -71,6 +72,10 @@ interface StocksRemote {
     suspend fun unfollow(symbol: String, withTrades: Boolean)
     suspend fun addTrade(input: TxnInput): Txn
     suspend fun deleteTrade(id: String)
+    /** Changes a trade (the website checks a sale against the shares held then). */
+    suspend fun editTrade(id: String, input: TxnInput)
+    /** A trade history exported from another app; [preview] saves nothing. */
+    suspend fun importTrades(csv: String, preview: Boolean): org.ananthan.notes.stocks.ImportResult
     suspend fun addAlert(symbol: String, direction: String, price: Double)
     /** [action] is "delete" or "seen". */
     suspend fun changeAlert(symbol: String, id: String, action: String)
@@ -209,6 +214,64 @@ class NotesApi(
     }
 
     /** One URL path segment (ids are never allowed to add path parts). */
+    // ── Contacts and bookmarks (mirrored by RecordsRepository) ─────────────
+    /** The website's contacts list. */
+    val contacts = object : org.ananthan.notes.records.RecordRemote {
+        override suspend fun list(): List<kotlinx.serialization.json.JsonObject> =
+            getList("api/contacts", emptyMap(), kotlinx.serialization.json.JsonObject.serializer())
+        override suspend fun create(clientId: String, fields: kotlinx.serialization.json.JsonObject): String {
+            val body = kotlinx.serialization.json.JsonObject(fields + ("clientId" to kotlinx.serialization.json.JsonPrimitive(clientId)))
+            val doc = post("api/contacts", body.toString(), kotlinx.serialization.json.JsonObject.serializer())
+            return doc.str("_id") ?: throw ApiException(500, "No id")
+        }
+        override suspend fun update(serverId: String, fields: kotlinx.serialization.json.JsonObject) {
+            call(Request.Builder().url(url("api/contacts/${seg(serverId)}")).put(fields.toString().toRequestBody(jsonType)), JsonElement.serializer())
+        }
+        override suspend fun delete(serverId: String) {
+            try { call(Request.Builder().url(url("api/contacts/${seg(serverId)}")).delete(), JsonElement.serializer()) }
+            catch (e: ApiException) { if (e.code != 404) throw e }
+        }
+    }
+
+    /** The website's bookmarks (a plain-JSON API, not the usual envelope). */
+    val bookmarks = object : org.ananthan.notes.records.RecordRemote {
+        override suspend fun list(): List<kotlinx.serialization.json.JsonObject> =
+            (plain(Request.Builder().url(url("api/bookmarks")).get(), JsonElement.serializer()) as? kotlinx.serialization.json.JsonObject)
+                ?.get("bookmarks")?.let { it as? kotlinx.serialization.json.JsonArray }?.mapNotNull { it as? kotlinx.serialization.json.JsonObject } ?: emptyList()
+        override suspend fun create(clientId: String, fields: kotlinx.serialization.json.JsonObject): String {
+            val body = kotlinx.serialization.json.JsonObject(fields + ("clientId" to kotlinx.serialization.json.JsonPrimitive(clientId)))
+            val res = plainBody("api/bookmarks", "POST", body.toString()) as? kotlinx.serialization.json.JsonObject
+            return res?.str("id") ?: throw ApiException(500, "No id")
+        }
+        override suspend fun update(serverId: String, fields: kotlinx.serialization.json.JsonObject) {
+            plainBody("api/bookmarks/${seg(serverId)}", "PUT", fields.toString())
+        }
+        override suspend fun delete(serverId: String) {
+            try { plain(Request.Builder().url(url("api/bookmarks/${seg(serverId)}")).delete(), JsonElement.serializer()) }
+            catch (e: ApiException) { if (e.code != 404) throw e }
+        }
+    }
+
+    /** Counts an open (for "Recent" and "Most used" on the website); failures don't matter. */
+    suspend fun bookmarkOpened(serverId: String) {
+        runCatching { plainBody("api/bookmarks/${seg(serverId)}", "PUT", """{"opened":true}""") }
+    }
+
+    /** Title, description and site name read from a web page, for a new bookmark. */
+    suspend fun linkPreview(link: String): kotlinx.serialization.json.JsonObject? = runCatching {
+        plain(Request.Builder().url(url("api/bookmarks/preview").newBuilder().addQueryParameter("url", link).build()).get(), JsonElement.serializer())
+            as? kotlinx.serialization.json.JsonObject
+    }.getOrNull()
+
+    /** The small preview of a picture bookmark. */
+    suspend fun bookmarkThumb(serverId: String): ByteArray? = withContext(Dispatchers.IO) {
+        runCatching {
+            client.newCall(Request.Builder().url(url("api/bookmarks/thumb/${seg(serverId)}")).get().authed().build()).execute().use { res ->
+                if (res.isSuccessful) res.body.bytes() else null
+            }
+        }.getOrNull()
+    }
+
     // ── Remember ────────────────────────────────────────────────────────────
     override suspend fun rememberList(): List<RememberDto> = getList("api/remember", emptyMap(), RememberDto.serializer())
 
@@ -268,6 +331,18 @@ class NotesApi(
 
     override suspend fun deleteTrade(id: String) {
         plain(Request.Builder().url(url("api/stocks/transactions").newBuilder().addPathSegment(id).build()).delete(), JsonElement.serializer())
+    }
+
+    override suspend fun editTrade(id: String, input: TxnInput) {
+        plain(Request.Builder().url(url("api/stocks/transactions").newBuilder().addPathSegment(id).build())
+            .patch(json.encodeToString(TxnInput.serializer(), input).toRequestBody(jsonType)), JsonElement.serializer())
+    }
+
+    override suspend fun importTrades(csv: String, preview: Boolean): org.ananthan.notes.stocks.ImportResult {
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("csv", kotlinx.serialization.json.JsonPrimitive(csv)); put("preview", kotlinx.serialization.json.JsonPrimitive(preview))
+        }
+        return json.decodeFromJsonElement(org.ananthan.notes.stocks.ImportResult.serializer(), plainBody("api/stocks/import", "POST", body.toString()))
     }
 
     override suspend fun addAlert(symbol: String, direction: String, price: Double) {

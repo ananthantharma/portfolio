@@ -14,6 +14,11 @@ import org.ananthan.notes.api.ApiException
 import org.ananthan.notes.api.AuthExpiredException
 import org.ananthan.notes.auth.SessionStore
 import org.ananthan.notes.stocks.HistoryPoint
+import org.ananthan.notes.stocks.ImportResult
+import org.ananthan.notes.stocks.Txn
+import org.ananthan.notes.stocks.TxnInput
+import org.ananthan.notes.stocks.inPortfolio
+import org.ananthan.notes.stocks.portfolioNames
 import org.ananthan.notes.stocks.Overview
 import org.ananthan.notes.stocks.Position
 import org.ananthan.notes.stocks.Quote
@@ -58,10 +63,28 @@ data class StocksUi(
     val searching: Boolean = false,
     val results: List<SearchResult> = emptyList(),
     val message: String? = null,
+    /** Portfolios in use (a trade's account); "" is trades with none. */
+    val portfolios: List<String> = emptyList(),
+    /** The one shown; null is all. */
+    val portfolio: String? = null,
+    /** "gain" or "value". */
+    val chart: String = "gain",
+    /** The portfolio's trades, newest first. */
+    val trades: List<Txn> = emptyList(),
+    /** Every trade (for working out one trade's details in its own portfolio). */
+    val allTrades: List<Txn> = emptyList(),
+    val quotes: Map<String, Quote> = emptyMap(),
+    val names: Map<String, String> = emptyMap(),
+    /** An import waiting to be confirmed (the preview), and the file's text. */
+    val importing: ImportResult? = null,
+    val busy: Boolean = false,
 )
 
 private data class Extra(val status: StocksStatus = StocksStatus.Loading, val offline: Boolean = false, val refreshing: Boolean = false,
-                         val query: String = "", val searching: Boolean = false, val results: List<SearchResult> = emptyList(), val message: String? = null)
+                         val query: String = "", val searching: Boolean = false, val results: List<SearchResult> = emptyList(), val message: String? = null,
+                         val importing: ImportResult? = null, val importText: String? = null, val busy: Boolean = false)
+
+private data class Choices(val display: String, val range: String, val portfolio: String?, val chart: String)
 
 class StocksViewModel(
     private val repo: StocksRepository,
@@ -74,8 +97,10 @@ class StocksViewModel(
     private val extra = MutableStateFlow(Extra(status = if (repo.overview.value != null) StocksStatus.Ready else StocksStatus.Loading))
     private var searchJob: Job? = null
 
-    val state: StateFlow<StocksUi> = combine(repo.overview, prefs.display, prefs.range, extra) { o, display, range, x ->
-        build(o, display, range, x)
+    private val choices = combine(prefs.display, prefs.range, prefs.portfolio, prefs.chart) { d, r, p, c -> Choices(d, r, p, c) }
+
+    val state: StateFlow<StocksUi> = combine(repo.overview, choices, extra) { o, c, x ->
+        build(o, c, x)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, StocksUi())
 
     init {
@@ -83,16 +108,21 @@ class StocksViewModel(
         viewModelScope.launch { online.collect { if (it && extra.value.offline) refresh() } }
     }
 
-    private fun build(o: Overview?, display: String, range: String, x: Extra): StocksUi {
+    private fun build(o: Overview?, c: Choices, x: Extra): StocksUi {
+        val display = c.display; val range = c.range
         val base = StocksUi(status = x.status, offline = x.offline, refreshing = x.refreshing, display = display, range = range,
-            query = x.query, searching = x.searching, results = x.results, message = x.message)
+            query = x.query, searching = x.searching, results = x.results, message = x.message, chart = c.chart, importing = x.importing, busy = x.busy)
         if (o == null) return base
+        val names = portfolioNames(o.transactions)
+        // A portfolio that no longer has trades falls back to all of them
+        val portfolio = c.portfolio?.takeIf { it in names }
+        val txns = inPortfolio(o.transactions, portfolio)
         val rate = o.fx?.usdcad ?: 0.0
         val convert = { sym: String -> fxFactor(currencyOf(sym), display, rate) }
         val monthAgo = rangeStart("1M", today())!!
         val ordered = o.items.withIndex().sortedWith(compareBy({ it.value.order ?: Int.MAX_VALUE }, { it.index })).map { it.value }
         val rows = ordered.map { item ->
-            val p = position(o.transactions.filter { it.symbol == item.symbol }, item.quote)
+            val p = position(txns.filter { it.symbol == item.symbol }, item.quote)
             StockRow(item.symbol, item.name, item.quote, currencyOf(item.symbol), p.scaled(convert(item.symbol)),
                 o.closes[item.symbol].orEmpty().filter { it.date >= monthAgo }.map { it.adjusted ?: it.c })
         }
@@ -100,11 +130,16 @@ class StocksViewModel(
         return base.copy(
             status = StocksStatus.Ready,
             totals = totals(rows.map { it.position }),
-            history = portfolioHistory(o.transactions, o.closes, convert).filter { start == null || it.date >= start },
+            history = portfolioHistory(txns, o.closes, convert).filter { start == null || it.date >= start },
             holdings = rows.filter { it.position.shares > 0 }.sortedByDescending { it.position.value },
             watchlist = rows,
             alerts = ordered.flatMap { i -> i.alerts.filter { it.waitingToBeSeen }.map { TriggeredAlert(i.symbol, i.name, it) } },
             updatedAt = o.lastRefresh?.at, marketOpen = o.market?.isOpen, usdcad = o.fx?.usdcad,
+            portfolios = names, portfolio = portfolio,
+            trades = txns.sortedWith(compareByDescending<Txn> { it.date }.thenByDescending { it.id }),
+            allTrades = o.transactions,
+            quotes = o.items.mapNotNull { i -> i.quote?.let { i.symbol to it } }.toMap(),
+            names = o.items.mapNotNull { i -> i.name?.let { i.symbol to it } }.toMap(),
         )
     }
 
@@ -131,6 +166,42 @@ class StocksViewModel(
     }
 
     fun setDisplay(c: String) { viewModelScope.launch { prefs.setDisplay(c) } }
+    fun setPortfolio(p: String?) { viewModelScope.launch { prefs.setPortfolio(p) } }
+    fun setChart(c: String) { viewModelScope.launch { prefs.setChart(c) } }
+
+    fun addTrade(input: TxnInput) = trade("Trade added") { repo.addTrade(input) }
+    fun editTrade(id: String, input: TxnInput) = trade("Trade saved") { repo.editTrade(id, input) }
+    fun deleteTrade(id: String) = trade("Trade deleted") { repo.deleteTrade(id) }
+
+    private fun trade(done: String, block: suspend () -> Unit) {
+        viewModelScope.launch {
+            extra.value = extra.value.copy(busy = true)
+            if (call(block)) extra.value = extra.value.copy(message = done)
+            extra.value = extra.value.copy(busy = false)
+        }
+    }
+
+    /** Reads a file from another app and shows what it would add; nothing is saved yet. */
+    fun previewImport(csv: String) {
+        viewModelScope.launch {
+            extra.value = extra.value.copy(busy = true)
+            call { extra.value = extra.value.copy(importing = repo.previewImport(csv), importText = csv) }
+            extra.value = extra.value.copy(busy = false)
+        }
+    }
+
+    fun confirmImport() {
+        val text = extra.value.importText ?: return
+        viewModelScope.launch {
+            extra.value = extra.value.copy(busy = true)
+            var added = 0
+            if (call { added = repo.import(text).added }) extra.value = extra.value.copy(importing = null, importText = null,
+                message = if (added == 1) "Imported 1 trade" else "Imported $added trades")
+            extra.value = extra.value.copy(busy = false)
+        }
+    }
+
+    fun cancelImport() { extra.value = extra.value.copy(importing = null, importText = null) }
     fun setRange(r: String) { viewModelScope.launch { prefs.setRange(r) } }
     fun dismissAlert(symbol: String, id: String) { viewModelScope.launch { call { repo.changeAlert(symbol, id, "seen") } } }
     fun messageShown() { extra.value = extra.value.copy(message = null) }

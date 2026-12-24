@@ -86,6 +86,7 @@ data class StockDetailActions(
     val onBack: () -> Unit = {},
     val onRange: (String) -> Unit = {},
     val onAddTrade: (TxnInput) -> Unit = {},
+    val onEditTrade: (String, TxnInput) -> Unit = { _, _ -> },
     val onDeleteTrade: (String) -> Unit = {},
     val onAddAlert: (String, Double) -> Unit = { _, _ -> },
     val onDeleteAlert: (String) -> Unit = {},
@@ -96,7 +97,7 @@ data class StockDetailActions(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StockDetailScreen(ui: StockDetailUi, actions: StockDetailActions) {
+fun StockDetailScreen(ui: StockDetailUi, actions: StockDetailActions, portfolios: List<String> = emptyList()) {
     val d = ui.detail
     val cur = d?.currency ?: org.ananthan.notes.stocks.currencyOf(ui.symbol)
     var trading by rememberSaveable { mutableStateOf(false) }
@@ -104,6 +105,8 @@ fun StockDetailScreen(ui: StockDetailUi, actions: StockDetailActions) {
     var menu by remember { mutableStateOf(false) }
     var confirmUnfollow by remember { mutableStateOf(false) }
     var confirmTrade by remember { mutableStateOf<Txn?>(null) }
+    var showingTrade by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingTrade by rememberSaveable { mutableStateOf<String?>(null) }
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(ui.message) { ui.message?.let { snack.showSnackbar(it); actions.onMessageShown() } }
 
@@ -163,7 +166,7 @@ fun StockDetailScreen(ui: StockDetailUi, actions: StockDetailActions) {
                     }
                     if (d.transactions.isNotEmpty()) {
                         Text("TRADES", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
-                        d.transactions.sortedByDescending { it.date }.forEach { t -> TradeLine(t, cur) { confirmTrade = t } }
+                        d.transactions.sortedByDescending { it.date }.forEach { t -> TradeRow(t, showSymbol = false) { showingTrade = t.id } }
                     }
                 }
             }
@@ -216,7 +219,14 @@ fun StockDetailScreen(ui: StockDetailUi, actions: StockDetailActions) {
         }
     }
 
-    if (trading) TradeSheet(ui.symbol, cur, onDismiss = { trading = false }) { actions.onAddTrade(it); trading = false }
+    if (trading) TradeEditor(null, ui.symbol, emptyList(), portfolios, null, onDismiss = { trading = false }) { actions.onAddTrade(it); trading = false }
+    d?.transactions?.firstOrNull { it.id == showingTrade }?.let { t ->
+        TradeDetailSheet(t, d.transactions, d.quote, d.profile.name, onEdit = { showingTrade = null; editingTrade = t.id },
+            onDelete = { showingTrade = null; confirmTrade = t }, onDismiss = { showingTrade = null })
+    }
+    d?.transactions?.firstOrNull { it.id == editingTrade }?.let { t ->
+        TradeEditor(t, t.symbol, emptyList(), portfolios, null, onDismiss = { editingTrade = null }) { actions.onEditTrade(t.id, it); editingTrade = null }
+    }
     if (alerting) AlertSheet(ui.symbol, d?.quote?.c, cur, onDismiss = { alerting = false }) { dir, price -> actions.onAddAlert(dir, price); alerting = false }
     confirmTrade?.let { t ->
         AlertDialog(onDismissRequest = { confirmTrade = null },
@@ -246,24 +256,6 @@ private fun Card(title: String? = null, action: String? = null, onAction: () -> 
             }
             content()
         }
-    }
-}
-
-@Composable
-private fun TradeLine(t: Txn, cur: String, onDelete: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            val what = when (t.type) {
-                "buy" -> "Bought ${num(t.quantity, 6)} at ${money(t.price, currency = cur)}"
-                "sell" -> "Sold ${num(t.quantity, 6)} at ${money(t.price, currency = cur)}"
-                "dividend" -> "Dividend ${money(t.price, currency = cur)}"
-                else -> "Split ${num(t.quantity)}-for-1"
-            }
-            Text(what, style = MaterialTheme.typography.bodyMedium)
-            Text(listOfNotNull(day(t.date), t.account.ifBlank { null }, t.fees.takeIf { it > 0 }?.let { "fees ${money(it, currency = cur)}" }).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        IconButton(onClick = onDelete) { Icon(Icons.Outlined.DeleteOutline, "Delete trade", tint = MaterialTheme.colorScheme.outline) }
     }
 }
 
@@ -300,47 +292,6 @@ private fun Ratings(r: Rating) {
     Text("${r.total} analysts · ${r.period}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(top = 4.dp))
 }
 
-private val types = listOf("buy" to "Buy", "sell" to "Sell", "dividend" to "Dividend", "split" to "Split")
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TradeSheet(symbol: String, cur: String, onDismiss: () -> Unit, onSave: (TxnInput) -> Unit) {
-    var type by rememberSaveable { mutableStateOf("buy") }
-    var qty by rememberSaveable { mutableStateOf("") }
-    var price by rememberSaveable { mutableStateOf("") }
-    var fees by rememberSaveable { mutableStateOf("") }
-    var date by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
-    var account by rememberSaveable { mutableStateOf("") }
-    var picking by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).imePadding().navigationBarsPadding().padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Record a trade · $symbol", style = MaterialTheme.typography.headlineSmall)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                types.forEachIndexed { i, (k, label) -> SegmentedButton(type == k, { type = k }, SegmentedButtonDefaults.itemShape(i, types.size)) { Text(label) } }
-            }
-            val numbers = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-            if (type == "buy" || type == "sell" || type == "split") OutlinedTextField(qty, { qty = it }, Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = numbers,
-                label = { Text(if (type == "split") "Ratio (2 = 2-for-1)" else "Shares") })
-            if (type != "split") OutlinedTextField(price, { price = it }, Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = numbers,
-                label = { Text(if (type == "dividend") "Total received ($cur)" else "Price per share ($cur)") })
-            if (type != "split") OutlinedTextField(fees, { fees = it }, Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = numbers, label = { Text(if (type == "dividend") "Tax withheld (optional)" else "Fees (optional)") })
-            OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth()) { Text("Date: ${day(date)}") }
-            OutlinedTextField(account, { account = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Account (optional, e.g. TFSA)") })
-            val q = qty.toDoubleOrNull() ?: 0.0; val pr = price.toDoubleOrNull() ?: 0.0; val f = fees.toDoubleOrNull() ?: 0.0
-            val ok = when (type) { "split" -> q > 0; "dividend" -> pr > 0; else -> q > 0 && pr > 0 }
-            Button(onClick = { onSave(TxnInput(symbol, type, if (type == "dividend") 0.0 else q, if (type == "split") 0.0 else pr, f, date, account.trim())) },
-                enabled = ok, shape = RoundedCornerShape(50), modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("Save trade") }
-        }
-    }
-    if (picking) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = LocalDate.parse(date).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-        DatePickerDialog(onDismissRequest = { picking = false },
-            confirmButton = { TextButton(onClick = { state.selectedDateMillis?.let { date = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString() }; picking = false }) { Text("OK") } },
-            dismissButton = { TextButton(onClick = { picking = false }) { Text("Cancel") } }) { DatePicker(state) }
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AlertSheet(symbol: String, now: Double?, cur: String, onDismiss: () -> Unit, onSave: (String, Double) -> Unit) {
@@ -361,4 +312,3 @@ private fun AlertSheet(symbol: String, now: Double?, cur: String, onDismiss: () 
     }
 }
 
-private fun day(d: String) = runCatching { LocalDate.parse(d).format(DateTimeFormatter.ofPattern("d MMM yyyy")) }.getOrDefault(d)

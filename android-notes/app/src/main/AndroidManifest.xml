@@ -52,6 +52,19 @@
         </activity>
         <!-- Share text or a picture from any app to park it in Remember: saved at once, you stay where you were -->
         <activity
+            android:name=".BookmarkShareActivity"
+            android:exported="true"
+            android:label="Bookmarks"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+        <activity
             android:name=".RememberShareActivity"
             android:exported="true"
             android:label="Remember"

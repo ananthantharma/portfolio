@@ -16,8 +16,8 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
 @Database(
-    entities = [NotebookEntity::class, SectionEntity::class, PageEntity::class, TabEntity::class, PendingEdit::class, PendingCreate::class, IdAlias::class, org.ananthan.notes.tasks.TaskEntity::class, org.ananthan.notes.tasks.MyGroup::class, org.ananthan.notes.tasks.PendingTaskOp::class, org.ananthan.notes.files.PendingUpload::class, org.ananthan.notes.remember.ParkedItem::class],
-    version = 3,
+    entities = [NotebookEntity::class, SectionEntity::class, PageEntity::class, TabEntity::class, PendingEdit::class, PendingCreate::class, IdAlias::class, org.ananthan.notes.tasks.TaskEntity::class, org.ananthan.notes.tasks.MyGroup::class, org.ananthan.notes.tasks.PendingTaskOp::class, org.ananthan.notes.files.PendingUpload::class, org.ananthan.notes.remember.ParkedItem::class, org.ananthan.notes.records.RecordEntity::class],
+    version = 4,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -29,6 +29,7 @@ abstract class NotesDb : RoomDatabase() {
     abstract fun tasks(): org.ananthan.notes.tasks.TaskDao
     abstract fun files(): org.ananthan.notes.files.FileDao
     abstract fun parked(): org.ananthan.notes.remember.ParkedDao
+    abstract fun records(): org.ananthan.notes.records.RecordDao
 
     companion object {
         /** Version 2: files on tasks, and the queue of files waiting to upload. */
@@ -43,7 +44,14 @@ abstract class NotesDb : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `parked` (`id` TEXT NOT NULL, `text` TEXT NOT NULL, `imagePath` TEXT, `createdAt` INTEGER NOT NULL, `serverId` TEXT, `files` TEXT NOT NULL, `textDirty` INTEGER NOT NULL, `deletedAt` INTEGER, PRIMARY KEY(`id`))")
             }
         }
-        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+        /** Version 4: contacts and bookmarks from the website. */
+        val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `records` (`id` TEXT NOT NULL, `kind` TEXT NOT NULL, `serverId` TEXT, `data` TEXT NOT NULL, `dirty` TEXT NOT NULL, `deletedAt` INTEGER, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_records_kind` ON `records` (`kind`)")
+            }
+        }
+        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
     }
 }
 

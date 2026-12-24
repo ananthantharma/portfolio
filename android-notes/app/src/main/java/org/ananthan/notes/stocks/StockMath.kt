@@ -27,7 +27,8 @@ data class Position(
 data class Totals(val value: Double, val cost: Double, val dayChange: Double, val dayChangePct: Double, val gain: Double,
                   val gainPct: Double, val realized: Double, val dividends: Double, val totalReturn: Double)
 
-data class HistoryPoint(val date: String, val value: Double, val cost: Double)
+/** One day of the portfolio: what it was worth, what the shares held cost, and the total gain so far (held + sold + dividends). */
+data class HistoryPoint(val date: String, val value: Double, val cost: Double, val gain: Double = 0.0)
 
 private const val EPS = 1e-9
 private val byDate = compareBy<Txn> { it.date }.thenBy { if (it.type == "buy") 0 else 1 }
@@ -73,14 +74,55 @@ fun portfolioHistory(txns: List<Txn>, closes: Map<String, List<Close>>, convert:
     val first = txns.filter { it.type == "buy" }.minOfOrNull { it.date } ?: return emptyList()
     val dates = bySymbol.keys.flatMap { s -> closes[s].orEmpty().map { it.date } }.toSortedSet()
     return dates.filter { it >= first }.map { date ->
-        var value = 0.0; var cost = 0.0
+        var value = 0.0; var cost = 0.0; var gain = 0.0
         for ((sym, list) in bySymbol) {
             val close = closes[sym].orEmpty().lastOrNull { it.date <= date }?.c ?: 0.0
             val p = position(list, Quote(c = close, d = 0.0), date)
             val f = convert(sym)
-            value += p.value * f; cost += p.cost * f
+            value += p.value * f; cost += p.cost * f; gain += p.totalReturn * f
         }
-        HistoryPoint(date, value, cost)
+        HistoryPoint(date, value, cost, gain)
+    }
+}
+
+/** Trades with no portfolio named. */
+const val NO_PORTFOLIO = ""
+
+/** The portfolios (a trade's account) in use, the one with most trades first; trades with none come last. */
+fun portfolioNames(txns: List<Txn>): List<String> {
+    val counts = txns.groupingBy { it.account.trim() }.eachCount()
+    return counts.keys.filter { it != NO_PORTFOLIO }.sortedWith(compareByDescending<String> { counts[it] }.thenBy { it.lowercase() }) +
+        (if (NO_PORTFOLIO in counts) listOf(NO_PORTFOLIO) else emptyList())
+}
+
+/** Trades in one portfolio; null is all of them. */
+fun inPortfolio(txns: List<Txn>, portfolio: String?): List<Txn> = if (portfolio == null) txns else txns.filter { it.account.trim() == portfolio }
+
+/**
+ * What one trade meant, worked out in its own portfolio. [amount]: paid for a buy (fees in), received for a
+ * sale or dividend (fees out). For a sale, the average cost just before and what it realised. For a buy,
+ * what those shares are worth at [quote] and the difference.
+ */
+data class TradeInfo(val amount: Double, val avgCostBefore: Double?, val realized: Double?, val worthNow: Double?, val sinceBought: Double?,
+                     val sharesAfter: Double)
+
+fun tradeInfo(t: Txn, all: List<Txn>, quote: Quote?): TradeInfo {
+    val mine = all.filter { it.symbol == t.symbol && it.account.trim() == t.account.trim() }.sortedWith(byDate)
+    val idx = mine.indexOfFirst { it.id == t.id }.takeIf { it >= 0 } ?: mine.size
+    val before = position(mine.take(idx), null)
+    val after = position(mine.take(idx) + t, null)
+    return when (t.type) {
+        "buy" -> {
+            val paid = t.quantity * t.price + t.fees
+            val worth = quote?.c?.takeIf { it > 0 }?.let { it * t.quantity }
+            TradeInfo(paid, null, null, worth, worth?.minus(paid), after.shares)
+        }
+        "sell" -> {
+            val got = t.quantity * t.price - t.fees
+            TradeInfo(got, before.avgCost, after.realized - before.realized, null, null, after.shares)
+        }
+        "dividend" -> TradeInfo(t.price - t.fees, null, null, null, null, after.shares)
+        else -> TradeInfo(0.0, null, null, null, null, after.shares)
     }
 }
 

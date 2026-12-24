@@ -36,6 +36,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.asImageBitmap
 import org.ananthan.notes.AppContainer
 import org.ananthan.notes.ui.common.guarded
 import org.ananthan.notes.ui.home.HomeActions
@@ -53,6 +54,7 @@ import org.ananthan.notes.ui.section.SectionViewModel
 object Routes {
     const val STOCKS = "stocks"
     const val STOCK = "stock/{symbol}"
+    const val TRADES = "stocks/trades"
     fun stock(symbol: String) = "stock/" + android.net.Uri.encode(symbol)
     const val HOME = "home"
     const val SEARCH = "search"
@@ -61,6 +63,8 @@ object Routes {
     const val TASKS = "tasks"
     const val ACTIVITY = "activity"
     const val REMEMBER = "remember"
+    const val CONTACTS = "contacts"
+    const val BOOKMARKS = "bookmarks"
     fun notebook(id: String) = "notebook/${Uri.encode(id)}"
     fun section(id: String) = "section/${Uri.encode(id)}"
     fun page(id: String) = "page/${Uri.encode(id)}"
@@ -239,12 +243,64 @@ fun NotesNav(c: AppContainer, onSignIn: () -> Unit, extra: ExtraScreens, nav: Na
                     onDismiss = { tasksVm.dismissReview(); vm.taskCancelled() })
             }
         }
+        composable(Routes.CONTACTS) {
+            val vm = viewModel(key = "contacts") {
+                org.ananthan.notes.ui.records.RecordsViewModel(org.ananthan.notes.records.RecordKind.Contact, c.records, c.api.contacts, c::requestSync,
+                    { org.ananthan.notes.ui.records.contactSort(it) }, { org.ananthan.notes.ui.records.contactSearch(it) })
+            }
+            val ui by vm.state.collectAsStateWithLifecycle()
+            androidx.compose.runtime.LaunchedEffect(Unit) { vm.refresh() }
+            org.ananthan.notes.ui.records.ContactsScreen(ui, org.ananthan.notes.ui.records.ContactActions(
+                onSearch = vm::search, onCreate = { vm.create(it) }, onUpdate = { id, ch -> vm.update(id, ch) }, onDelete = { vm.delete(it) },
+                onUndo = { vm.undo() }, onUndoShown = vm::undoShown, onNoticeShown = vm::noticeShown, onRefresh = { vm.refresh() },
+            ))
+        }
+        composable(Routes.BOOKMARKS) {
+            val vm = viewModel(key = "bookmarks") {
+                org.ananthan.notes.ui.records.RecordsViewModel(org.ananthan.notes.records.RecordKind.Bookmark, c.records, c.api.bookmarks, c::requestSync,
+                    { org.ananthan.notes.ui.records.bookmarkSort(it) }, { org.ananthan.notes.ui.records.bookmarkSearch(it) })
+            }
+            val ui by vm.state.collectAsStateWithLifecycle()
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            androidx.compose.runtime.LaunchedEffect(Unit) { vm.refresh() }
+            org.ananthan.notes.ui.records.BookmarksScreen(ui, org.ananthan.notes.ui.records.BookmarkActions(
+                onSearch = vm::search, onCreate = { vm.create(it) }, onUpdate = { id, ch -> vm.update(id, ch) }, onDelete = { vm.delete(it) },
+                onUndo = { vm.undo() }, onUndoShown = vm::undoShown, onNoticeShown = vm::noticeShown, onRefresh = { vm.refresh() },
+                onOpened = { rec -> rec.serverId?.let { id -> scope.launch { c.api.bookmarkOpened(id) } } },
+                preview = { c.api.linkPreview(it) },
+                icon = { c.webIcons.icon(it) },
+                thumb = { rec -> rec.serverId?.let { id -> c.api.bookmarkThumb(id) }?.let { b ->
+                    android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() } },
+            ))
+        }
         composable(Routes.STOCKS) {
             val vm = viewModel { StocksViewModel(c.stocks, c.session, c.online, StockPrefs(c.prefs)) }
             val ui by vm.state.collectAsStateWithLifecycle()
             StocksScreen(ui, StocksActions(
                 onRefresh = vm::refresh, onUpdatePrices = vm::updatePrices, onDisplay = vm::setDisplay, onRange = vm::setRange,
                 onDismissAlert = vm::dismissAlert, onOpen = { nav.navigate(Routes.stock(it)) }, onSearch = vm::search, onAdd = vm::add,
+                onMessageShown = vm::messageShown, onPortfolio = vm::setPortfolio, onChart = vm::setChart,
+                onAllTrades = { nav.navigate(Routes.TRADES) }, onEditTrade = vm::editTrade, onDeleteTrade = vm::deleteTrade,
+            ))
+        }
+        composable(Routes.TRADES) {
+            val vm = viewModel(key = "trades") { StocksViewModel(c.stocks, c.session, c.online, StockPrefs(c.prefs)) }
+            val ui by vm.state.collectAsStateWithLifecycle()
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            // A CSV exported from another app: read it here, then the website previews what it would add
+            val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+                if (uri != null) scope.launch {
+                    val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
+                    }
+                    if (text != null) vm.previewImport(text)
+                }
+            }
+            org.ananthan.notes.ui.stocks.TradesScreen(ui, org.ananthan.notes.ui.stocks.TradesActions(
+                onBack = { nav.popBackStack() }, onPortfolio = vm::setPortfolio, onAdd = vm::addTrade, onEdit = vm::editTrade, onDelete = vm::deleteTrade,
+                onPickFile = { runCatching { pick.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "application/vnd.ms-excel", "application/octet-stream")) } },
+                onConfirmImport = vm::confirmImport, onCancelImport = vm::cancelImport, onOpenStock = { nav.navigate(Routes.stock(it)) },
                 onMessageShown = vm::messageShown,
             ))
         }
@@ -253,10 +309,10 @@ fun NotesNav(c: AppContainer, onSignIn: () -> Unit, extra: ExtraScreens, nav: Na
             val vm = viewModel(key = "stock-$symbol") { StockDetailViewModel(symbol, c.stocks, c.session) }
             val ui by vm.state.collectAsStateWithLifecycle()
             StockDetailScreen(ui, StockDetailActions(
-                onBack = { nav.popBackStack() }, onRange = vm::setRange, onAddTrade = vm::addTrade, onDeleteTrade = vm::deleteTrade,
+                onBack = { nav.popBackStack() }, onRange = vm::setRange, onAddTrade = vm::addTrade, onDeleteTrade = vm::deleteTrade, onEditTrade = vm::editTrade,
                 onAddAlert = vm::addAlert, onDeleteAlert = vm::deleteAlert, onFollow = vm::follow, onUnfollow = vm::unfollow,
                 onMessageShown = vm::messageShown,
-            ))
+            ), portfolios = org.ananthan.notes.stocks.portfolioNames(c.stocks.overview.collectAsStateWithLifecycle().value?.transactions.orEmpty()))
         }
     }
     }
