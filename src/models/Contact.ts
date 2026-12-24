@@ -5,6 +5,8 @@ import {CONTACT_DEPARTMENTS, CONTACT_POSITIONS, CONTACT_TYPES, IContactBase} fro
 export interface IContact extends Document, Omit<IContactBase, '_id'> {
   // Mongoose Document already has _id
   userEmail?: string;
+  /** The phone app's own id, so a retried save finds the contact instead of adding another. */
+  clientId?: string | null;
 }
 
 const ContactSchema = new Schema<IContact>(
@@ -21,8 +23,11 @@ const ContactSchema = new Schema<IContact>(
     image: {type: String},
     // Headshot as a small JPEG data URL (pasted or uploaded in the contact form)
     photo: {type: String},
+    clientId: {type: String, default: null},
   },
   {timestamps: true},
 );
+
+ContactSchema.index({userEmail: 1, clientId: 1}, {unique: true, partialFilterExpression: {clientId: {$type: 'string'}}});
 
 export default (mongoose.models.Contact as Model<IContact>) || mongoose.model<IContact>('Contact', ContactSchema);

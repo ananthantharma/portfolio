@@ -5,6 +5,7 @@ import type {NextApiRequest, NextApiResponse} from 'next';
 import clientPromise from '../../lib/mongodb';
 import {authOptions} from '@/lib/auth';
 import {ObjectId} from 'mongodb';
+import {cleanClientId} from '@/lib/remember';
 import {cleanAttachments, cleanCover, cleanSectionId, cleanTags, cleanText, cleanThumb, faviconFor} from '@/lib/bookmarkFields';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -36,6 +37,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (!title || typeof url !== 'string' || !category) {
         return res.status(400).json({error: 'Missing required fields'});
       }
+      // The phone sends its own id: a retry after a lost reply gets the bookmark it already made
+      const clientId = cleanClientId(req.body.clientId);
+      if (clientId) {
+        const existing = await collection.findOne({userEmail, clientId}, {projection: {_id: 1, icon: 1, hasThumb: 1}});
+        if (existing) return res.status(200).json({success: true, id: existing._id, icon: existing.icon ?? '', hasThumb: !!existing.hasThumb});
+      }
 
       // A bookmark can also be a document kept in Google Drive (downloaded from the bookmarks list)
       const {kind, driveFileId, fileName, mimeType, size} = req.body;
@@ -62,6 +69,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         cover: cleanCover(req.body.cover),
         siteName: cleanText(req.body.siteName, 120),
         sectionId: cleanSectionId(req.body.sectionId),
+        ...(clientId ? {clientId} : {}),
         ...(isImage ? {kind: 'image', width: Number(req.body.width) || 0, height: Number(req.body.height) || 0} : {}),
         ...(thumb ? {thumb, hasThumb: true} : {}),
         ...(isFile
