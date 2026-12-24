@@ -891,6 +891,48 @@ export async function getTxn(userEmail: string, id: string): Promise<Txn | null>
   return d ? toTxn(d) : null;
 }
 
+/* ─── Importing a history ─────────────────────────────────────────────── */
+
+/** Every trade of the user's in these symbols, any portfolio. */
+export async function userTxnsFor(userEmail: string, symbols: string[]): Promise<Txn[]> {
+  if (!symbols.length) return [];
+  return (await (await col('stock_txns')).find({userEmail, symbol: {$in: symbols}}).toArray()).map(toTxn);
+}
+
+/** Which of these import keys are already stored (a row imported before). */
+export async function importedKeys(userEmail: string, keys: string[]): Promise<Set<string>> {
+  if (!keys.length) return new Set();
+  const rows = await (await col('stock_txns')).find({userEmail, importKey: {$in: keys}}, {projection: {importKey: 1}}).toArray();
+  return new Set(rows.map(r => r.importKey as string));
+}
+
+/** Saves imported trades (already checked) and follows their symbols. */
+export async function importTrades(
+  userEmail: string,
+  trades: {importKey: string; symbol: string; name: string; type: TxnType; quantity: number; price: number; fees: number; date: string; account: string; notes: string}[],
+): Promise<number> {
+  if (!trades.length) return 0;
+  const names = new Map<string, string>();
+  for (const t of trades) if (!names.has(t.symbol)) names.set(t.symbol, t.name);
+  for (const [symbol, name] of Array.from(names)) await follow(userEmail, symbol, name || undefined);
+  const now = new Date();
+  const docs = trades.map(t => ({
+    symbol: t.symbol,
+    type: t.type,
+    quantity: t.quantity,
+    price: t.price,
+    fees: t.fees,
+    date: t.date,
+    account: t.account,
+    notes: t.notes,
+    importKey: t.importKey,
+    userEmail,
+    createdAt: now,
+  }));
+  const r = await (await col('stock_txns')).insertMany(docs);
+  return r.insertedCount;
+}
+
 /** Whether we already store a price for this symbol */
 export async function hasQuote(symbol: string) {
   const s = await (await col('stock_symbols')).findOne({symbol}, {projection: {quote: 1}});
