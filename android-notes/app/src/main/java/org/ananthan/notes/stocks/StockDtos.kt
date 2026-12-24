@@ -32,6 +32,15 @@ data class Txn(val id: String, val symbol: String, val type: String, val quantit
 data class TxnInput(val symbol: String, val type: String, val quantity: Double, val price: Double, val fees: Double,
                     val date: String, val account: String = "", val notes: String = "")
 
+/** What /api/stocks/import found in a file (preview) or added. */
+@Serializable
+data class ImportResult(val toAdd: Int = 0, val alreadyImported: Int = 0, val portfolios: Map<String, Int> = emptyMap(),
+                        val problems: List<String> = emptyList(), val added: Int = 0, val trades: List<ImportedTrade> = emptyList())
+
+@Serializable
+data class ImportedTrade(val symbol: String, val type: String, val quantity: Double = 0.0, val price: Double = 0.0, val fees: Double = 0.0,
+                         val date: String, val account: String = "")
+
 @Serializable
 data class StockAlert(val id: String, val direction: String, val price: Double, val createdAt: String = "",
                       val triggeredAt: String? = null, val triggeredPrice: Double? = null, val seen: Boolean? = null) {

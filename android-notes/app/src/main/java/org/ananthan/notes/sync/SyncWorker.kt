@@ -29,9 +29,11 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val tasks = container.taskSync.syncAll() // after notes, so links to new pages have their website ids
         val files = container.attachments.syncAll() // after both, so files on new tasks and pages know where to go
         val parked = container.remember.sync()
+        val contacts = container.records.sync(org.ananthan.notes.records.RecordKind.Contact, container.api.contacts)
+        val bookmarks = container.records.sync(org.ananthan.notes.records.RecordKind.Bookmark, container.api.bookmarks)
         container.syncEvents.tryEmit(report)
         phoneCopyMessage(report.phoneCopies)?.let { notify(applicationContext, it) }
-        return resultFor(report.copy(offline = report.offline || tasks.offline || files.offline || parked.offline))
+        return resultFor(report.copy(offline = report.offline || tasks.offline || files.offline || parked.offline || contacts.offline || bookmarks.offline))
     }
 
     companion object {

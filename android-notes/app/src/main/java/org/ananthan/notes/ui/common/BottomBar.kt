@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.PermContactCalendar
 import androidx.compose.material.icons.outlined.ShowChart
 import androidx.compose.material.icons.outlined.Spa
 import androidx.compose.material.icons.outlined.TaskAlt
@@ -33,10 +35,12 @@ enum class Tab(val route: String, val label: String, val icon: ImageVector) {
     Tasks("tasks", "Tasks", Icons.Outlined.TaskAlt),
     Remember("remember", "Remember", Icons.Outlined.Lightbulb),
     Home("home", "Notes", Icons.Outlined.Spa),
+    Contacts("contacts", "Contacts", Icons.Outlined.PermContactCalendar),
+    Bookmarks("bookmarks", "Bookmarks", Icons.Outlined.BookmarkBorder),
     Stocks("stocks", "Stocks", Icons.Outlined.ShowChart),
 }
 
-/** Slim white tab bar (56dp, against Android's usual 80dp) with a hairline top; the current tab is terracotta. */
+/** Slim white tab bar (56dp, against Android's usual 80dp) with a hairline top; the current tab is terracotta. Six tabs fit a 360dp phone. */
 @Composable
 fun BottomBar(current: Tab?, badges: Map<Tab, Int> = emptyMap(), onSelect: (Tab) -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest) {
@@ -56,8 +60,8 @@ fun BottomBar(current: Tab?, badges: Map<Tab, Int> = emptyMap(), onSelect: (Tab)
                                 Text(if (badge > 99) "99+" else "$badge")
                             }
                         }) { Icon(tab.icon, null, Modifier.size(22.dp), tint = color) }
-                        Text(tab.label.uppercase(), color = color, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.8.sp),
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold, modifier = Modifier.padding(top = 3.dp))
+                        Text(tab.label.uppercase(), color = color, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.4.sp),
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 3.dp))
                     }
                 }
             }

@@ -66,4 +66,44 @@ class StocksShots : ScreenShots() {
         val chart = (0 until 120).map { i -> start.plusDays(60L + i).toString() to (205 + i * 0.35 + 9 * sin(i / 7.0)) }
         StockDetailScreen(StockDetailUi("AAPL", d, position(txns, q), "6M", chart, loading = false), StockDetailActions())
     }
+
+    // Portfolios, gain/loss and trades (made-up trades)
+    private val trades = listOf(
+        Txn("p1", "GOOG.NE", "buy", 100.0, 12.10, 4.50, "2023-03-01", "RRSP"),
+        Txn("p2", "GOOG.NE", "sell", 50.0, 19.40, 4.50, "2023-10-02", "RRSP"),
+        Txn("p3", "TSLA.NE", "buy", 150.0, 21.00, 4.50, "2023-10-02", "RRSP"),
+        Txn("p4", "TSLA.NE", "sell", 150.0, 17.20, 4.50, "2024-04-01", "RRSP"),
+        Txn("p5", "MSFT.TO", "buy", 150.0, 28.10, 5.00, "2024-05-01", "TFSA"),
+        Txn("p6", "NVDA.TO", "buy", 220.0, 24.80, 5.00, "2024-08-05", "TFSA"),
+        Txn("p7", "MSFT.TO", "sell", 50.0, 37.00, 5.00, "2026-11-02", "TFSA"),
+        Txn("p8", "ADBE", "buy", 4.0, 450.00, 5.00, "2023-07-03", "RRSP"),
+        Txn("p9", "ADBE", "sell", 4.0, 462.00, 5.00, "2023-07-17", "RRSP"),
+    )
+    private val gainHistory = (0 until 300).map { i ->
+        val g = -900 + i * 14.0 + 1600 * sin(i / 17.0) - (if (i in 90..150) 2200 else 0)
+        HistoryPoint(LocalDate.parse("2023-03-01").plusDays(i * 4L).toString(), 9000 + g, 9000.0, g)
+    }
+    private val pf = ui.copy(portfolios = listOf("TFSA", "RRSP"), portfolio = null, chart = "gain", history = gainHistory,
+        trades = trades.sortedByDescending { it.date }, allTrades = trades,
+        quotes = mapOf("MSFT.TO" to Quote(c = 38.2), "NVDA.TO" to Quote(c = 41.5), "GOOG.NE" to Quote(c = 47.1)),
+        names = mapOf("MSFT.TO" to "Microsoft CDR", "NVDA.TO" to "NVIDIA CDR", "GOOG.NE" to "Alphabet CDR"))
+
+    @Test fun portfolioGain() = shot("stocks-gain") {
+        Scaffold(bottomBar = { BottomBar(Tab.Stocks) {} }) { p -> Box(Modifier.padding(p)) { StocksScreen(pf.copy(alerts = emptyList()), StocksActions()) } }
+    }
+    @Test fun portfolioTfsa() = shot("stocks-tfsa") {
+        Scaffold(bottomBar = { BottomBar(Tab.Stocks) {} }) { p -> Box(Modifier.padding(p)) { StocksScreen(pf.copy(alerts = emptyList(), portfolio = "TFSA", chart = "value"), StocksActions()) } }
+    }
+    @Test fun tradesList() = shot("trades") { org.ananthan.notes.ui.stocks.TradesScreen(pf, org.ananthan.notes.ui.stocks.TradesActions()) }
+    @Test fun tradeDetail() = shot("trade-detail") {
+        org.ananthan.notes.ui.stocks.TradeDetailSheet(trades[6], trades, Quote(c = 38.2), "Microsoft CDR", {}, {}, {})
+    }
+    @Test fun tradeEdit() = shot("trade-edit") {
+        org.ananthan.notes.ui.stocks.TradeEditor(trades[4], "MSFT.TO", emptyList(), listOf("TFSA", "RRSP"), null, {}, {})
+    }
+    @Test fun importPreview() = shot("import-preview") {
+        org.ananthan.notes.ui.stocks.ImportSheet(org.ananthan.notes.stocks.ImportResult(toAdd = 65, portfolios = mapOf("TFSA" to 40, "RRSP" to 25),
+            trades = trades.map { org.ananthan.notes.stocks.ImportedTrade(it.symbol, it.type, it.quantity, it.price, it.fees, it.date, it.account) },
+            problems = listOf("Row 14: “Dividend” trades aren’t imported.")), busy = false, onConfirm = {}, onCancel = {})
+    }
 }

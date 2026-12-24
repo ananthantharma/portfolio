@@ -78,6 +78,8 @@ class AppContainer(val app: Application, val prefs: DataStore<Preferences>) {
     val remember by lazy { org.ananthan.notes.remember.RememberRepository(db, File(app.filesDir, "remember"), api) }
     /** Text or a picture shared into the app, waiting to become a task. */
     val shared = MutableStateFlow<org.ananthan.notes.ui.tasks.SharedCapture?>(null)
+    val records by lazy { org.ananthan.notes.records.RecordsRepository(db) }
+    val webIcons by lazy { org.ananthan.notes.records.WebIcons(File(app.cacheDir, "icons"), http) }
     val stocks by lazy { org.ananthan.notes.stocks.StocksRepository(File(app.filesDir, "stocks"), api) }
     /** Results of background syncs, for in-app messages (phone copies, problems). */
     val syncEvents = MutableSharedFlow<SyncReport>(extraBufferCapacity = 4)

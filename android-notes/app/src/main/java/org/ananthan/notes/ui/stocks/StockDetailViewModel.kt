@@ -60,6 +60,7 @@ class StockDetailViewModel(
 
     fun addTrade(input: TxnInput) = act { repo.addTrade(input) }
     fun deleteTrade(id: String) = act { repo.deleteTrade(id) }
+    fun editTrade(id: String, input: TxnInput) = act { repo.editTrade(id, input) }
     fun addAlert(direction: String, price: Double) = act { repo.addAlert(symbol, direction, price) }
     fun deleteAlert(id: String) = act { repo.changeAlert(symbol, id, "delete") }
     fun follow() = act { repo.follow(symbol, _state.value.detail?.profile?.name) }

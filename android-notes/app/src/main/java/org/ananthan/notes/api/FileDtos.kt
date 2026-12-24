@@ -40,6 +40,9 @@ data class PageFileDto(
 )
 
 @Serializable internal data class ImagePart(val data: String, val mimeType: String)
+/** The website's /api/gemini/generate reply. */
+@Serializable internal data class GeminiText(val text: String? = null)
+
 @Serializable internal data class CaptureBody(val text: String? = null, val image: ImagePart? = null)
 @Serializable internal data class DriveStartBody(val action: String = "initiate", val name: String, val type: String, val folderName: String, val size: Long)
 @Serializable internal data class DriveStartReply(val uploadUrl: String? = null, val error: String? = null)

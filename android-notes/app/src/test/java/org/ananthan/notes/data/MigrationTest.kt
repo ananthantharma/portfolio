@@ -62,4 +62,14 @@ class MigrationTest {
         assertEquals("Call the plumber", db.parked().get("R1")!!.text)
         db.close()
     }
+
+    @Test fun upgradeFromVersion3AddsContactsAndBookmarks() = runBlocking {
+        val file = ctx.getDatabasePath("migrate-test-3.db").also { it.parentFile!!.mkdirs(); it.delete() }
+        createVersion(file, 3)
+        val db = Room.databaseBuilder(ctx, NotesDb::class.java, file.absolutePath).addMigrations(*NotesDb.MIGRATIONS).allowMainThreadQueries().build()
+        assertEquals("Keep me", db.tasks().get("T1")!!.title)
+        db.records().put(org.ananthan.notes.records.RecordEntity("C1", "contact", null, "{}", updatedAt = 1))
+        assertEquals("contact", db.records().get("C1")!!.kind)
+        db.close()
+    }
 }

@@ -15,7 +15,9 @@ interface RouteParams {
 
 // Fields the client may never set on update; `$`-prefixed keys are dropped too so a body like
 // {"$set": {"userEmail": ...}} can't be used as a raw Mongo operator to bypass this.
-const PROTECTED_FIELDS = new Set(['_id', 'userEmail']);
+const PROTECTED_FIELDS = new Set(['_id', 'userEmail', 'clientId', 'createdAt', 'updatedAt', '__v']);
+/** Must always have a value; every other field is removed when sent empty (null or ""). */
+const REQUIRED = new Set(['name', 'company']);
 
 export async function PUT(req: Request, {params}: RouteParams) {
   try {
@@ -29,9 +31,10 @@ export async function PUT(req: Request, {params}: RouteParams) {
       return NextResponse.json({success: false, error: 'Invalid request body'}, {status: 400});
     }
 
-    const update = Object.fromEntries(
-      Object.entries(body).filter(([key]) => !PROTECTED_FIELDS.has(key) && !key.startsWith('$')),
-    );
+    const allowed = Object.entries(body).filter(([key]) => !PROTECTED_FIELDS.has(key) && !key.startsWith('$'));
+    const empty = (v: unknown) => v === null || v === '';
+    const update = Object.fromEntries(allowed.filter(([k, v]) => !empty(v) || REQUIRED.has(k)));
+    const unset = Object.fromEntries(allowed.filter(([k, v]) => empty(v) && !REQUIRED.has(k)).map(([k]) => [k, '']));
 
     await dbConnect();
     const {id} = params;
@@ -40,7 +43,7 @@ export async function PUT(req: Request, {params}: RouteParams) {
 
     const updatedContact = await Contact.findOneAndUpdate(
       {_id: id, userEmail: session.user.email},
-      {$set: update},
+      {$set: update, ...(Object.keys(unset).length ? {$unset: unset} : {})},
       {new: true, runValidators: true},
     );
 

@@ -42,6 +42,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -77,12 +80,20 @@ data class StocksActions(
     val onSearch: (String) -> Unit = {},
     val onAdd: (SearchResult) -> Unit = {},
     val onMessageShown: () -> Unit = {},
+    val onPortfolio: (String?) -> Unit = {},
+    val onChart: (String) -> Unit = {},
+    val onAllTrades: () -> Unit = {},
+    val onEditTrade: (String, org.ananthan.notes.stocks.TxnInput) -> Unit = { _, _ -> },
+    val onDeleteTrade: (String) -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StocksScreen(ui: StocksUi, actions: StocksActions) {
     var adding by rememberSaveable { mutableStateOf(false) }
+    var showingTrade by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingTrade by rememberSaveable { mutableStateOf<String?>(null) }
+    var deletingTrade by remember { mutableStateOf<org.ananthan.notes.stocks.Txn?>(null) }
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(ui.message) { ui.message?.let { snack.showSnackbar(it); actions.onMessageShown() } }
 
@@ -108,6 +119,7 @@ fun StocksScreen(ui: StocksUi, actions: StocksActions) {
                     }
                     StocksStatus.Ready -> {
                         items(ui.alerts, key = { "a-${it.symbol}-${it.alert.id}" }) { a -> AlertCard(a, ui, actions) }
+                        item { PortfolioChips(ui.portfolios, ui.portfolio, actions.onPortfolio, Modifier.padding(top = 12.dp)) }
                         item { Portfolio(ui, actions) }
                         if (ui.holdings.isNotEmpty()) {
                             item { GroupHeader("Holdings") }
@@ -117,6 +129,17 @@ fun StocksScreen(ui: StocksUi, actions: StocksActions) {
                                         Text(money(r.position.value, currency = ui.display), style = MaterialTheme.typography.titleSmall)
                                         ChangeText(r.position.gain, r.position.gainPct.takeIf { r.position.cost > 0 }, ui.display)
                                     }
+                                }
+                            }
+                        }
+                        item { GroupHeader("Recent trades", action = if (ui.trades.isEmpty()) "Add or import" else "All ${ui.trades.size}", onAction = actions.onAllTrades) }
+                        if (ui.trades.isEmpty()) item {
+                            Text("Record buys and sells to see your gains, or import a history from another app.", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else item {
+                            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
+                                    ui.trades.take(4).forEach { t -> TradeRow(t, showSymbol = true) { showingTrade = t.id } }
                                 }
                             }
                         }
@@ -138,6 +161,14 @@ fun StocksScreen(ui: StocksUi, actions: StocksActions) {
         }
     }
     if (adding) AddStockSheet(ui, actions, onDismiss = { adding = false; actions.onSearch("") })
+    ui.allTrades.firstOrNull { it.id == showingTrade }?.let { t ->
+        TradeDetailSheet(t, ui.allTrades, ui.quotes[t.symbol], ui.names[t.symbol], onEdit = { showingTrade = null; editingTrade = t.id },
+            onDelete = { showingTrade = null; deletingTrade = t }, onDismiss = { showingTrade = null })
+    }
+    ui.allTrades.firstOrNull { it.id == editingTrade }?.let { t ->
+        TradeEditor(t, t.symbol, emptyList(), ui.portfolios, null, onDismiss = { editingTrade = null }) { actions.onEditTrade(t.id, it); editingTrade = null }
+    }
+    deletingTrade?.let { t -> ConfirmDeleteTrade(t, onDelete = { actions.onDeleteTrade(t.id); deletingTrade = null }, onKeep = { deletingTrade = null }) }
 }
 
 @Composable
@@ -178,10 +209,10 @@ private fun Portfolio(ui: StocksUi, actions: StocksActions) {
     val t = ui.totals ?: return
     if (ui.holdings.isEmpty() && t.realized == 0.0 && t.dividends == 0.0) return
     Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)), modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) {
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)), modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
         Column(Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("PORTFOLIO VALUE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                Text((ui.portfolio?.let(::portfolioLabel)?.uppercase() ?: "PORTFOLIO") + " VALUE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                 CurrencySwitch(ui.display, actions.onDisplay)
             }
             Text(money(t.value, currency = ui.display), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Light)
@@ -189,8 +220,20 @@ private fun Portfolio(ui: StocksUi, actions: StocksActions) {
                 ChangeText(t.dayChange, t.dayChangePct, ui.display)
                 Text(" today", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Spacer(Modifier.height(12.dp))
-            LineChart(ui.history.map { it.date to it.value }, { money(it, currency = ui.display) },
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Total gain ", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(money(t.totalReturn, sign = true, currency = ui.display), style = MaterialTheme.typography.labelLarge, color = gainColor(t.totalReturn))
+                Text("  held + sold + dividends", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+            }
+            Spacer(Modifier.height(10.dp))
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().height(36.dp)) {
+                listOf("gain" to "Gain / loss", "value" to "Value").forEachIndexed { i, (k, label) ->
+                    SegmentedButton(ui.chart == k, { actions.onChart(k) }, SegmentedButtonDefaults.itemShape(i, 2)) { Text(label, style = MaterialTheme.typography.labelMedium) }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            if (ui.chart == "gain") GainChart(ui.history.map { it.date to it.gain }, { money(it, currency = ui.display) }, height = 150.dp)
+            else LineChart(ui.history.map { it.date to it.value }, { money(it, currency = ui.display) },
                 second = ui.history.map { it.cost }, secondLabel = "invested", height = 150.dp)
             RangeChips(ui.range, actions.onRange, Modifier.padding(top = 8.dp))
             Spacer(Modifier.height(8.dp))

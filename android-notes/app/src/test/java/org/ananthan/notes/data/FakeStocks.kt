@@ -64,7 +64,22 @@ class FakeStocks : StocksRemote {
     override suspend fun addTrade(input: TxnInput): Txn {
         gate()
         tradeError?.let { throw ApiException(400, it) }
-        return Txn("X${n++}", input.symbol, input.type, input.quantity, input.price, input.fees, input.date).also { trades += it }
+        return Txn("X${n++}", input.symbol, input.type, input.quantity, input.price, input.fees, input.date, input.account, input.notes).also { trades += it }
+    }
+    val edits = mutableListOf<Pair<String, TxnInput>>()
+    override suspend fun editTrade(id: String, input: TxnInput) {
+        gate(); tradeError?.let { throw ApiException(400, it) }
+        edits += id to input
+        val i = trades.indexOfFirst { it.id == id }
+        trades[i] = trades[i].copy(type = input.type, quantity = input.quantity, price = input.price, fees = input.fees, date = input.date, account = input.account, notes = input.notes)
+    }
+    val imports = mutableListOf<Pair<String, Boolean>>()
+    override suspend fun importTrades(csv: String, preview: Boolean): org.ananthan.notes.stocks.ImportResult {
+        gate(); imports += csv to preview
+        val r = org.ananthan.notes.stocks.ImportResult(toAdd = 2, alreadyImported = 0, portfolios = mapOf("TFSA" to 2), problems = listOf("Row 9: “Dividend” trades aren’t imported."),
+            added = if (preview) 0 else 2)
+        if (!preview) { trades += Txn("I1", "MSFT", "buy", 1.0, 300.0, date = "2025-01-02", account = "TFSA"); trades += Txn("I2", "MSFT", "sell", 1.0, 350.0, date = "2025-06-02", account = "TFSA") }
+        return r
     }
     override suspend fun deleteTrade(id: String) { gate(); trades.removeAll { it.id == id } }
     override suspend fun addAlert(symbol: String, direction: String, price: Double) {

@@ -42,6 +42,9 @@ class StocksRepository(
     suspend fun unfollow(symbol: String, withTrades: Boolean) { remote.unfollow(symbol, withTrades); load() }
     suspend fun addTrade(input: TxnInput) { remote.addTrade(input); load() }
     suspend fun deleteTrade(id: String) { remote.deleteTrade(id); load() }
+    suspend fun editTrade(id: String, input: TxnInput) { remote.editTrade(id, input); load() }
+    suspend fun previewImport(csv: String): ImportResult = remote.importTrades(csv, preview = true)
+    suspend fun import(csv: String): ImportResult = remote.importTrades(csv, preview = false).also { load() }
     suspend fun addAlert(symbol: String, direction: String, price: Double) { remote.addAlert(symbol, direction, price); load() }
     suspend fun changeAlert(symbol: String, id: String, action: String) { remote.changeAlert(symbol, id, action); load() }
 

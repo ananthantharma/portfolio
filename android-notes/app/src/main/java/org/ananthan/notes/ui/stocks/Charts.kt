@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -118,4 +119,52 @@ fun LineChart(
     }
 }
 
-private fun day(d: String) = runCatching { LocalDate.parse(d).format(DateTimeFormatter.ofPattern("d MMM yyyy")) }.getOrDefault(d)
+/**
+ * Total gain over time, around a zero line: above it is shaded green (up overall), below it red. Drag or
+ * tap to read a day. [format] writes an amount.
+ */
+@Composable
+fun GainChart(points: List<Pair<String, Double>>, format: (Double) -> String, modifier: Modifier = Modifier, height: Dp = 170.dp) {
+    var pick by remember(points) { mutableStateOf<Int?>(null) }
+    val up = gainColor(1.0); val down = gainColor(-1.0)
+    val muted = MaterialTheme.colorScheme.outline
+    val grid = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+    Column(modifier.fillMaxWidth()) {
+        val shown = pick?.let { points.getOrNull(it) } ?: points.lastOrNull()
+        Text(shown?.let { (d, v) -> "${day(d)} · ${if (v >= 0) "up" else "down"} ${format(kotlin.math.abs(v))}" } ?: " ",
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (points.size < 2) {
+            Box(Modifier.fillMaxWidth().height(height)) {
+                Text("Not enough history for this range yet.", style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.padding(top = 40.dp))
+            }
+            return@Column
+        }
+        Canvas(Modifier.fillMaxWidth().height(height).padding(top = 8.dp)
+            .semantics { contentDescription = "Gain and loss from ${day(points.first().first)} to ${day(points.last().first)}" }
+            .pointerInput(points) {
+                fun at(x: Float) = ((x / size.width) * (points.size - 1)).toInt().coerceIn(0, points.size - 1)
+                detectDragGestures(onDragEnd = { pick = null }, onDragCancel = { pick = null }) { change, _ -> pick = at(change.position.x) }
+            }
+            .pointerInput(points) { detectTapGestures(onPress = { o -> pick = ((o.x / size.width) * (points.size - 1)).toInt().coerceIn(0, points.size - 1); tryAwaitRelease(); pick = null }) },
+        ) {
+            val values = points.map { it.second }
+            val lo = minOf(values.min(), 0.0); val hi = maxOf(values.max(), 0.0); val span = (hi - lo).takeIf { it > 0 } ?: 1.0
+            fun x(i: Int) = size.width * i / (points.size - 1)
+            fun y(v: Double) = size.height * (1 - ((v - lo) / span)).toFloat() * 0.92f + size.height * 0.04f
+            val zero = y(0.0)
+            for (k in 0..3) { val gy = size.height * k / 3; drawLine(grid, Offset(0f, gy), Offset(size.width, gy), 1f) }
+            val line = Path(); val area = Path()
+            values.forEachIndexed { i, v -> if (i == 0) { line.moveTo(x(i), y(v)); area.moveTo(x(i), zero); area.lineTo(x(i), y(v)) } else { line.lineTo(x(i), y(v)); area.lineTo(x(i), y(v)) } }
+            area.lineTo(size.width, zero); area.close()
+            // Green above the zero line, red below it
+            clipRect(bottom = zero) { drawPath(area, up.copy(alpha = 0.22f)); drawPath(line, up, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)) }
+            clipRect(top = zero) { drawPath(area, down.copy(alpha = 0.22f)); drawPath(line, down, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)) }
+            drawLine(muted, Offset(0f, zero), Offset(size.width, zero), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f)))
+            pick?.let { i ->
+                drawLine(muted, Offset(x(i), 0f), Offset(x(i), size.height), 1.dp.toPx())
+                drawCircle(if (values[i] >= 0) up else down, 5.dp.toPx(), Offset(x(i), y(values[i])))
+            }
+        }
+    }
+}
+
