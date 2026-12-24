@@ -253,6 +253,7 @@ fun NotesNav(c: AppContainer, onSignIn: () -> Unit, extra: ExtraScreens, nav: Na
             org.ananthan.notes.ui.records.ContactsScreen(ui, org.ananthan.notes.ui.records.ContactActions(
                 onSearch = vm::search, onCreate = { vm.create(it) }, onUpdate = { id, ch -> vm.update(id, ch) }, onDelete = { vm.delete(it) },
                 onUndo = { vm.undo() }, onUndoShown = vm::undoShown, onNoticeShown = vm::noticeShown, onRefresh = { vm.refresh() },
+                onRead = { text, image -> c.api.readContact(text, image?.bytes, image?.mime) },
             ))
         }
         composable(Routes.BOOKMARKS) {

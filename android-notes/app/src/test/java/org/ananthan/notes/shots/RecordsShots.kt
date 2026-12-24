@@ -45,6 +45,7 @@ class RecordsShots : ScreenShots() {
     @Test fun contactOpen() = shot("contact-open") { Bar(Tab.Contacts) { ContactsScreen(RecordsUi(people, people), ContactActions(), startWith = "1") } }
     @Test fun bookmarks() = shot("bookmarks") { Bar(Tab.Bookmarks) { BookmarksScreen(RecordsUi(links, links), BookmarkActions()) } }
     @Test fun bookmarkAdd() = shot("bookmark-add") { Bar(Tab.Bookmarks) { BookmarksScreen(RecordsUi(links, links), BookmarkActions(), startAdding = true) } }
+    @Test fun contactGemini() = shot("contact-gemini") { Bar(Tab.Contacts) { ContactsScreen(RecordsUi(people, people), ContactActions(), startReading = true) } }
     @Test fun contactsDark() = shot("contacts-dark", dark = true) { Bar(Tab.Contacts) { ContactsScreen(RecordsUi(people, people), ContactActions()) } }
     @Config(qualifiers = "w360dp-h760dp-xxhdpi")
     @Test fun narrowBar() = shot("bar-360") { Bar(Tab.Bookmarks) { BookmarksScreen(RecordsUi(links, links), BookmarkActions()) } }

@@ -46,6 +46,8 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -89,23 +91,11 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import org.ananthan.notes.records.CONTACT_DEPARTMENTS
+import org.ananthan.notes.records.CONTACT_POSITIONS
 import org.ananthan.notes.records.Rec
 import org.ananthan.notes.records.str
 import org.ananthan.notes.ui.common.accentFor
-
-/** The website's choices (src/lib/contact-constants.ts): the website refuses any other value. */
-val CONTACT_POSITIONS = listOf(
-    "C-Suite / Executive", "Vice President (VP)", "Director", "Manager", "Senior / Lead",
-    "Individual Contributor / Specialist", "Entry Level / Associate", "Intern / Trainee", "Consultant / Freelance",
-)
-val CONTACT_DEPARTMENTS = listOf(
-    "Cloud & Platform Operations", "Commercial & Finance", "Cyber Security (IT/OT)", "Digital Systems / AI", "Enterprise Architecture",
-    "Finance & Capital Accounting", "Governance & Legal", "Human Resources (Onboarding/Offboarding)",
-    "Information Management (Data Privacy/Disposal)", "Infrastructure & Field Support", "Internal Audit", "IT & Technical Operations",
-    "Legal & Contract Management", "Nuclear & Regulatory", "Nuclear (Operations)", "Nuclear Safety & Regulatory Compliance",
-    "Original Equipment Manufacturers (OEMs)", "Privacy", "Project Management (Capital Projects)", "Reporting & Data Analytics",
-    "Strategic Sourcing / Procurement", "Tax", "Value-Added Resellers (VARs)",
-)
 
 data class ContactActions(
     val onSearch: (String) -> Unit = {},
@@ -116,6 +106,8 @@ data class ContactActions(
     val onUndoShown: () -> Unit = {},
     val onNoticeShown: () -> Unit = {},
     val onRefresh: () -> Unit = {},
+    /** Gemini reads a contact from pasted text and/or a picture; throws when it finds none. */
+    val onRead: suspend (String?, org.ananthan.notes.ui.tasks.CapturedImage?) -> JsonObject = { _, _ -> throw org.ananthan.notes.api.ApiException(422, "Couldn’t find contact details in that.") },
 )
 
 /** How the list sorts and what search looks through. */
@@ -124,13 +116,15 @@ fun contactSearch(f: JsonObject) = listOf("name", "company", "position", "depart
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ContactsScreen(ui: RecordsUi, a: ContactActions, startWith: String? = null) {
+fun ContactsScreen(ui: RecordsUi, a: ContactActions, startWith: String? = null, startReading: Boolean = false) {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var type by rememberSaveable { mutableStateOf<String?>(null) }
     var showing by rememberSaveable { mutableStateOf(startWith) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) } // id, or "" for a new contact
     var refreshing by remember { mutableStateOf(false) }
+    var reading by rememberSaveable { mutableStateOf(startReading) }
+    var prefill by remember { mutableStateOf<JsonObject?>(null) }
 
     LaunchedEffect(ui.undo) {
         if (ui.undo == null) return@LaunchedEffect
@@ -144,8 +138,12 @@ fun ContactsScreen(ui: RecordsUi, a: ContactActions, startWith: String? = null) 
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
-            FloatingActionButton(onClick = { editing = "" }, containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary, shape = CircleShape) { Icon(Icons.Outlined.Add, "New contact") }
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SmallFloatingActionButton(onClick = { reading = true }, containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer, shape = CircleShape) { Icon(Icons.Outlined.AutoAwesome, "Add with Gemini") }
+                FloatingActionButton(onClick = { prefill = null; editing = "" }, containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary, shape = CircleShape) { Icon(Icons.Outlined.Add, "New contact") }
+            }
         },
     ) { pad ->
         PullToRefreshBox(refreshing, onRefresh = { refreshing = true; a.onRefresh(); scope.launch { kotlinx.coroutines.delay(900); refreshing = false } },
@@ -188,11 +186,12 @@ fun ContactsScreen(ui: RecordsUi, a: ContactActions, startWith: String? = null) 
     }
     editing?.let { id ->
         val rec = ui.all.firstOrNull { it.id == id }
-        ContactForm(rec, onDismiss = { editing = null }, onSave = { changes ->
+        ContactForm(rec, prefill = if (rec == null) prefill else null, onDismiss = { editing = null; prefill = null }, onSave = { changes ->
             if (rec == null) a.onCreate(JsonObject(changes.filterValues { it !is JsonNull })) else if (changes.isNotEmpty()) a.onUpdate(rec.id, changes)
-            editing = null
+            editing = null; prefill = null
         })
     }
+    if (reading) ContactCaptureSheet(a.onRead, onFound = { found -> reading = false; prefill = found; editing = "" }, onDismiss = { reading = false })
 }
 
 @Composable
@@ -296,10 +295,12 @@ internal fun Detail(label: String, value: String) {
 /** New contact ([rec] null) or edit. Saves only what changed; an emptied field is sent as null so the website removes it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ContactForm(rec: Rec?, onDismiss: () -> Unit, onSave: (JsonObject) -> Unit) {
+private fun ContactForm(rec: Rec?, prefill: JsonObject? = null, onDismiss: () -> Unit, onSave: (JsonObject) -> Unit) {
     val f = rec?.fields ?: JsonObject(emptyMap())
     val keys = listOf("name", "company", "phone", "email", "position", "department", "type", "notes")
-    val values = remember { keys.associateWith { k -> mutableStateOf(f.str(k) ?: if (k == "type") "External" else "") } }
+    // A new contact can start from what Gemini read; it's still checked here before saving
+    val start = prefill ?: f
+    val values = remember { keys.associateWith { k -> mutableStateOf(start.str(k) ?: if (k == "type") "External" else "") } }
     var tried by remember { mutableStateOf(false) }
     fun v(k: String) = values.getValue(k).value
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -307,7 +308,7 @@ private fun ContactForm(rec: Rec?, onDismiss: () -> Unit, onSave: (JsonObject) -
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).imePadding().navigationBarsPadding().padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (rec == null) "New contact" else "Edit contact", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Text(if (rec != null) "Edit contact" else if (prefill != null) "Check and save" else "New contact", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "Close") }
             }
             Field("Name *", values.getValue("name"), error = tried && v("name").isBlank())

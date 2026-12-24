@@ -49,6 +49,33 @@ class RecordsApiTest {
         assertEquals(JsonObject(mapOf("phone" to JsonPrimitive("222"), "position" to JsonNull)), body)
     }
 
+    @Test fun readContactSendsTheTextAndScreenshotToTheWebsitesGemini() = runTest {
+        reply(200, """{"text":"```json\n{\"name\":\"Priya Shah\",\"company\":\"Acme\",\"position\":\"director\"}\n```"}""")
+        val f = api.readContact("Priya Shah, Director at Acme", byteArrayOf(1, 2, 3), "image/jpeg")
+        assertEquals("Priya Shah", f.str("name")); assertEquals("Director", f.str("position"))
+        val (req, body) = sent()
+        assertEquals("POST", req.method); assertEquals("/api/gemini/generate", req.url.encodedPath)
+        assertEquals("GEMINI_SCOPED", body.str("apiKey"))
+        assertTrue(body.str("prompt")!!.contains("Priya Shah, Director at Acme"))
+        val att = (body["attachments"] as kotlinx.serialization.json.JsonArray).single().jsonObject
+        assertEquals("image", att.str("type")); assertEquals("image/jpeg", att.str("mimeType"))
+        assertEquals("data:image/jpeg;base64,AQID", att.str("content"))
+    }
+
+    @Test fun readContactWithNothingFoundSaysSo() = runTest {
+        reply(200, """{"text":"I can't see a person here."}""")
+        val e = runCatching { api.readContact("hello", null, null) }.exceptionOrNull()
+        assertTrue(e is ApiException && e.message!!.contains("Couldn’t find contact details"))
+        val (_, body) = sent()
+        assertTrue(body["attachments"] == null)
+    }
+
+    @Test fun readContactWithoutGeminiAccessSaysSo() = runTest {
+        reply(403, """{"error":"Access Denied: You do not have permission to use the managed Gemini API key."}""")
+        val e = runCatching { api.readContact("hello", null, null) }.exceptionOrNull()
+        assertTrue(e is ApiException && (e as ApiException).code == 403)
+    }
+
     @Test fun bookmarksUseThePlainShape() = runTest {
         reply(200, """{"bookmarks":[{"_id":"b1","title":"Docs","url":"https://x.test","category":"Work"}]}""")
         assertEquals("Docs", api.bookmarks.list().single().str("title"))

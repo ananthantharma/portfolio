@@ -5,6 +5,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.JsonObject
 import okhttp3.HttpUrl
 import okhttp3.MultipartBody
 import okhttp3.MediaType.Companion.toMediaType
@@ -156,6 +160,27 @@ class NotesApi(
     override suspend fun captureTask(text: String?, imageBase64: String?, mimeType: String?): DraftTask {
         val image = imageBase64?.let { ImagePart(it, mimeType ?: "image/jpeg") }
         return post("api/gemini/task-capture", json.encodeToString(CaptureBody.serializer(), CaptureBody(text?.takeIf { it.isNotBlank() }, image)), DraftTask.serializer())
+    }
+
+    /**
+     * Gemini reads a contact out of pasted text and/or a screenshot, through the website's own Gemini
+     * endpoint (the key stays on the website), with the website's prompt. Throws when nothing was found.
+     */
+    suspend fun readContact(text: String?, image: ByteArray?, mime: String?): JsonObject {
+        val body = buildJsonObject {
+            put("apiKey", "GEMINI_SCOPED")
+            put("model", "gemini-flash-latest")
+            put("prompt", org.ananthan.notes.records.contactPrompt(text))
+            if (image != null) put("attachments", kotlinx.serialization.json.buildJsonArray {
+                add(buildJsonObject {
+                    put("type", "image"); put("mimeType", mime ?: "image/jpeg")
+                    put("content", "data:${mime ?: "image/jpeg"};base64," + java.util.Base64.getEncoder().encodeToString(image))
+                })
+            })
+        }
+        val reply = plain(Request.Builder().url(url("api/gemini/generate")).post(body.toString().toRequestBody(jsonType)), GeminiText.serializer())
+        return org.ananthan.notes.records.parseContactReply(reply.text.orEmpty())
+            ?: throw ApiException(422, "Couldn’t find contact details in that. Try a signature block, a business card or a profile.")
     }
 
     override suspend fun startDriveUpload(name: String, type: String, size: Long, folder: DriveFolder): String {
