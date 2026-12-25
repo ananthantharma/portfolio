@@ -12,6 +12,7 @@ import NoteCategory from '@/models/NoteCategory';
 import NotePage from '@/models/NotePage';
 import NoteSection from '@/models/NoteSection';
 
+import {GREETING_TOOLS} from './greetingTools';
 import {idOf, KIND_LABEL, num, pick, profilePages, str, type Tool, ToolError} from './helpers';
 import {TASK_TOOLS} from './taskTools';
 import {escapeRegex, htmlToText, markdownToHtml, shortDate, snippetAround} from './text';
@@ -316,4 +317,5 @@ export const TOOLS: Tool[] = [
       return {text, summary: `"${query}": ${list.length}`};
     },
   },
+  ...GREETING_TOOLS,
 ];

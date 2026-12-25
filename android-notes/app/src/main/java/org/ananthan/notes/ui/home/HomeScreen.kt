@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Cake
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.LibraryBooks
@@ -73,6 +74,7 @@ data class HomeActions(
     val onRefresh: () -> Unit = {},
     val onStarred: () -> Unit = {},
     val onFlagged: () -> Unit = {},
+    val onGreetings: () -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -117,6 +119,7 @@ fun HomeScreen(ui: HomeUi, actions: HomeActions) {
                         ShortcutTile("Flagged", ui.flagged.size, Icons.Outlined.Flag, Paper.Coral, actions.onFlagged, Modifier.weight(1f))
                     }
                 }
+                full { GreetingsTile(actions.onGreetings) }
             }
         }
     }
@@ -192,6 +195,21 @@ private fun PageCarousel(pages: List<PageEntity>, onOpen: (String) -> Unit, note
     }
 }
 
+
+@Composable
+private fun GreetingsTile(onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)), modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Cake, null, tint = Paper.Sage, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text("GREETINGS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Birthday and holiday messages", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
 
 @Composable
 private fun ShortcutTile(label: String, count: Int, icon: ImageVector, tint: Color, onClick: () -> Unit, modifier: Modifier) {

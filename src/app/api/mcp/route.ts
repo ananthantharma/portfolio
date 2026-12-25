@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {NextResponse} from 'next/server';
 
+import {isGreetingsAdmin} from '@/lib/greetingsServer';
 import {originOf} from '@/lib/mcp/oauth';
 import {logCall, userForToken} from '@/lib/mcp/store';
 import {ToolError, TOOLS} from '@/lib/mcp/tools';
@@ -51,7 +52,7 @@ async function handle(msg: Msg, who: {userEmail: string; tokenId: string}) {
     case 'ping':
       return reply(id, {});
     case 'tools/list':
-      return reply(id, {tools: TOOLS.map(({run: _run, ...t}) => t)});
+      return reply(id, {tools: TOOLS.filter(t => !t.name.startsWith('greeting') || isGreetingsAdmin(who.userEmail)).map(({run: _run, ...t}) => t)});
     case 'tools/call': {
       const tool = TOOLS.find(t => t.name === params?.name);
       if (!tool) return failure(id, -32602, `Unknown tool: ${params?.name}`);

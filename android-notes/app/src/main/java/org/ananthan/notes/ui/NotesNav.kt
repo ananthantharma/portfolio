@@ -66,6 +66,7 @@ object Routes {
     const val CONTACTS = "contacts"
     const val BOOKMARKS = "bookmarks"
     const val INVOICES = "invoices"
+    const val GREETINGS = "greetings"
     fun notebook(id: String) = "notebook/${Uri.encode(id)}"
     fun section(id: String) = "section/${Uri.encode(id)}"
     fun page(id: String) = "page/${Uri.encode(id)}"
@@ -129,6 +130,7 @@ fun NotesNav(c: AppContainer, onSignIn: () -> Unit, extra: ExtraScreens, nav: Na
                 onRefresh = { vm.refresh(); c.requestSync() },
                 onStarred = { nav.navigate(Routes.list(PageList.Starred)) },
                 onFlagged = { nav.navigate(Routes.list(PageList.Flagged)) },
+                onGreetings = { nav.navigate(Routes.GREETINGS) },
             ))
         }
         composable("notebook/{id}", listOf(navArgument("id") { type = NavType.StringType })) { entry ->
@@ -255,6 +257,7 @@ fun NotesNav(c: AppContainer, onSignIn: () -> Unit, extra: ExtraScreens, nav: Na
                 onSearch = vm::search, onCreate = { vm.create(it) }, onUpdate = { id, ch -> vm.update(id, ch) }, onDelete = { vm.delete(it) },
                 onUndo = { vm.undo() }, onUndoShown = vm::undoShown, onNoticeShown = vm::noticeShown, onRefresh = { vm.refresh() },
                 onRead = { text, image -> c.api.readContact(text, image?.bytes, image?.mime) },
+                onGreetings = { nav.navigate(Routes.GREETINGS) },
             ))
         }
         composable(Routes.BOOKMARKS) {
@@ -295,6 +298,15 @@ fun NotesNav(c: AppContainer, onSignIn: () -> Unit, extra: ExtraScreens, nav: Na
                 onRetryUpload = vm::retryUpload, onCloseDraft = vm::closeDraft, onSave = vm::save, onDelete = vm::delete,
                 onMessageShown = vm::dismissMessage, thumb = vm::thumb, picture = vm::picture,
                 onOpenLink = { runCatching { uri.openUri(it) } },
+            ))
+        }
+        composable(Routes.GREETINGS) {
+            val vm = viewModel { org.ananthan.notes.ui.greetings.GreetingsViewModel(c.greetings) }
+            val ui by vm.state.collectAsStateWithLifecycle()
+            org.ananthan.notes.ui.greetings.GreetingsScreen(ui, org.ananthan.notes.ui.greetings.GreetingsActions(
+                onBack = { nav.popBackStack() }, onRefresh = vm::refresh, onPause = vm::setPaused, onSavePerson = vm::savePerson,
+                onRemove = vm::setRemoved, onTick = vm::tick, onTickAll = vm::tickAll, onSaveHoliday = vm::saveHoliday,
+                onDeleteHoliday = vm::deleteHoliday, onImport = vm::import, onMessageShown = vm::messageShown,
             ))
         }
         composable(Routes.TRADES) {

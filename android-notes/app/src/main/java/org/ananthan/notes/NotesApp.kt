@@ -82,6 +82,7 @@ class AppContainer(val app: Application, val prefs: DataStore<Preferences>) {
     val webIcons by lazy { org.ananthan.notes.records.WebIcons(File(app.cacheDir, "icons"), http) }
     val stocks by lazy { org.ananthan.notes.stocks.StocksRepository(File(app.filesDir, "stocks"), api) }
     val invoices by lazy { org.ananthan.notes.invoices.InvoicesRepository(File(app.filesDir, "invoices"), api, api) }
+    val greetings by lazy { org.ananthan.notes.greetings.GreetingsRepository(File(app.filesDir, "greetings"), api) }
     /** Results of background syncs, for in-app messages (phone copies, problems). */
     val syncEvents = MutableSharedFlow<SyncReport>(extraBufferCapacity = 4)
 

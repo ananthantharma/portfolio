@@ -31,6 +31,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Cake
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Close
@@ -106,6 +107,7 @@ data class ContactActions(
     val onUndoShown: () -> Unit = {},
     val onNoticeShown: () -> Unit = {},
     val onRefresh: () -> Unit = {},
+    val onGreetings: () -> Unit = {},
     /** Gemini reads a contact from pasted text and/or a picture; throws when it finds none. */
     val onRead: suspend (String?, org.ananthan.notes.ui.tasks.CapturedImage?) -> JsonObject = { _, _ -> throw org.ananthan.notes.api.ApiException(422, "Couldn’t find contact details in that.") },
 )
@@ -150,8 +152,13 @@ fun ContactsScreen(ui: RecordsUi, a: ContactActions, startWith: String? = null, 
             modifier = Modifier.padding(pad).fillMaxSize()) {
             LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 110.dp), modifier = Modifier.fillMaxSize()) {
                 item(key = "header") {
-                    ListHeader("PEOPLE YOU WORK WITH", "Contacts",
-                        if (ui.all.isEmpty()) "No contacts yet" else "${ui.all.size} on the phone and the website · swipe left to delete")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            ListHeader("PEOPLE YOU WORK WITH", "Contacts",
+                                if (ui.all.isEmpty()) "No contacts yet" else "${ui.all.size} on the phone and the website · swipe left to delete")
+                        }
+                        IconButton(onClick = a.onGreetings, modifier = Modifier.statusBarsPadding()) { Icon(Icons.Outlined.Cake, "Greetings", tint = MaterialTheme.colorScheme.primary) }
+                    }
                     SearchField(ui.query, "Search name, company, role…", a.onSearch)
                     Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(null to "All", "Internal" to "Internal", "External" to "External").forEach { (v, label) ->

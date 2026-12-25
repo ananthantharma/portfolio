@@ -95,7 +95,7 @@ class NotesApi(
     private val baseUrl: HttpUrl,
     private val client: OkHttpClient,
     private val cookie: () -> String?,
-) : NotesRemote, TasksRemote, StocksRemote, FilesRemote, RememberRemote, org.ananthan.notes.invoices.InvoicesRemote {
+) : NotesRemote, TasksRemote, StocksRemote, FilesRemote, RememberRemote, org.ananthan.notes.invoices.InvoicesRemote, org.ananthan.notes.greetings.GreetingsRemote {
     internal val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true; coerceInputValues = true }
     private val jsonType = "application/json".toMediaType()
 
@@ -426,6 +426,13 @@ class NotesApi(
         bytes(url("api/invoices/${seg(id)}/thumb").newBuilder().addQueryParameter("v", version).build())
 
     override suspend fun invoicePicture(id: String): ByteArray? = bytes(url("api/invoices/${seg(id)}/picture"))
+
+    // ── Greetings ───────────────────────────────────────────────────────────
+    override suspend fun greetings(): org.ananthan.notes.greetings.GreetingsState =
+        plain(Request.Builder().url(url("api/greetings")).get(), org.ananthan.notes.greetings.GreetingsState.serializer())
+
+    override suspend fun changeGreetings(change: JsonObject): org.ananthan.notes.greetings.GreetingsState =
+        json.decodeFromJsonElement(org.ananthan.notes.greetings.GreetingsState.serializer(), plainBody("api/greetings", "POST", change.toString()))
 
     private fun invoiceReply(reply: JsonElement) =
         json.decodeFromJsonElement(org.ananthan.notes.invoices.InvoiceDto.serializer(), (reply as kotlinx.serialization.json.JsonObject)["data"]!!)
