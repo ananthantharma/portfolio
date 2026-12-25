@@ -1,81 +1,45 @@
-export const dynamic = 'force-dynamic';
-/* eslint-disable simple-import-sort/imports */
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import {getServerSession} from 'next-auth';
+import {isValidObjectId} from 'mongoose';
 import {NextResponse} from 'next/server';
-import {authOptions} from '@/lib/auth';
-import Invoice from '@/models/Invoice';
-import dbConnect from '@/lib/dbConnect';
 
+import {cleanInvoice} from '@/lib/invoices';
+import {findInvoice, invoiceAccess} from '@/lib/invoicesServer';
+import Invoice from '@/models/Invoice';
+
+export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-export async function DELETE(_req: Request, {params}: {params: {id: string}}) {
-  try {
-    const session = await getServerSession(authOptions);
-    if (!session || !session.user?.email) {
-      return NextResponse.json({error: 'Unauthorized'}, {status: 401});
-    }
+type Ctx = {params: {id: string}};
+const notFound = () => NextResponse.json({success: false, error: 'Invoice not found.'}, {status: 404});
 
-    await dbConnect();
-
-    const SHARED_ACCESS_EMAILS = ['lankanprinze@gmail.com', 'saikantha@gmail.com'];
-    let query;
-
-    if (session.user.email && SHARED_ACCESS_EMAILS.includes(session.user.email)) {
-      query = {_id: params.id, userEmail: {$in: SHARED_ACCESS_EMAILS}};
-    } else {
-      query = {_id: params.id, userEmail: session.user.email};
-    }
-
-    // Ensure the invoice belongs to the user (or shared group)
-    const result = await Invoice.findOneAndDelete(query);
-
-    if (!result) {
-      return NextResponse.json({error: 'Invoice not found or unauthorized'}, {status: 404});
-    }
-
-    return NextResponse.json({message: 'Invoice deleted successfully'});
-  } catch (error: any) {
-    console.error('Error deleting invoice:', error);
-    return NextResponse.json({error: error.message || 'Failed to delete invoice'}, {status: 500});
-  }
+/** One invoice's details, without its pictures. */
+export async function GET(_req: Request, {params}: Ctx) {
+  const access = await invoiceAccess();
+  if (access.error) return access.error;
+  const doc = await findInvoice(params.id, access.scope);
+  return doc ? NextResponse.json({success: true, data: doc}) : notFound();
 }
 
-export async function PUT(req: Request, {params}: {params: {id: string}}) {
-  try {
-    const session = await getServerSession(authOptions);
-    if (!session || !session.user?.email) {
-      return NextResponse.json({error: 'Unauthorized'}, {status: 401});
-    }
+/** An edit: only the fields sent change. */
+async function edit(req: Request, {params}: Ctx) {
+  const access = await invoiceAccess();
+  if (access.error) return access.error;
+  if (!isValidObjectId(params.id)) return notFound();
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== 'object') return NextResponse.json({success: false, error: 'Send the changes as JSON.'}, {status: 400});
+  const clean = cleanInvoice(body, {partial: true});
+  if ('error' in clean) return NextResponse.json({success: false, error: clean.error}, {status: 400});
+  const done = await Invoice.updateOne({_id: params.id, ...access.scope}, {$set: clean.value});
+  if (!done.matchedCount) return notFound();
+  return NextResponse.json({success: true, data: await findInvoice(params.id, access.scope)});
+}
+export const PUT = edit;
+export const PATCH = edit;
 
-    const body = await req.json();
-    await dbConnect();
-
-    // Prevent userEmail injection
-    delete body.userEmail;
-
-    const SHARED_ACCESS_EMAILS = ['lankanprinze@gmail.com', 'saikantha@gmail.com'];
-    let query;
-
-    if (session.user.email && SHARED_ACCESS_EMAILS.includes(session.user.email)) {
-      query = {_id: params.id, userEmail: {$in: SHARED_ACCESS_EMAILS}};
-    } else {
-      query = {_id: params.id, userEmail: session.user.email};
-    }
-
-    const result = await Invoice.findOneAndUpdate(
-      query,
-      {$set: body},
-      {new: true}, // Return updated document
-    );
-
-    if (!result) {
-      return NextResponse.json({error: 'Invoice not found or unauthorized'}, {status: 404});
-    }
-
-    return NextResponse.json({data: result});
-  } catch (error: any) {
-    console.error('Error updating invoice:', error);
-    return NextResponse.json({error: error.message || 'Failed to update invoice'}, {status: 500});
-  }
+/** Removes the invoice. Its picture stays in Google Drive. */
+export async function DELETE(_req: Request, {params}: Ctx) {
+  const access = await invoiceAccess();
+  if (access.error) return access.error;
+  if (!isValidObjectId(params.id)) return notFound();
+  const done = await Invoice.deleteOne({_id: params.id, ...access.scope});
+  return done.deletedCount ? NextResponse.json({success: true}) : notFound();
 }
