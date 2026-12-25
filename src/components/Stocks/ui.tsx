@@ -80,7 +80,7 @@ export function Segmented<T extends string>({options, value, onChange, size = 'm
 }
 
 /** Bottom sheet on phones, centred dialog on larger screens */
-export function Sheet({open, onClose, title, children}: {open: boolean; onClose: () => void; title: string; children: ReactNode}) {
+export function Sheet({open, onClose, title, children, wide}: {open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean}) {
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -101,7 +101,7 @@ export function Sheet({open, onClose, title, children}: {open: boolean; onClose:
       <button aria-label="Close" className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={onClose} tabIndex={-1} type="button" />
       <div
         ref={panel}
-        className="st-sheet relative max-h-[92svh] w-full overflow-y-auto rounded-t-3xl border border-slate-200 bg-white px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 shadow-2xl sm:max-w-md sm:rounded-3xl sm:pb-5">
+        className={`st-sheet relative max-h-[92svh] w-full overflow-y-auto rounded-t-3xl border border-slate-200 bg-white px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 shadow-2xl ${wide ? 'sm:max-w-3xl' : 'sm:max-w-md'} sm:rounded-3xl sm:pb-5`}>
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-900/10 sm:hidden" />
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="text-[17px] font-semibold text-slate-900">{title}</h2>
