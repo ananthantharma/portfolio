@@ -65,6 +65,7 @@ object Routes {
     const val REMEMBER = "remember"
     const val CONTACTS = "contacts"
     const val BOOKMARKS = "bookmarks"
+    const val INVOICES = "invoices"
     fun notebook(id: String) = "notebook/${Uri.encode(id)}"
     fun section(id: String) = "section/${Uri.encode(id)}"
     fun page(id: String) = "page/${Uri.encode(id)}"
@@ -282,6 +283,18 @@ fun NotesNav(c: AppContainer, onSignIn: () -> Unit, extra: ExtraScreens, nav: Na
                 onDismissAlert = vm::dismissAlert, onOpen = { nav.navigate(Routes.stock(it)) }, onSearch = vm::search, onAdd = vm::add,
                 onMessageShown = vm::messageShown, onPortfolio = vm::setPortfolio, onChart = vm::setChart,
                 onAllTrades = { nav.navigate(Routes.TRADES) }, onEditTrade = vm::editTrade, onDeleteTrade = vm::deleteTrade,
+            ))
+        }
+        composable(Routes.INVOICES) {
+            val vm = viewModel { org.ananthan.notes.ui.invoices.InvoicesViewModel(c.invoices) }
+            val ui by vm.state.collectAsStateWithLifecycle()
+            val uri = androidx.compose.ui.platform.LocalUriHandler.current
+            org.ananthan.notes.ui.invoices.InvoicesScreen(ui, org.ananthan.notes.ui.invoices.InvoicesActions(
+                onYear = vm::setYear, onQuery = vm::setQuery, onMore = vm::loadMore, onRefresh = vm::refresh,
+                onPicture = vm::addPicture, onManual = vm::startManual, onEditDraft = vm::editDraft, onSaveDraft = vm::saveDraft,
+                onRetryUpload = vm::retryUpload, onCloseDraft = vm::closeDraft, onSave = vm::save, onDelete = vm::delete,
+                onMessageShown = vm::dismissMessage, thumb = vm::thumb, picture = vm::picture,
+                onOpenLink = { runCatching { uri.openUri(it) } },
             ))
         }
         composable(Routes.TRADES) {

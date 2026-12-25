@@ -10,6 +10,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.JsonObject
 import okhttp3.HttpUrl
+import org.ananthan.notes.invoices.toBody
 import okhttp3.MultipartBody
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -94,7 +95,7 @@ class NotesApi(
     private val baseUrl: HttpUrl,
     private val client: OkHttpClient,
     private val cookie: () -> String?,
-) : NotesRemote, TasksRemote, StocksRemote, FilesRemote, RememberRemote {
+) : NotesRemote, TasksRemote, StocksRemote, FilesRemote, RememberRemote, org.ananthan.notes.invoices.InvoicesRemote {
     internal val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true; coerceInputValues = true }
     private val jsonType = "application/json".toMediaType()
 
@@ -387,6 +388,59 @@ class NotesApi(
 
     override suspend fun refreshPrices(auto: Boolean): LastRefresh? =
         json.decodeFromJsonElement(RefreshReply.serializer(), plainBody("api/stocks/refresh", "POST", json.encodeToString(RefreshBody.serializer(), RefreshBody(auto)))).result
+
+    // ── Invoices ────────────────────────────────────────────────────────────
+    override suspend fun invoices(year: String?, query: String?, offset: Int, limit: Int): org.ananthan.notes.invoices.InvoicePage {
+        val u = url("api/invoices").newBuilder().apply {
+            if (year != null) addQueryParameter("year", year)
+            if (!query.isNullOrBlank()) addQueryParameter("q", query.trim())
+            addQueryParameter("offset", offset.toString()); addQueryParameter("limit", limit.toString())
+        }.build()
+        return plain(Request.Builder().url(u).get(), org.ananthan.notes.invoices.InvoicePage.serializer())
+    }
+
+    override suspend fun invoiceSummary(year: String?): org.ananthan.notes.invoices.InvoiceSummary {
+        val u = url("api/invoices/summary").newBuilder().apply { if (year != null) addQueryParameter("year", year) }.build()
+        return plain(Request.Builder().url(u).get(), org.ananthan.notes.invoices.InvoiceSummary.serializer())
+    }
+
+    override suspend fun scanInvoice(jpeg: ByteArray): org.ananthan.notes.invoices.InvoiceFields {
+        val form = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("file", "invoice.jpg", jpeg.toRequestBody("image/jpeg".toMediaType())).build()
+        val reply = plain(Request.Builder().url(url("api/invoices/scan")).post(form), kotlinx.serialization.json.JsonObject.serializer())
+        val data = reply["data"] as? kotlinx.serialization.json.JsonObject ?: throw ApiException(422, "Couldn’t read that invoice. Try a clearer picture.")
+        return org.ananthan.notes.invoices.fieldsFromScan(data)
+    }
+
+    override suspend fun addInvoice(fields: org.ananthan.notes.invoices.InvoiceFields, thumbJpeg: ByteArray?, drive: DriveFile?): org.ananthan.notes.invoices.InvoiceDto =
+        invoiceReply(plainBody("api/invoices", "POST", fields.toBody(thumbJpeg, drive).toString()))
+
+    override suspend fun editInvoice(id: String, fields: org.ananthan.notes.invoices.InvoiceFields): org.ananthan.notes.invoices.InvoiceDto =
+        invoiceReply(plainBody("api/invoices/${seg(id)}", "PUT", fields.toBody(withPictures = false).toString()))
+
+    override suspend fun deleteInvoice(id: String) {
+        plain(Request.Builder().url(url("api/invoices/${seg(id)}")).delete(), JsonElement.serializer())
+    }
+
+    override suspend fun invoiceThumb(id: String, version: String): ByteArray? =
+        bytes(url("api/invoices/${seg(id)}/thumb").newBuilder().addQueryParameter("v", version).build())
+
+    override suspend fun invoicePicture(id: String): ByteArray? = bytes(url("api/invoices/${seg(id)}/picture"))
+
+    private fun invoiceReply(reply: JsonElement) =
+        json.decodeFromJsonElement(org.ananthan.notes.invoices.InvoiceDto.serializer(), (reply as kotlinx.serialization.json.JsonObject)["data"]!!)
+
+    /** A picture's bytes; null when there is none (404). */
+    private suspend fun bytes(u: HttpUrl): ByteArray? = withContext(Dispatchers.IO) {
+        client.newCall(Request.Builder().url(u).get().authed().build()).execute().use { res ->
+            when {
+                res.code == 404 -> null
+                res.code == 401 -> throw AuthExpiredException()
+                !res.isSuccessful -> throw ApiException(res.code, errorText(res.body.string()) ?: "HTTP ${res.code}")
+                else -> res.body.bytes()
+            }
+        }
+    }
 
     private suspend fun plainBody(path: String, method: String, body: String): JsonElement =
         plain(Request.Builder().url(url(path)).method(method, body.toRequestBody(jsonType)), JsonElement.serializer())
