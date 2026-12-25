@@ -44,6 +44,18 @@ class StocksApiTest {
         assertTrue(o.market!!.isOpen)
     }
 
+    @Test fun renameSendsFromToAndOnlyAGivenPortfolio() = runTest {
+        reply(200, """{"moved":3,"symbol":"GOOGL"}""")
+        val r = api.renameSymbol("GOOG", "GOOGL", null)
+        assertEquals(3, r.moved); assertEquals("GOOGL", r.symbol)
+        val req = server.takeRequest()
+        assertEquals("POST", req.method); assertEquals("/api/stocks/rename", req.url.encodedPath)
+        assertEquals("""{"from":"GOOG","to":"GOOGL"}""", req.body!!.utf8())
+        reply(200, """{"moved":1,"symbol":"GOOGL"}""")
+        api.renameSymbol("GOOG", "GOOGL", "")
+        assertEquals("""{"from":"GOOG","to":"GOOGL","account":""}""", server.takeRequest().body!!.utf8())
+    }
+
     @Test fun detailReadsMetricsAsNumbersEvenWhenText() = runTest {
         ok("stock-detail")
         val d = api.stock("SHOP.TO")

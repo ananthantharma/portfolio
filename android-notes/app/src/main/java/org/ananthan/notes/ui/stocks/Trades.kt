@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Search
@@ -217,8 +218,10 @@ fun TradeEditor(existing: Txn?, symbol: String?, symbols: List<String>, portfoli
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).imePadding().navigationBarsPadding().padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text((if (existing == null) "Record a trade" else "Edit trade") + (symbol?.let { " · $it" } ?: ""), style = MaterialTheme.typography.headlineSmall)
-            if (symbol == null && existing == null) Suggest("Stock (e.g. AAPL, GOOG.NE)", sym, { sym = it.uppercase().trim() }, symbols, KeyboardCapitalization.Characters)
+            Text(if (existing != null) "Edit trade" else "Record a trade" + (symbol?.let { " · $it" } ?: ""), style = MaterialTheme.typography.headlineSmall)
+            if (symbol == null || existing != null) Suggest(if (existing != null) "Ticker" else "Stock (e.g. AAPL, GOOG.NE)", sym, { sym = it.uppercase().trim() }, symbols, KeyboardCapitalization.Characters)
+            if (existing != null && sym != existing.symbol) Text("Only this trade moves to $sym. To change the ticker on every trade, use Change ticker.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 types.forEachIndexed { i, (k, label) -> SegmentedButton(type == k, { type = k }, SegmentedButtonDefaults.itemShape(i, types.size)) { Text(label) } }
             }
@@ -264,6 +267,61 @@ private fun Suggest(label: String, value: String, onChange: (String) -> Unit, op
     }
 }
 
+/**
+ * A company changed its ticker: move every trade from one ticker to another in one go, in all portfolios
+ * or just one. [from] fixes the old ticker (on its own page); otherwise it's picked from those with trades.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChangeTickerSheet(trades: List<Txn>, from: String?, onRename: (from: String, to: String, account: String?) -> Unit, onDismiss: () -> Unit) {
+    val symbols = remember(trades) { trades.groupingBy { it.symbol }.eachCount().entries.sortedByDescending { it.value }.map { it.key } }
+    var old by rememberSaveable { mutableStateOf(from ?: symbols.firstOrNull().orEmpty()) }
+    var new by rememberSaveable { mutableStateOf("") }
+    var scope by rememberSaveable { mutableStateOf<String?>(null) } // null = every portfolio
+    var picking by remember { mutableStateOf(false) }
+    val ofOld = trades.filter { it.symbol == old }
+    val portfolios = ofOld.map { it.account.trim() }.distinct().sortedBy { if (it == NO_PORTFOLIO) "\uFFFF" else it }
+    if (scope != null && scope !in portfolios) scope = null
+    val count = ofOld.count { scope == null || it.account.trim() == scope }
+    val valid = Regex("^[A-Z0-9.\\-^:]{1,15}$").matches(new) && new != old
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).imePadding().navigationBarsPadding().padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Change ticker", style = MaterialTheme.typography.headlineSmall)
+            Text("When a company's ticker changes, move its whole history in one go. Its watchlist entry, notes and alerts move too.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (from == null) {
+                ExposedDropdownMenuBox(picking, { picking = it }) {
+                    OutlinedTextField(old, {}, readOnly = true, label = { Text("Old ticker") }, singleLine = true,
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(picking) },
+                        modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable))
+                    ExposedDropdownMenu(picking, { picking = false }) {
+                        symbols.forEach { s -> DropdownMenuItem(text = { Text("$s  ·  ${trades.count { it.symbol == s }} trades") }, onClick = { old = s; picking = false }) }
+                    }
+                }
+            } else OutlinedTextField(old, {}, readOnly = true, enabled = false, label = { Text("Old ticker") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(new, { new = it.uppercase().trim() }, label = { Text("New ticker (e.g. GOOGL, META, BN.TO)") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters), isError = new.isNotEmpty() && !valid,
+                supportingText = if (new == old && new.isNotEmpty()) ({ Text("That's already the ticker") }) else null, modifier = Modifier.fillMaxWidth())
+            if (portfolios.size > 1) {
+                Text("Which trades", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(scope == null, onClick = { scope = null }, label = { Text("All portfolios") })
+                    portfolios.forEach { p -> FilterChip(scope == p, onClick = { scope = p }, label = { Text(portfolioLabel(p)) }) }
+                }
+            }
+            Text(when {
+                old.isEmpty() -> "No trades yet."
+                valid -> "$count trade${if (count == 1) "" else "s"} move from $old to $new" + (scope?.let { " in ${portfolioLabel(it)}" } ?: "") + "."
+                else -> "$count trade${if (count == 1) "" else "s"} in $old" + (scope?.let { " · ${portfolioLabel(it)}" } ?: "") + "."
+            }, style = MaterialTheme.typography.bodyLarge)
+            Button(onClick = { onRename(old, new, scope) }, enabled = valid && count > 0, shape = RoundedCornerShape(50), modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                Text(if (count > 0 && valid) "Move $count trade${if (count == 1) "" else "s"} to $new" else "Change ticker")
+            }
+        }
+    }
+}
+
 data class TradesActions(
     val onBack: () -> Unit = {},
     val onPortfolio: (String?) -> Unit = {},
@@ -276,12 +334,14 @@ data class TradesActions(
     val onCancelImport: () -> Unit = {},
     val onOpenStock: (String) -> Unit = {},
     val onMessageShown: () -> Unit = {},
+    val onRename: (from: String, to: String, account: String?) -> Unit = { _, _, _ -> },
 )
 
 /** Every trade in the portfolio, newest first, grouped by year; add, edit, delete and import from here. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TradesScreen(ui: StocksUi, a: TradesActions) {
+fun TradesScreen(ui: StocksUi, a: TradesActions, startRenaming: Boolean = false) {
+    var renaming by rememberSaveable { mutableStateOf(startRenaming) }
     var query by rememberSaveable { mutableStateOf("") }
     var adding by rememberSaveable { mutableStateOf(false) }
     var showing by rememberSaveable { mutableStateOf<String?>(null) }
@@ -297,7 +357,10 @@ fun TradesScreen(ui: StocksUi, a: TradesActions) {
             TopAppBar(title = { Column { Text("Trades", style = MaterialTheme.typography.titleLarge)
                 Text("${ui.trades.size} in ${ui.portfolio?.let(::portfolioLabel) ?: "all portfolios"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
                 navigationIcon = { IconButton(onClick = a.onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
-                actions = { TextButton(onClick = a.onPickFile) { Icon(Icons.Outlined.FileUpload, null); Text(" Import") } },
+                actions = {
+                    IconButton(onClick = { renaming = true }, enabled = ui.allTrades.isNotEmpty()) { Icon(Icons.Outlined.DriveFileRenameOutline, "Change ticker") }
+                    TextButton(onClick = a.onPickFile) { Icon(Icons.Outlined.FileUpload, null); Text(" Import") }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
         },
         floatingActionButton = {
@@ -327,13 +390,17 @@ fun TradesScreen(ui: StocksUi, a: TradesActions) {
             onDelete = { showing = null; deleting = t }, onDismiss = { showing = null })
     }
     ui.allTrades.firstOrNull { it.id == editing }?.let { t ->
-        TradeEditor(t, t.symbol, emptyList(), ui.portfolios, null, onDismiss = { editing = null }) { a.onEdit(t.id, it); editing = null }
+        TradeEditor(t, t.symbol, tickers(ui), ui.portfolios, null, onDismiss = { editing = null }) { a.onEdit(t.id, it); editing = null }
     }
-    if (adding) TradeEditor(null, null, ui.watchlist.map { it.symbol }, ui.portfolios, ui.portfolio?.takeIf { it != NO_PORTFOLIO },
+    if (renaming) ChangeTickerSheet(ui.allTrades, null, onRename = { f, to, acc -> a.onRename(f, to, acc); renaming = false }, onDismiss = { renaming = false })
+    if (adding) TradeEditor(null, null, tickers(ui), ui.portfolios, ui.portfolio?.takeIf { it != NO_PORTFOLIO },
         onDismiss = { adding = false }) { a.onAdd(it); adding = false }
     deleting?.let { t -> ConfirmDeleteTrade(t, onDelete = { a.onDelete(t.id); deleting = null }, onKeep = { deleting = null }) }
     ui.importing?.let { r -> ImportSheet(r, ui.busy, a.onConfirmImport, a.onCancelImport) }
 }
+
+/** Tickers to offer: the watchlist and every ticker with trades. */
+fun tickers(ui: StocksUi) = (ui.watchlist.map { it.symbol } + ui.allTrades.map { it.symbol }).distinct()
 
 /** What a file would add, per portfolio, and the rows it can't use. Nothing is saved until Import. */
 @OptIn(ExperimentalMaterial3Api::class)

@@ -43,6 +43,7 @@ class StocksRepository(
     suspend fun addTrade(input: TxnInput) { remote.addTrade(input); load() }
     suspend fun deleteTrade(id: String) { remote.deleteTrade(id); load() }
     suspend fun editTrade(id: String, input: TxnInput) { remote.editTrade(id, input); load() }
+    suspend fun renameSymbol(from: String, to: String, account: String?): RenameResult = remote.renameSymbol(from, to, account).also { load() }
     suspend fun previewImport(csv: String): ImportResult = remote.importTrades(csv, preview = true)
     suspend fun import(csv: String): ImportResult = remote.importTrades(csv, preview = false).also { load() }
     suspend fun addAlert(symbol: String, direction: String, price: Double) { remote.addAlert(symbol, direction, price); load() }

@@ -80,6 +80,8 @@ interface StocksRemote {
     suspend fun editTrade(id: String, input: TxnInput)
     /** A trade history exported from another app; [preview] saves nothing. */
     suspend fun importTrades(csv: String, preview: Boolean): org.ananthan.notes.stocks.ImportResult
+    /** A ticker changed: moves the trades from [from] to [to], everywhere or only in portfolio [account]. */
+    suspend fun renameSymbol(from: String, to: String, account: String?): org.ananthan.notes.stocks.RenameResult
     suspend fun addAlert(symbol: String, direction: String, price: Double)
     /** [action] is "delete" or "seen". */
     suspend fun changeAlert(symbol: String, id: String, action: String)
@@ -361,6 +363,11 @@ class NotesApi(
     override suspend fun editTrade(id: String, input: TxnInput) {
         plain(Request.Builder().url(url("api/stocks/transactions").newBuilder().addPathSegment(id).build())
             .patch(json.encodeToString(TxnInput.serializer(), input).toRequestBody(jsonType)), JsonElement.serializer())
+    }
+
+    override suspend fun renameSymbol(from: String, to: String, account: String?): org.ananthan.notes.stocks.RenameResult {
+        val body = buildJsonObject { put("from", from); put("to", to); if (account != null) put("account", account) }
+        return json.decodeFromJsonElement(org.ananthan.notes.stocks.RenameResult.serializer(), plainBody("api/stocks/rename", "POST", body.toString()))
     }
 
     override suspend fun importTrades(csv: String, preview: Boolean): org.ananthan.notes.stocks.ImportResult {

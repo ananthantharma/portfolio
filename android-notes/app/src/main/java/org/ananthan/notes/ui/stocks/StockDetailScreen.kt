@@ -93,6 +93,7 @@ data class StockDetailActions(
     val onFollow: () -> Unit = {},
     val onUnfollow: (withTrades: Boolean) -> Unit = {},
     val onMessageShown: () -> Unit = {},
+    val onRename: (to: String, account: String?) -> Unit = { _, _ -> },
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -107,6 +108,7 @@ fun StockDetailScreen(ui: StockDetailUi, actions: StockDetailActions, portfolios
     var confirmTrade by remember { mutableStateOf<Txn?>(null) }
     var showingTrade by rememberSaveable { mutableStateOf<String?>(null) }
     var editingTrade by rememberSaveable { mutableStateOf<String?>(null) }
+    var renaming by rememberSaveable { mutableStateOf(false) }
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(ui.message) { ui.message?.let { snack.showSnackbar(it); actions.onMessageShown() } }
 
@@ -122,6 +124,7 @@ fun StockDetailScreen(ui: StockDetailUi, actions: StockDetailActions, portfolios
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem(text = { Text("Record a trade") }, onClick = { menu = false; trading = true })
                         DropdownMenuItem(text = { Text("Add a price alert") }, onClick = { menu = false; alerting = true })
+                        if (!d?.transactions.isNullOrEmpty()) DropdownMenuItem(text = { Text("Change ticker") }, onClick = { menu = false; renaming = true })
                         if (d?.following == true) DropdownMenuItem(text = { Text("Stop following") }, onClick = { menu = false; confirmUnfollow = true })
                     }
                 },
@@ -224,6 +227,8 @@ fun StockDetailScreen(ui: StockDetailUi, actions: StockDetailActions, portfolios
         TradeDetailSheet(t, d.transactions, d.quote, d.profile.name, onEdit = { showingTrade = null; editingTrade = t.id },
             onDelete = { showingTrade = null; confirmTrade = t }, onDismiss = { showingTrade = null })
     }
+    if (renaming && d != null) ChangeTickerSheet(d.transactions, ui.symbol, onRename = { _, to, acc -> actions.onRename(to, acc); renaming = false },
+        onDismiss = { renaming = false })
     d?.transactions?.firstOrNull { it.id == editingTrade }?.let { t ->
         TradeEditor(t, t.symbol, emptyList(), portfolios, null, onDismiss = { editingTrade = null }) { actions.onEditTrade(t.id, it); editingTrade = null }
     }

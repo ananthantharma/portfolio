@@ -150,3 +150,7 @@ private fun JsonElement?.number(): Double? = (this as? JsonPrimitive)?.takeIf { 
 @Serializable data class RefreshBody(val auto: Boolean)
 @Serializable data class RefreshReply(val result: LastRefresh? = null, val skipped: Boolean = false)
 
+
+/** What a ticker change moved (POST /api/stocks/rename). */
+@Serializable
+data class RenameResult(val moved: Int = 0, val symbol: String = "")
