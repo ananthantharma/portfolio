@@ -302,17 +302,21 @@ fun NotesNav(c: AppContainer, onSignIn: () -> Unit, extra: ExtraScreens, nav: Na
                 onBack = { nav.popBackStack() }, onPortfolio = vm::setPortfolio, onAdd = vm::addTrade, onEdit = vm::editTrade, onDelete = vm::deleteTrade,
                 onPickFile = { runCatching { pick.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "application/vnd.ms-excel", "application/octet-stream")) } },
                 onConfirmImport = vm::confirmImport, onCancelImport = vm::cancelImport, onOpenStock = { nav.navigate(Routes.stock(it)) },
-                onMessageShown = vm::messageShown,
+                onMessageShown = vm::messageShown, onRename = vm::renameSymbol,
             ))
         }
         composable(Routes.STOCK, arguments = listOf(navArgument("symbol") { type = NavType.StringType })) { entry ->
             val symbol = entry.arguments?.getString("symbol").orEmpty()
             val vm = viewModel(key = "stock-$symbol") { StockDetailViewModel(symbol, c.stocks, c.session) }
             val ui by vm.state.collectAsStateWithLifecycle()
+            // Every trade moved to a new ticker: show that stock instead
+            androidx.compose.runtime.LaunchedEffect(ui.renamedTo) {
+                ui.renamedTo?.let { to -> nav.navigate(Routes.stock(to)) { popUpTo(Routes.STOCK) { inclusive = true } } }
+            }
             StockDetailScreen(ui, StockDetailActions(
                 onBack = { nav.popBackStack() }, onRange = vm::setRange, onAddTrade = vm::addTrade, onDeleteTrade = vm::deleteTrade, onEditTrade = vm::editTrade,
                 onAddAlert = vm::addAlert, onDeleteAlert = vm::deleteAlert, onFollow = vm::follow, onUnfollow = vm::unfollow,
-                onMessageShown = vm::messageShown,
+                onMessageShown = vm::messageShown, onRename = vm::renameSymbol,
             ), portfolios = org.ananthan.notes.stocks.portfolioNames(c.stocks.overview.collectAsStateWithLifecycle().value?.transactions.orEmpty()))
         }
     }

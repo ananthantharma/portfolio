@@ -30,6 +30,8 @@ data class StockDetailUi(
     val busy: Boolean = false,
     val noAccess: Boolean = false,
     val message: String? = null,
+    /** Every trade moved to this ticker: the page should open it instead. */
+    val renamedTo: String? = null,
 )
 
 class StockDetailViewModel(
@@ -65,6 +67,12 @@ class StockDetailViewModel(
     fun deleteAlert(id: String) = act { repo.changeAlert(symbol, id, "delete") }
     fun follow() = act { repo.follow(symbol, _state.value.detail?.profile?.name) }
     fun unfollow(withTrades: Boolean) = act { repo.unfollow(symbol, withTrades) }
+    /** This stock's ticker changed: moves its trades (everywhere, or in [account] only) to [to]. */
+    fun renameSymbol(to: String, account: String?) = act {
+        val moved = repo.renameSymbol(symbol, to, account).moved
+        val left = repo.overview.value?.transactions?.any { it.symbol == symbol } ?: (account != null)
+        _state.value = _state.value.copy(message = "Moved $moved trade${if (moved == 1) "" else "s"} to $to", renamedTo = if (left) null else to)
+    }
     fun messageShown() { _state.value = _state.value.copy(message = null) }
 
     /** A change on the website, then a fresh copy of this stock. */

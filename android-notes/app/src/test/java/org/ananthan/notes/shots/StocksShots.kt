@@ -106,4 +106,5 @@ class StocksShots : ScreenShots() {
             trades = trades.map { org.ananthan.notes.stocks.ImportedTrade(it.symbol, it.type, it.quantity, it.price, it.fees, it.date, it.account) },
             problems = listOf("Row 14: “Dividend” trades aren’t imported.")), busy = false, onConfirm = {}, onCancel = {})
     }
+    @Test fun changeTicker() = shot("change-ticker") { org.ananthan.notes.ui.stocks.TradesScreen(pf, org.ananthan.notes.ui.stocks.TradesActions(), startRenaming = true) }
 }

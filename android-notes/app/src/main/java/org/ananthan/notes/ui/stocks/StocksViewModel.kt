@@ -173,6 +173,18 @@ class StocksViewModel(
     fun editTrade(id: String, input: TxnInput) = trade("Trade saved") { repo.editTrade(id, input) }
     fun deleteTrade(id: String) = trade("Trade deleted") { repo.deleteTrade(id) }
 
+    /** A ticker changed: moves its trades (everywhere, or in [account] only) to [to]. */
+    fun renameSymbol(from: String, to: String, account: String?) {
+        viewModelScope.launch {
+            extra.value = extra.value.copy(busy = true)
+            var moved = 0
+            if (call { moved = repo.renameSymbol(from, to, account).moved }) {
+                extra.value = extra.value.copy(message = "Moved $moved trade${if (moved == 1) "" else "s"} to $to")
+            }
+            extra.value = extra.value.copy(busy = false)
+        }
+    }
+
     private fun trade(done: String, block: suspend () -> Unit) {
         viewModelScope.launch {
             extra.value = extra.value.copy(busy = true)

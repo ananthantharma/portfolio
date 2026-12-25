@@ -159,6 +159,51 @@ class StocksViewModelTest {
         assertEquals("You held 2 shares of SHOP.TO on 2026-02-02.", vm.state.value.message)
     }
 
+    @Test fun editingATradeCanChangeItsTicker() = runTest(dispatcher) {
+        val vm = vm(); advanceUntilIdle()
+        vm.editTrade("X1", TxnInput("AAPL.NE", "buy", 10.0, 100.0, 0.0, "2026-01-02")); advanceUntilIdle()
+        assertEquals("AAPL.NE", vm.state.value.trades.first { it.id == "X1" }.symbol)
+    }
+
+    @Test fun changingATickerMovesEveryTradeAndSaysHowMany() = runTest(dispatcher) {
+        remote.trades += Txn("X9", "AAPL", "sell", 4.0, 120.0, date = "2026-03-02", account = "TFSA")
+        val vm = vm(); advanceUntilIdle()
+        vm.renameSymbol("AAPL", "AAPL.NE", null); advanceUntilIdle()
+        assertEquals(listOf(Triple("AAPL", "AAPL.NE", null)), remote.renames)
+        assertTrue(vm.state.value.trades.none { it.symbol == "AAPL" })
+        assertEquals(2, vm.state.value.trades.count { it.symbol == "AAPL.NE" })
+        assertEquals("Moved 2 trades to AAPL.NE", vm.state.value.message)
+    }
+
+    @Test fun changingATickerInOnePortfolioOnlyMovesThoseTrades() = runTest(dispatcher) {
+        remote.trades += Txn("X9", "AAPL", "sell", 4.0, 120.0, date = "2026-03-02", account = "TFSA")
+        val vm = vm(); advanceUntilIdle()
+        vm.renameSymbol("AAPL", "AAPL.NE", "TFSA"); advanceUntilIdle()
+        assertEquals(Triple("AAPL", "AAPL.NE", "TFSA"), remote.renames.single())
+        assertEquals(listOf("X1"), vm.state.value.trades.filter { it.symbol == "AAPL" }.map { it.id })
+        assertEquals("Moved 1 trade to AAPL.NE", vm.state.value.message)
+    }
+
+    @Test fun aRefusedTickerChangeShowsTheWebsitesReason() = runTest(dispatcher) {
+        val vm = vm(); advanceUntilIdle()
+        remote.tradeError = "No trades in ZZZ."
+        vm.renameSymbol("ZZZ", "YYY", null); advanceUntilIdle()
+        assertEquals("No trades in ZZZ.", vm.state.value.message)
+    }
+
+    @Test fun changingTheTickerOnAStocksPageMovesToTheNewOneWhenNothingIsLeft() = runTest(dispatcher) {
+        remote.trades += Txn("X9", "AAPL", "buy", 4.0, 120.0, date = "2026-03-02", account = "TFSA")
+        vm(); advanceUntilIdle()
+        val d = StockDetailViewModel("AAPL", repo, env.session, { LocalDate.parse("2026-12-22") }); advanceUntilIdle()
+        d.renameSymbol("AAPL.NE", "TFSA"); advanceUntilIdle()
+        assertNull(d.state.value.renamedTo)
+        assertEquals("Moved 1 trade to AAPL.NE", d.state.value.message)
+        assertEquals(10.0, d.state.value.position!!.shares, 1e-9)
+        d.renameSymbol("AAPL.NE", null); advanceUntilIdle()
+        assertEquals("AAPL.NE", d.state.value.renamedTo)
+        assertEquals(2, repo.overview.value!!.transactions.count { it.symbol == "AAPL.NE" })
+    }
+
     @Test fun importPreviewsFirstThenAddsAndReloads() = runTest(dispatcher) {
         val vm = vm(); advanceUntilIdle()
         vm.previewImport("csv text"); advanceUntilIdle()

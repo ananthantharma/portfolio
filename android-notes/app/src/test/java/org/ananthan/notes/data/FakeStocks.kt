@@ -71,7 +71,15 @@ class FakeStocks : StocksRemote {
         gate(); tradeError?.let { throw ApiException(400, it) }
         edits += id to input
         val i = trades.indexOfFirst { it.id == id }
-        trades[i] = trades[i].copy(type = input.type, quantity = input.quantity, price = input.price, fees = input.fees, date = input.date, account = input.account, notes = input.notes)
+        trades[i] = trades[i].copy(symbol = input.symbol, type = input.type, quantity = input.quantity, price = input.price, fees = input.fees, date = input.date, account = input.account, notes = input.notes)
+    }
+    val renames = mutableListOf<Triple<String, String, String?>>()
+    override suspend fun renameSymbol(from: String, to: String, account: String?): org.ananthan.notes.stocks.RenameResult {
+        gate(); tradeError?.let { throw ApiException(404, it) }
+        renames += Triple(from, to, account)
+        var moved = 0
+        trades.replaceAll { if (it.symbol == from && (account == null || it.account == account)) { moved++; it.copy(symbol = to) } else it }
+        return org.ananthan.notes.stocks.RenameResult(moved, to)
     }
     val imports = mutableListOf<Pair<String, Boolean>>()
     override suspend fun importTrades(csv: String, preview: Boolean): org.ananthan.notes.stocks.ImportResult {

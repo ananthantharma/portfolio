@@ -166,7 +166,7 @@ fun StocksScreen(ui: StocksUi, actions: StocksActions) {
             onDelete = { showingTrade = null; deletingTrade = t }, onDismiss = { showingTrade = null })
     }
     ui.allTrades.firstOrNull { it.id == editingTrade }?.let { t ->
-        TradeEditor(t, t.symbol, emptyList(), ui.portfolios, null, onDismiss = { editingTrade = null }) { actions.onEditTrade(t.id, it); editingTrade = null }
+        TradeEditor(t, t.symbol, tickers(ui), ui.portfolios, null, onDismiss = { editingTrade = null }) { actions.onEditTrade(t.id, it); editingTrade = null }
     }
     deletingTrade?.let { t -> ConfirmDeleteTrade(t, onDelete = { actions.onDeleteTrade(t.id); deletingTrade = null }, onKeep = { deletingTrade = null }) }
 }
