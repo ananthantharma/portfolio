@@ -5,6 +5,7 @@ import {ObjectId} from 'mongodb';
 import {getClientPromise} from '@/lib/mongodb';
 
 import type {Closes, Quote, Txn, TxnType} from './calc';
+import {position} from './calc';
 import {closesFromDatahub, datahubConfigured, detailFromDatahub, requestSymbols, symbolsFromDatahub} from './datahub';
 import {emptyQuote, FhEarning, FhMarketStatus, FhMetric, FhProfile, FhQuote, FhRecommendation, finnhub, finnhubConfigured, FinnhubError, METRIC_KEYS} from './finnhub';
 import {tiingoConfigured, TiingoError, tiingoHistory, tiingoQuote} from './tiingo';
@@ -889,6 +890,51 @@ export async function getTxn(userEmail: string, id: string): Promise<Txn | null>
   if (!ObjectId.isValid(id)) return null;
   const d = await (await col('stock_txns')).findOne({_id: new ObjectId(id), userEmail});
   return d ? toTxn(d) : null;
+}
+
+/* ─── Ticker changes ──────────────────────────────────────────────────── */
+
+/** The first sale (by date) of more shares than were held that day, or null when every sale is covered. */
+export function firstOversell(txns: Txn[]): Txn | null {
+  const sells = txns.filter(t => t.type === 'sell').sort((x, y) => x.date.localeCompare(y.date));
+  for (const s of sells) {
+    const held = position(txns.filter(t => t !== s), null, s.date).shares;
+    if (s.quantity > held + 1e-9) return s;
+  }
+  return null;
+}
+
+/** Fetches a first price for a ticker that has none yet; a failure only means waiting for the next refresh. */
+export async function priceIfMissing(symbol: string) {
+  if (await hasQuote(symbol)) return;
+  await refreshPrices('add', [symbol], 0).catch(() => null);
+}
+
+/**
+ * Moves the user's trades from one ticker to another (a company that changed its ticker), in every
+ * portfolio or only `account`. Once the old ticker has no trades left, its watchlist entry (notes,
+ * alerts, place in the list) moves too, joining the new ticker's if there is one. Returns how many moved.
+ */
+export async function renameSymbol(userEmail: string, from: string, to: string, account?: string): Promise<number> {
+  const txns = await col('stock_txns');
+  const filter: Record<string, unknown> = {userEmail, symbol: from};
+  if (account !== undefined) filter.account = account;
+  const r = await txns.updateMany(filter, {$set: {symbol: to, updatedAt: new Date()}});
+  if (!r.modifiedCount) return 0;
+  const watch = await col('stock_watch');
+  const old = await watch.findOne({userEmail, symbol: from});
+  if (old && !(await txns.findOne({userEmail, symbol: from}, {projection: {_id: 1}}))) {
+    const cur = await watch.findOne({userEmail, symbol: to});
+    if (!cur) await watch.updateOne({_id: old._id}, {$set: {symbol: to}});
+    else {
+      const notes = [cur.notes, old.notes].filter(n => typeof n === 'string' && n.trim()).join('\n\n').slice(0, 5000);
+      const alerts = [...((cur.alerts as Alert[]) ?? []), ...((old.alerts as Alert[]) ?? [])].slice(-20);
+      await watch.updateOne({_id: cur._id}, {$set: {notes, alerts, ...(cur.order === undefined && old.order !== undefined ? {order: old.order} : {})}});
+      await watch.deleteOne({_id: old._id});
+    }
+  }
+  await follow(userEmail, to);
+  return r.modifiedCount;
 }
 
 /* ─── Importing a history ─────────────────────────────────────────────── */
