@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.PermContactCalendar
+import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.ShowChart
 import androidx.compose.material.icons.outlined.Spa
 import androidx.compose.material.icons.outlined.TaskAlt
@@ -31,16 +32,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/** Left to right as on screen: Stocks at the left, Tasks (where the app opens) at the right. */
 enum class Tab(val route: String, val label: String, val icon: ImageVector) {
-    Tasks("tasks", "Tasks", Icons.Outlined.TaskAlt),
-    Remember("remember", "Remember", Icons.Outlined.Lightbulb),
-    Home("home", "Notes", Icons.Outlined.Spa),
-    Contacts("contacts", "Contacts", Icons.Outlined.PermContactCalendar),
-    Bookmarks("bookmarks", "Bookmarks", Icons.Outlined.BookmarkBorder),
     Stocks("stocks", "Stocks", Icons.Outlined.ShowChart),
+    Invoices("invoices", "Invoices", Icons.Outlined.ReceiptLong),
+    Bookmarks("bookmarks", "Bookmarks", Icons.Outlined.BookmarkBorder),
+    Contacts("contacts", "Contacts", Icons.Outlined.PermContactCalendar),
+    Home("home", "Notes", Icons.Outlined.Spa),
+    Remember("remember", "Remember", Icons.Outlined.Lightbulb),
+    Tasks("tasks", "Tasks", Icons.Outlined.TaskAlt),
 }
 
-/** Slim white tab bar (56dp, against Android's usual 80dp) with a hairline top; the current tab is terracotta. Six tabs fit a 360dp phone. */
+/** Slim white tab bar (56dp, against Android's usual 80dp) with a hairline top; the current tab is terracotta. Seven tabs fit a 360dp phone; labels shrink a little when they must. */
 @Composable
 fun BottomBar(current: Tab?, badges: Map<Tab, Int> = emptyMap(), onSelect: (Tab) -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest) {
@@ -60,8 +63,11 @@ fun BottomBar(current: Tab?, badges: Map<Tab, Int> = emptyMap(), onSelect: (Tab)
                                 Text(if (badge > 99) "99+" else "$badge")
                             }
                         }) { Icon(tab.icon, null, Modifier.size(22.dp), tint = color) }
-                        Text(tab.label.uppercase(), color = color, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.4.sp),
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 3.dp))
+                        androidx.compose.foundation.text.BasicText(tab.label.uppercase(),
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.3.sp, color = color,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold),
+                            maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 3.dp, start = 1.dp, end = 1.dp),
+                            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = 9.sp, stepSize = 0.25.sp))
                     }
                 }
             }

@@ -12,7 +12,12 @@ export interface IInvoice extends Document {
   description?: string;
   gstNumber?: string;
   category?: string;
-  imageUrl?: string; // Base64 or URL
+  /** Older invoices: the whole picture as a data URL. New ones keep the picture in Google Drive. */
+  imageUrl?: string;
+  /** A small JPEG preview (data URL) for lists */
+  thumb?: string;
+  /** The original picture in the uploader's Google Drive */
+  drive?: {id: string; name?: string; mimeType?: string; webViewLink?: string};
   status: 'Paid' | 'Pending' | 'Overdue';
   createdAt: Date;
   updatedAt: Date;
@@ -32,6 +37,11 @@ const InvoiceSchema = new Schema<IInvoice>(
     gstNumber: {type: String},
     category: {type: String},
     imageUrl: {type: String},
+    thumb: {type: String},
+    drive: {
+      type: new Schema({id: String, name: String, mimeType: String, webViewLink: String}, {_id: false}),
+      default: undefined,
+    },
     status: {
       type: String,
       enum: ['Paid', 'Pending', 'Overdue'],
@@ -40,5 +50,8 @@ const InvoiceSchema = new Schema<IInvoice>(
   },
   {timestamps: true},
 );
+
+// Lists are newest first for an owner, and filtered by year
+InvoiceSchema.index({userEmail: 1, date: -1, createdAt: -1});
 
 export default (mongoose.models.Invoice as Model<IInvoice>) || mongoose.model<IInvoice>('Invoice', InvoiceSchema);

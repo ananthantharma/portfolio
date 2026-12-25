@@ -1,62 +1,37 @@
-export const dynamic = 'force-dynamic';
-/* eslint-disable simple-import-sort/imports */
 import {NextResponse} from 'next/server';
-import {getServerSession} from 'next-auth';
-import {authOptions} from '@/lib/auth';
+
 import {analyzeInvoice} from '@/lib/gemini';
+import {mayScanInvoices, parseScanReply} from '@/lib/invoices';
+import {requireUser, serverGeminiKey} from '@/lib/requireUser';
 
+export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
+export const maxDuration = 60;
 
+const MAX_BYTES = 4 * 1024 * 1024; // the page and the phone shrink pictures well under this before sending
+
+/** POST multipart `file` (a picture of a bill) → the fields Gemini read from it. Nothing is saved here. */
 export async function POST(req: Request) {
+  const guard = await requireUser('invoiceEnabled');
+  if (guard.error) return guard.error;
+  const user = guard.session.user!;
+  if (!mayScanInvoices(user.email!, user.googleApiEnabled)) {
+    return NextResponse.json({success: false, error: 'Reading invoices with AI is not turned on for your account.'}, {status: 403});
+  }
+  const form = await req.formData().catch(() => null);
+  const file = form?.get('file');
+  if (!(file instanceof Blob) || !file.size) return NextResponse.json({success: false, error: 'Send a picture of the invoice.'}, {status: 400});
+  if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(file.type)) return NextResponse.json({success: false, error: 'Send a JPG, PNG or WEBP picture.'}, {status: 400});
+  if (file.size > MAX_BYTES) return NextResponse.json({success: false, error: 'That picture is too big to read. Try a smaller one.'}, {status: 413});
+  const apiKey = serverGeminiKey();
+  if (!apiKey) return NextResponse.json({success: false, error: 'The AI key is not set up on the server.'}, {status: 500});
   try {
-    const session = await getServerSession(authOptions);
-    if (!session || !session.user?.email) {
-      return NextResponse.json({error: 'Unauthorized'}, {status: 401});
-    }
-
-    const ALLOWED_EMAILS = ['lankanprinze@gmail.com', 'saikantha@gmail.com'];
-    if (!ALLOWED_EMAILS.includes(session.user.email)) {
-      return NextResponse.json(
-        {
-          error: 'AI feature restricted: Your account is not authorized to use the scanner.',
-        },
-        {status: 403},
-      );
-    }
-
-    const contentType = req.headers.get('content-type') || '';
-    if (!contentType.includes('multipart/form-data')) {
-      return NextResponse.json({error: 'Content-type must be multipart/form-data'}, {status: 400});
-    }
-
-    const formData = await req.formData();
-    const file = formData.get('file') as File;
-
-    if (!file) {
-      return NextResponse.json({error: 'No file uploaded'}, {status: 400});
-    }
-
-    const bytes = await file.arrayBuffer();
-    const buffer = Buffer.from(bytes);
-    const base64 = buffer.toString('base64');
-    const mimeType = file.type;
-
-    const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-    if (!apiKey) {
-      return NextResponse.json({error: 'Server configuration error: Missing API Key'}, {status: 500});
-    }
-
-    // Call Gemini to analyze the image
-    const analysisText = await analyzeInvoice(apiKey, base64, mimeType);
-
-    // Clean up markdown block if present (e.g. ```json ... ```)
-    const jsonString = analysisText.replace(/```json|```/g, '').trim();
-    const data = JSON.parse(jsonString);
-
+    const base64 = Buffer.from(await file.arrayBuffer()).toString('base64');
+    const data = parseScanReply(await analyzeInvoice(apiKey, base64, file.type));
+    if (!data) return NextResponse.json({success: false, error: 'Couldn’t read that invoice. Try a clearer picture.'}, {status: 422});
     return NextResponse.json({success: true, data});
-  } catch (error) {
-    console.error('Invoice Scan Error:', error);
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    return NextResponse.json({success: false, error: errorMessage}, {status: 500});
+  } catch (e) {
+    console.error('Invoice scan failed:', e);
+    return NextResponse.json({success: false, error: 'Gemini could not read the picture just now. Try again.'}, {status: 502});
   }
 }

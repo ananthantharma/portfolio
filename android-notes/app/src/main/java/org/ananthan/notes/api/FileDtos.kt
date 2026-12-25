@@ -7,7 +7,7 @@ import java.io.IOException
 class DriveNotConnectedException : IOException("Google Drive is not connected")
 
 /** The Drive folders the website keeps files in. */
-enum class DriveFolder(val folderName: String) { Tasks("Portfolio Task Attachments"), Pages("Portfolio Page Attachments") }
+enum class DriveFolder(val folderName: String) { Tasks("Portfolio Task Attachments"), Pages("Portfolio Page Attachments"), Invoices("Portfolio Invoices") }
 
 /** A file just uploaded to Google Drive. */
 @Serializable
