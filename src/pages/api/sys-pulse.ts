@@ -7,6 +7,22 @@ import AccessLog from '@/models/AccessLog';
 import {authOptions} from '@/lib/auth';
 import {checkRateLimit, getClientIp} from '@/lib/rate-limit';
 
+// Visits are kept for 30 days. Older ones are cleared here, at most every 6 hours per server,
+// so the log never grows past a month without needing a scheduled job.
+const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+const CLEAN_EVERY_MS = 6 * 60 * 60 * 1000;
+let lastCleanup = 0;
+async function clearOldVisits() {
+  if (Date.now() - lastCleanup < CLEAN_EVERY_MS) return;
+  lastCleanup = Date.now();
+  try {
+    await AccessLog.deleteMany({timestamp: {$lt: new Date(Date.now() - KEEP_MS)}});
+  } catch (error) {
+    lastCleanup = 0; // try again on the next visit
+    console.error('Could not clear old visits:', error);
+  }
+}
+
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') {
     return res.status(405).json({error: 'Method Not Allowed'});
@@ -43,6 +59,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       userEmail: session?.user?.email || undefined,
       userAgent: String(userAgent).slice(0, 500),
     });
+    await clearOldVisits();
 
     return res.status(200).json({success: true});
   } catch (error) {
