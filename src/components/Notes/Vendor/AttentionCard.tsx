@@ -1,215 +1,139 @@
-/* eslint-disable react-memo/require-usememo, react-memo/require-memo, react/jsx-sort-props */
 'use client';
+/* eslint-disable react-memo/require-memo, react-memo/require-usememo -- a short list, drawn again when it changes */
+import {AlertTriangle, Ban, CircleAlert, CircleCheck, Link2, MoreHorizontal, Pencil, Plus, RotateCcw, Telescope, Trash2} from 'lucide-react';
+import React, {useState} from 'react';
 
-import {AlertTriangle, Ban, CheckCircle2, ChevronDown, CircleAlert, Link2, Pencil, Plus, Siren, Trash2} from 'lucide-react';
-import React, {useMemo, useState} from 'react';
+import {MenuEntry, useMenu} from '../shell/Menu';
+import Segments from '../shell/Segments';
+import {dueText, shortDate} from '../shell/time';
+import ui from '../shell/ui.module.css';
+import styles from './page.module.css';
+import {Chip, Look, notSaved} from './parts';
+import {AttentionWindow} from './RecordForms';
+import {focusedOn} from './usePart';
+import type {ProfileStore} from './useProfile';
+import {AttentionItem, AttentionSeverity, AttentionType, createRecord, updateRecord} from './vendorApi';
 
-import {AttentionForm} from './RecordForms';
-import {
-  AttentionItem,
-  AttentionSeverity,
-  AttentionType,
-  createRecord,
-  daysUntil,
-  deleteRecord,
-  formatDate,
-  updateRecord,
-  VendorProfile,
-} from './vendorApi';
-import styles from './VendorPage.module.css';
+export const ATTENTION_ICONS: Record<AttentionType, typeof AlertTriangle> = {Blocker: Ban, Dependency: Link2, Issue: CircleAlert, Risk: AlertTriangle};
 
-export const ATTENTION_ICONS: Record<AttentionType, typeof AlertTriangle> = {
-  Risk: AlertTriangle,
-  Issue: CircleAlert,
-  Blocker: Ban,
-  Dependency: Link2,
-};
-
-const SEVERITY_RANK: Record<AttentionSeverity, number> = {Critical: 0, High: 1, Medium: 2, Low: 3};
-
+const RANK: Record<AttentionSeverity, number> = {Critical: 0, High: 1, Low: 3, Medium: 2};
+export const severityLook = (severity: AttentionSeverity): Look => (severity === 'Critical' ? 'bad' : severity === 'High' ? 'warn' : 'plain');
 export const isOpenAttention = (a: AttentionItem) => a.status !== 'Resolved';
 export const isSerious = (a: AttentionItem) => isOpenAttention(a) && (a.severity === 'High' || a.severity === 'Critical');
 
-/** Open first, then most severe, then soonest due. */
+/** Open first, then the most severe, then what is due soonest. */
 export function sortAttention(list: AttentionItem[]) {
-  return [...list].sort((a, b) => {
-    if (isOpenAttention(a) !== isOpenAttention(b)) return isOpenAttention(a) ? -1 : 1;
-    if (SEVERITY_RANK[a.severity] !== SEVERITY_RANK[b.severity]) return SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity];
-    const da = a.dueDate ? new Date(a.dueDate).getTime() : Infinity;
-    const db = b.dueDate ? new Date(b.dueDate).getTime() : Infinity;
-    return da - db;
-  });
+  const due = (a: AttentionItem) => (a.dueDate ? new Date(a.dueDate).getTime() : Number.MAX_SAFE_INTEGER);
+  return [...list].sort((a, b) => Number(isOpenAttention(b)) - Number(isOpenAttention(a)) || RANK[a.severity] - RANK[b.severity] || due(a) - due(b));
 }
 
-export function AttentionSummary({item}: {item: AttentionItem}) {
-  const Icon = ATTENTION_ICONS[item.type];
-  const due = daysUntil(item.dueDate);
-  return (
-    <>
-      <div className={styles.rowTitle}>
-        <span className={styles.attnIcon} data-severity={item.severity}>
-          <Icon size={13} />
-        </span>
-        <span>{item.title}</span>
-      </div>
-      <div className={styles.rowSub}>
-        <span className={styles.chip} data-severity={item.severity}>
-          {item.severity}
-        </span>
-        <span>{item.type}</span>
-        {item.status !== 'Open' && (
-          <span className={styles.chip} data-tone={item.status === 'Resolved' ? 'good' : 'muted'}>
-            {item.status}
-          </span>
-        )}
-        {item.dueDate && isOpenAttention(item) && (
-          <span className={due !== null && due < 0 ? styles.overdue : undefined}>
-            Due {formatDate(item.dueDate)}
-          </span>
-        )}
-      </div>
-    </>
-  );
-}
+type View = 'all' | 'open' | 'resolved';
 
 interface Props {
-  sectionId: string;
+  /** Asked for from somewhere else: it is in view, with its details open */
+  focusId?: string;
   items: AttentionItem[];
-  onProfile: (profile: VendorProfile) => void;
+  sectionId: string;
+  store: ProfileStore;
 }
 
-export default function AttentionCard({sectionId, items, onProfile}: Props) {
-  const [view, setView] = useState<'open' | 'resolved' | 'all'>('open');
-  const [editing, setEditing] = useState<string | 'new' | null>(null);
-  const [expanded, setExpanded] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+/** Risks, issues, blockers and dependencies. */
+export default function AttentionCard({focusId, items, sectionId, store}: Props) {
+  const [opened, setOpened] = useState<string | null>(() => focusedOn('attention', focusId));
+  const [view, setView] = useState<View>(() => (items.some(a => a._id === opened && !isOpenAttention(a)) ? 'resolved' : 'open'));
+  const [form, setForm] = useState<Partial<AttentionItem> | null>(null);
+  const {menu, open} = useMenu();
+  const count = items.filter(isOpenAttention).length;
+  const shown = sortAttention(items.filter(a => view === 'all' || isOpenAttention(a) === (view === 'open')));
+  const change = (a: AttentionItem, changes: Record<string, unknown>) => store.inTurn(() => updateRecord(sectionId, 'attention', a._id, changes)).catch(notSaved);
 
-  const openCount = items.filter(isOpenAttention).length;
-  const shown = useMemo(
-    () =>
-      sortAttention(
-        items.filter(a => (view === 'open' ? isOpenAttention(a) : view === 'resolved' ? !isOpenAttention(a) : true)),
-      ),
-    [items, view],
-  );
-
-  const run = async (op: () => Promise<VendorProfile | {profile: VendorProfile}>) => {
-    setSaving(true);
-    setError('');
-    try {
-      const result = await op();
-      onProfile('profile' in result ? result.profile : result);
-      setEditing(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save.');
-    } finally {
-      setSaving(false);
-    }
-  };
+  const more = (a: AttentionItem): MenuEntry[] => [
+    {Icon: Pencil, label: 'Edit', onSelect: () => setForm(a)},
+    isOpenAttention(a)
+      ? {Icon: CircleCheck, label: 'Mark as resolved', onSelect: () => void change(a, {status: 'Resolved'})}
+      : {Icon: RotateCcw, label: 'Open again', onSelect: () => void change(a, {status: 'Open'})},
+    a.status === 'Open' && {Icon: Telescope, label: 'Only keep an eye on it', onSelect: () => void change(a, {status: 'Monitoring'})},
+    {kind: 'separator'},
+    {danger: true, Icon: Trash2, label: 'Delete', onSelect: () => store.takeOut('attention', a, 'Attention item deleted')},
+  ];
 
   return (
-    <section aria-label="Attention" className={`${styles.card} ${styles.wide}`} id="project-attention">
-      <div className={styles.cardHead}>
-        <h2>
-          <Siren size={17} />
-          Attention
-          <small>{openCount} open</small>
-        </h2>
-        <div className={styles.seg} role="group" aria-label="Filter attention items">
-          <button aria-pressed={view === 'open'} onClick={() => setView('open')}>
-            Open {openCount}
-          </button>
-          <button aria-pressed={view === 'resolved'} onClick={() => setView('resolved')}>
-            Resolved {items.length - openCount}
-          </button>
-          <button aria-pressed={view === 'all'} onClick={() => setView('all')}>
-            All
-          </button>
-        </div>
-        <button className={`${styles.btn} ${styles.primary}`} onClick={() => setEditing('new')}>
-          <Plus size={14} /> Add item
+    <section aria-label="Attention" className={styles.part}>
+      <div className={styles.bar}>
+        <Segments
+          label="Show"
+          onChange={setView}
+          options={[
+            {count, id: 'open', label: 'Open'},
+            {count: items.length - count, id: 'resolved', label: 'Resolved'},
+            {id: 'all', label: 'All'},
+          ]}
+          value={view}
+        />
+        <span className={styles.gap} />
+        <button className={`${ui.btn} ${ui.primary}`} onClick={() => setForm({})} type="button">
+          <Plus /> Add item
         </button>
       </div>
-
-      {editing === 'new' && (
-        <AttentionForm
-          initial={{}}
-          onCancel={() => setEditing(null)}
-          onSubmit={values => run(() => createRecord(sectionId, 'attention', values))}
-          saving={saving}
-          submitLabel="Add to attention"
-        />
-      )}
-
-      {!shown.length && editing !== 'new' ? (
-        <div className={styles.empty}>
-          {view === 'open'
-            ? 'Nothing needs attention. Add risks, issues, blockers, or dependencies as they come up.'
-            : 'Nothing here yet.'}
-        </div>
+      {!shown.length ? (
+        <p className={styles.empty}>{view === 'open' ? 'Nothing needs attention. Add risks, issues, blockers or dependencies as they come up.' : view === 'resolved' ? 'What you resolve is kept here.' : 'Nothing here yet.'}</p>
       ) : (
-        <div className={styles.list}>
-          {shown.map(a =>
-            editing === a._id ? (
-              <AttentionForm
-                initial={a}
-                key={a._id}
-                onCancel={() => setEditing(null)}
-                onSubmit={values => run(() => updateRecord(sectionId, 'attention', a._id, values))}
-                saving={saving}
-                submitLabel="Save changes"
-              />
-            ) : (
-              <div className={styles.recordRow} data-severity={isOpenAttention(a) ? a.severity : undefined} id={`attention-${a._id}`} key={a._id}>
-                <button
-                  aria-expanded={expanded === a._id}
-                  className={styles.recordMain}
-                  onClick={() => setExpanded(expanded === a._id ? null : a._id)}>
-                  <AttentionSummary item={a} />
-                </button>
-                <div className={styles.rowActions}>
-                  {isOpenAttention(a) && (
-                    <button
-                      aria-label={`Resolve ${a.title}`}
-                      className={styles.iconBtn}
-                      onClick={() => run(() => updateRecord(sectionId, 'attention', a._id, {status: 'Resolved'}))}
-                      title="Mark resolved">
-                      <CheckCircle2 size={14} />
-                    </button>
+        <ul className={styles.items}>
+          {shown.map(a => {
+            const Icon = ATTENTION_ICONS[a.type];
+            const isOpen = isOpenAttention(a);
+            const due = isOpen ? dueText(a.dueDate) : null;
+            const isOut = opened === a._id;
+            return (
+              <li className={styles.item} data-off={!isOpen} id={`attention-${a._id}`} key={a._id} onContextMenu={e => open(e, more(a), `More for ${a.title}`)}>
+                <div className={styles.line}>
+                  <Icon data-look={isOpen ? severityLook(a.severity) : undefined} />
+                  <button aria-expanded={isOut} className={styles.title} onClick={() => setOpened(isOut ? null : a._id)} type="button">
+                    <strong>{a.title}</strong>
+                    <small>{[a.type, a.status !== 'Open' && a.status, !isOut && a.description].filter(Boolean).join(' · ')}</small>
+                  </button>
+                  {isOpen && a.severity !== 'Low' && <Chip look={severityLook(a.severity)}>{a.severity}</Chip>}
+                  {due?.text && (
+                    <span className={styles.when} data-look={due.late ? 'bad' : undefined}>
+                      {due.text}
+                    </span>
                   )}
-                  <button aria-label={`Edit ${a.title}`} className={styles.iconBtn} onClick={() => setEditing(a._id)}>
-                    <Pencil size={14} />
-                  </button>
-                  <button
-                    aria-label={`Delete ${a.title}`}
-                    className={`${styles.iconBtn} ${styles.danger}`}
-                    onClick={() => confirm(`Delete “${a.title}”?`) && run(() => deleteRecord(sectionId, 'attention', a._id))}>
-                    <Trash2 size={14} />
-                  </button>
-                  <ChevronDown className={styles.expandIcon} data-open={expanded === a._id} size={15} />
+                  <div className={styles.tools}>
+                    {isOpen && (
+                      <button aria-label={`Resolve ${a.title}`} className={ui.iconBtn} data-tip="Mark as resolved" onClick={() => void change(a, {status: 'Resolved'})} type="button">
+                        <CircleCheck />
+                      </button>
+                    )}
+                    <button aria-haspopup="menu" aria-label={`More for ${a.title}`} className={ui.iconBtn} onClick={e => open(e, more(a), `More for ${a.title}`, 'end')} type="button">
+                      <MoreHorizontal />
+                    </button>
+                  </div>
                 </div>
-                {expanded === a._id && (
-                  <div className={styles.recordDetails}>
-                    {a.description && <p className={styles.prewrap}>{a.description}</p>}
+                {isOut && (
+                  <div className={styles.under}>
+                    {a.description && <p>{a.description}</p>}
                     {a.resolution && (
-                      <p className={styles.prewrap}>
-                        <strong>{a.status === 'Resolved' ? 'Resolution: ' : 'Mitigation: '}</strong>
+                      <p>
+                        <b>{isOpen ? 'What is being done: ' : 'How it was resolved: '}</b>
                         {a.resolution}
                       </p>
                     )}
-                    <p className={styles.muted}>
-                      Created {formatDate(a.createdAt)}
-                      {a.resolvedAt && ` · Resolved ${formatDate(a.resolvedAt)}`}
-                    </p>
+                    <small>{[`${a.severity} severity`, `added ${shortDate(a.createdAt)}`, a.dueDate && `due ${shortDate(a.dueDate)}`, a.resolvedAt && `resolved ${shortDate(a.resolvedAt)}`].filter(Boolean).join(' · ')}</small>
                   </div>
                 )}
-              </div>
-            ),
-          )}
-        </div>
+              </li>
+            );
+          })}
+        </ul>
       )}
-      {error && <p className={styles.error}>{error}</p>}
+      {menu}
+      {form && (
+        <AttentionWindow
+          initial={form}
+          onClose={() => setForm(null)}
+          onSave={values => store.inTurn(async () => (form._id ? updateRecord(sectionId, 'attention', form._id, values) : (await createRecord(sectionId, 'attention', values)).profile))}
+        />
+      )}
     </section>
   );
 }

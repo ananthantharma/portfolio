@@ -194,6 +194,15 @@ textarea.field {
   color: var(--n-faint);
   opacity: 1;
 }
+/* Below 16px an iPhone or iPad zooms the whole page in as soon as a field has the keyboard */
+@media (max-width: 600px), (pointer: coarse) {
+  .field.field,
+  .pop input,
+  .search input,
+  .search input:focus {
+    font-size: 16px;
+  }
+}
 
 .kbd {
   padding: 2px 5px;
@@ -257,6 +266,11 @@ textarea.field {
   font-variant-numeric: tabular-nums;
   font-weight: 450;
 }
+@media (pointer: coarse) {
+  .segments button {
+    min-width: 40px;
+  }
+}
 
 /* ── Menus and small panels (drawn at the end of <body>) ──────────────────── */
 .pop {
@@ -306,6 +320,19 @@ textarea.field {
   width: 16px;
   height: 16px;
   color: var(--n-faint);
+}
+.menu button > i {
+  flex-shrink: 0;
+  width: 9px;
+  height: 9px;
+  margin: 0 3px;
+  border-radius: 50%;
+}
+.menu button > svg[data-check] {
+  width: 15px;
+  height: 15px;
+  color: var(--n-accent);
+  stroke-width: 2.4;
 }
 .menu button > span {
   flex: 1;

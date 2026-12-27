@@ -34,7 +34,7 @@ import {useSession} from 'next-auth/react';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
 import ContactsWindow from '@/components/Notes/Contacts/ContactsWindow';
-import PromptLibraryModal from '@/components/PromptLibrary/PromptLibraryModal';
+import PromptLibraryWindow from '@/components/PromptLibrary/PromptLibraryWindow';
 
 import {api, subscribeTasks, withOrder} from './api';
 import ArchiveView from './ArchiveView';
@@ -1334,7 +1334,7 @@ export default function TasksApp({
           />
         )}
 
-        {promptLibraryOpen && <PromptLibraryModal onClose={() => setPromptLibraryOpen(false)} />}
+        {promptLibraryOpen && <PromptLibraryWindow onClose={() => setPromptLibraryOpen(false)} />}
 
         {browserTarget && (
           <InAppBrowser onClose={() => setBrowserTarget(null)} title={browserTarget.title} url={browserTarget.url} />

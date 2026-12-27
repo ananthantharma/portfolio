@@ -4,6 +4,7 @@ import {ChevronRight, FileText, FolderKanban, ListChecks, MoreHorizontal, Repeat
 import React from 'react';
 
 import type {Anchor} from '../../Notes/shell/Menu';
+import {dayText} from '../../Notes/shell/time';
 import {FileUnderButton} from '../FileUnder';
 import {AttachmentChip} from '../TaskAttachments';
 import TaskChecklist from '../TaskChecklist';
@@ -27,6 +28,8 @@ export interface TaskProps {
   onToggle: (task: Task) => void;
   /** Said by the heading already, or worth a word here */
   showsCategory: boolean;
+  /** Not on the page of the person it was given to */
+  showsPerson?: boolean;
   showsPlace: boolean;
   showsStatus: boolean;
   task: Task;
@@ -37,10 +40,10 @@ const placeOf = (task: Task, names: Names): Group | null => {
   const key = groupKeyOf(task, names);
   return key === 'none' ? null : groupOf(key, names, vendorOf(task)?.name);
 };
-const completedOn = (task: Task) => new Date(completedTime(task)).toLocaleDateString('en-US', {day: 'numeric', month: 'short'});
+const completedOn = (task: Task) => dayText(new Date(completedTime(task)));
 
 /** The small facts about a task: shared by the rows and the cards. */
-function Facts({names, showsCategory, showsPlace, showsStatus, task}: Pick<TaskProps, 'names' | 'showsCategory' | 'showsPlace' | 'showsStatus' | 'task'>) {
+function Facts({names, showsCategory, showsPerson = true, showsPlace, showsStatus, task}: Pick<TaskProps, 'names' | 'showsCategory' | 'showsPerson' | 'showsPlace' | 'showsStatus' | 'task'>) {
   const place = placeOf(task, names);
   const others = extraLinksOf(task).map(link => names.links.get(link._id)?.name || link.name || 'Linked');
   const category = categoryOf(bucketOf(task));
@@ -65,7 +68,7 @@ function Facts({names, showsCategory, showsPlace, showsStatus, task}: Pick<TaskP
           <span>+ {others.length === 1 ? others[0] : `${others.length} more`}</span>
         </span>
       )}
-      {task.assignedTo?.name && (
+      {showsPerson && task.assignedTo?.name && (
         <span className={styles.person} title={`Assigned to ${task.assignedTo.name}`}>
           <b aria-hidden>{initialsOf(task.assignedTo.name)}</b>
           <span>{task.assignedTo.name.trim().split(/\s+/)[0]}</span>
@@ -81,6 +84,8 @@ function Facts({names, showsCategory, showsPlace, showsStatus, task}: Pick<TaskP
 }
 
 interface LineProps extends TaskProps {
+  /** To come to it from somewhere else */
+  id?: string;
   isChecklistOpen: boolean;
   onChecklist: (id: string) => void;
 }
@@ -89,12 +94,12 @@ interface LineProps extends TaskProps {
  * One task on one line. Less room, fewer facts: the row's styles drop the least important ones first.
  * The "…" button and a right-click open everything else; dragging the row files it somewhere else.
  */
-const TaskLine = React.memo(function TaskLine({hasDraft, isBusy, isChecklistOpen, isMenuOpen, isTouch, names, onChecklist, onMenu, onOpen, onToggle, task, ...shows}: LineProps) {
+const TaskLine = React.memo(function TaskLine({hasDraft, id, isBusy, isChecklistOpen, isMenuOpen, isTouch, names, onChecklist, onMenu, onOpen, onToggle, task, ...shows}: LineProps) {
   const isDone = statusOf(task) === 'done';
   const steps = subtaskProgress(task);
   const checklistLabel = `${isChecklistOpen ? 'Hide' : steps.total ? 'Show' : 'Add'} the checklist for ${task.title}`;
   return (
-    <div className={styles.item}>
+    <div className={styles.item} id={id}>
       <div
         className={styles.row}
         data-done={isDone}

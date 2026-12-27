@@ -1,23 +1,18 @@
 'use client';
 /* eslint-disable react-memo/require-memo, react-memo/require-usememo -- a window that is drawn only while it is open */
 import {
-  ArrowDownToLine,
   ArrowDownUp,
   ArrowUpRight,
   Bookmark,
   CheckSquare,
   ChevronDown,
   ClipboardPaste,
-  Copy,
-  FileText,
   FolderInput,
   Hash,
   Image as ImageIcon,
   LayoutGrid,
   Link2,
   List,
-  Paperclip,
-  Pencil,
   Plus,
   Rows3,
   Search,
@@ -28,26 +23,25 @@ import {
 } from 'lucide-react';
 import React, {useContext, useEffect, useMemo, useRef, useState} from 'react';
 
-import {addedAt, type Bm, type BmType, domainOf, filesOf, hasLink, hrefOf, isTyping, linkKey, looksLikeUrl, pageCollection, readClipboard, readTransfer, type Scope, typeOf, UNSORTED} from '@/lib/bookmarksClient';
-import {downloadFromDrive} from '@/lib/driveTransfer';
+import {addedAt, type Bm, type BmType, domainOf, filesOf, hasLink, hrefOf, isTyping, linkKey, looksLikeUrl, pageCollection, readTransfer, type Scope, typeOf, UNSORTED} from '@/lib/bookmarksClient';
 
 import {linkIcon, useVendorOptions, type VendorOption} from '../../Tasks/TaskExtras';
 import {OpenVendorContext} from '../../Tasks/WorkspaceNavigation';
 import AskText from '../shell/AskText';
-import {notify} from '../shell/feedback';
 import lib from '../shell/library.module.css';
 import {type Anchor, type MenuEntry, Popover, useMenu} from '../shell/Menu';
 import Segments from '../shell/Segments';
 import ui from '../shell/ui.module.css';
 import {useStable} from '../shell/useStable';
-import Window, {CloseButton, type FrameControls, MaxButton, type Pasted, useIsOnTop, usePasteAnywhere} from '../shell/Window';
+import Window, {CloseButton, type FrameControls, MaxButton, type Pasted, useBeforeClose, useIsOnTop, usePasteAnywhere} from '../shell/Window';
 import {useMedia} from '../useMedia';
 import styles from './Bookmarks.module.css';
 import Editor, {type Draft, draftOf, type EditorHandle} from './Editor';
-import Item, {hrefFor, type ItemActions, type Layout, sourceOf} from './Item';
+import Item, {type ItemActions, type Layout, sourceOf} from './Item';
+import {bringClipboard, copyText, itemActions} from './itemActions';
 import {Lightbox, pagesByKind, SiteIcon} from './parts';
 import Rail, {type Shelf, type View} from './Rail';
-import {type Bookmarks, plural, useBookmarks, words} from './useBookmarks';
+import {type Bookmarks, plural, useBookmarks} from './useBookmarks';
 
 type Kind = 'any' | BmType;
 type Sort = 'alpha' | 'newest' | 'smart' | 'used';
@@ -135,6 +129,7 @@ function Board({actions, frame, pages}: {actions: Bookmarks; frame: FrameControl
 
   const search = useRef<HTMLInputElement>(null);
   const editor = useRef<EditorHandle>(null);
+  useBeforeClose(async () => !pane || !!(await editor.current?.leave()));
   const picker = useRef<HTMLInputElement>(null);
   const pickFor = useRef<Bm | null>(null);
   const lastChosen = useRef<string | null>(null);
@@ -218,13 +213,6 @@ function Board({actions, frame, pages}: {actions: Bookmarks; frame: FrameControl
     bring({files: [], images: [], urls: [link]});
     setQuery('');
   };
-  const pasteClipboard = async () => {
-    try {
-      if (!bring(await readClipboard())) notify('There is no link or picture on the clipboard.', {tone: 'error'});
-    } catch {
-      notify('The browser didn’t allow it. Press Ctrl+V instead.', {tone: 'error'});
-    }
-  };
   /** Opens the pane, once the one that is open agrees to go. */
   const startPane = async (id: string | null, start: Draft) => {
     if (pane && !(await editor.current?.leave())) return;
@@ -233,34 +221,21 @@ function Board({actions, frame, pages}: {actions: Bookmarks; frame: FrameControl
   };
   const startNew = (with_: Partial<Draft> = {}) => void startPane(null, {...draftOf({...scope, favorite: view === 'favorites'}), ...with_});
   const edit = (b: Bm) => void startPane(b._id, draftOf(b));
-  const open = (b: Bm) => {
-    const href = hrefFor(b);
-    if (b.kind === 'image') setShownId(b._id);
-    else if (href) {
-      window.open(href, '_blank', 'noopener,noreferrer');
-      actions.markOpened(b);
-    } else edit(b);
-  };
-  const copy = (text: string, done: string) =>
-    navigator.clipboard
-      .writeText(text)
-      .then(() => notify(done))
-      .catch(() => notify('It couldn’t be copied.', {tone: 'error'}));
-  const download = async (b: Bm) => {
-    try {
-      const {id, mimeType, name} = filesOf(b)[0];
-      await downloadFromDrive({id, mimeType, name});
-      actions.markOpened(b);
-    } catch (cause) {
-      notify(words(cause), {tone: 'error'});
-    }
-  };
   const remove = (ids: string[]) => {
     if (pane?.id && ids.includes(pane.id)) setPane(null);
     if (shownId && ids.includes(shownId)) setShownId(null);
     setChosen(new Set());
     actions.remove(ids);
   };
+  const {menuOf, open, star} = itemActions(actions, {
+    attach: b => {
+      pickFor.current = b;
+      picker.current?.click();
+    },
+    edit,
+    remove: b => remove([b._id]),
+    show: b => setShownId(b._id),
+  });
   const ids = [...chosen];
   const chosenItems = real.filter(b => chosen.has(b._id));
   const move = (what: string[], to: string) => {
@@ -301,33 +276,16 @@ function Board({actions, frame, pages}: {actions: Bookmarks; frame: FrameControl
   ];
   const itemMenu = (e: React.MouseEvent, b: Bm) => {
     const anchor: Anchor = e.type === 'contextmenu' ? {x: e.clientX, y: e.clientY} : (e.currentTarget as HTMLElement);
-    const isPicture = b.kind === 'image';
     openMenu(
       e,
-      [
-        {Icon: isPicture ? ImageIcon : ArrowUpRight, label: isPicture ? 'View' : 'Open', onSelect: () => open(b)},
-        hasLink(b) && {Icon: Copy, label: 'Copy link', onSelect: () => void copy(hrefOf(b.url), 'Link copied')},
-        hasLink(b) && {Icon: Hash, label: 'Copy as Markdown', onSelect: () => void copy(`[${b.title}](${hrefOf(b.url)})`, 'Copied as a Markdown link')},
-        !!b.description?.trim() && {Icon: FileText, label: 'Copy the description', onSelect: () => void copy(b.description.trim(), 'Description copied')},
-        filesOf(b).length > 0 && {Icon: ArrowDownToLine, label: 'Download', onSelect: () => void download(b)},
-        {kind: 'separator'},
-        {Icon: Pencil, label: 'Edit', onSelect: () => edit(b)},
-        {Icon: Star, label: b.favorite ? 'Remove from favourites' : 'Add to favourites', onSelect: () => void actions.save(b, {favorite: !b.favorite})},
-        {Icon: FolderInput, hint: b.category, label: 'Move to…', onSelect: () => nextMenu(anchor, moveEntries(anchor, [b._id], b.category), 'Move to')},
-        !!pages?.length && {Icon: Link2, hint: pageOf.get(b.sectionId || '')?.name, label: 'Save to a page…', onSelect: () => nextMenu(anchor, pageEntries([b._id], b.sectionId || null), 'Save to a page')},
-        !isPicture && {
-          Icon: Paperclip,
-          label: 'Attach files…',
-          onSelect: () => {
-            pickFor.current = b;
-            picker.current?.click();
-          },
-        },
-        {Icon: Copy, label: 'Duplicate', onSelect: () => actions.duplicate(b)},
-        {Icon: CheckSquare, label: 'Select', onSelect: () => choose(b, false)},
-        {kind: 'separator'},
-        {Icon: Trash2, danger: true, label: 'Delete', onSelect: () => remove([b._id])},
-      ],
+      menuOf(
+        b,
+        [
+          {Icon: FolderInput, hint: b.category, label: 'Move to…', onSelect: () => nextMenu(anchor, moveEntries(anchor, [b._id], b.category), 'Move to')},
+          !!pages?.length && {Icon: Link2, hint: pageOf.get(b.sectionId || '')?.name, label: 'Save to a page…', onSelect: () => nextMenu(anchor, pageEntries([b._id], b.sectionId || null), 'Save to a page')},
+        ],
+        [{Icon: CheckSquare, label: 'Select', onSelect: () => choose(b, false)}],
+      ),
       `What to do with ${b.title}`,
       e.type === 'contextmenu' ? 'start' : 'end',
     );
@@ -335,13 +293,13 @@ function Board({actions, frame, pages}: {actions: Bookmarks; frame: FrameControl
   const on = useStable<ItemActions>({
     attach: (b, files) => void actions.attach(b, files),
     choose,
-    copy: b => void copy(hrefOf(b.url), 'Link copied'),
+    copy: b => void copyText(hrefOf(b.url), 'Link copied'),
     edit,
     menu: itemMenu,
     open,
     opened: actions.markOpened,
     show: setView,
-    star: b => void actions.save(b, {favorite: !b.favorite}),
+    star,
   });
 
   const upload = () => {
@@ -349,7 +307,7 @@ function Board({actions, frame, pages}: {actions: Bookmarks; frame: FrameControl
     picker.current?.click();
   };
   const addEntries: MenuEntry[] = [
-    {Icon: ClipboardPaste, hint: 'Ctrl V', label: 'Paste what I copied', onSelect: () => void pasteClipboard()},
+    {Icon: ClipboardPaste, hint: 'Ctrl V', label: 'Paste what I copied', onSelect: () => void bringClipboard(bring)},
     {Icon: Upload, label: 'Upload files…', onSelect: upload},
   ];
 
@@ -402,9 +360,8 @@ function Board({actions, frame, pages}: {actions: Bookmarks; frame: FrameControl
 
   const goTo =
     openPage &&
-    ((p: VendorOption) => {
-      frame.close();
-      openPage(p._id, p.categoryId);
+    (async (p: VendorOption) => {
+      if (await frame.close()) openPage(p._id, p.categoryId);
     });
   const rail = (isSheet: boolean) => (
     <Rail
@@ -640,7 +597,7 @@ function Board({actions, frame, pages}: {actions: Bookmarks; frame: FrameControl
                 <b>{query ? `Nothing matches “${query.trim()}”` : view === 'favorites' ? 'No favourites yet' : view === 'recent' ? 'Nothing opened yet' : pageId ? `Nothing saved to ${heading} yet` : 'Nothing here yet'}</b>
                 {!query && <p>{view === 'favorites' ? 'Star a bookmark to have it at the top, one click or one number key away.' : view === 'recent' ? 'What you open from here is listed with the latest first.' : 'Copy a link or a picture and press Ctrl+V, or drop files here.'}</p>}
                 {!query && view !== 'recent' && view !== 'favorites' && (
-                  <button className={`${ui.btn} ${ui.outline}`} onClick={() => void pasteClipboard()} type="button">
+                  <button className={`${ui.btn} ${ui.outline}`} onClick={() => void bringClipboard(bring)} type="button">
                     <ClipboardPaste /> Paste what I copied
                   </button>
                 )}

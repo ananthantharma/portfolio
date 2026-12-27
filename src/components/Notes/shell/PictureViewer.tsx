@@ -4,6 +4,7 @@ import {ChevronLeft, ChevronRight, ExternalLink, X} from 'lucide-react';
 import React, {useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 
+import {useLayer} from './backCloses';
 import styles from './PictureViewer.module.css';
 
 export interface ShownPicture {
@@ -30,6 +31,7 @@ export default function PictureViewer({actions, at, onAt, onClose, pictures}: Pr
   const dialog = useRef<HTMLDialogElement>(null);
   const [isFull, setIsFull] = useState(false);
   const picture = pictures[at];
+  useLayer(onClose);
 
   // Shown as a modal, the browser keeps the keyboard inside and gives it back afterwards
   useEffect(() => {

@@ -1,18 +1,22 @@
 'use client';
 /* eslint-disable react-memo/require-memo, react-memo/require-usememo -- one button; the window is open now and then */
 import {Briefcase, Check, ChevronDown, Copy, FileText, Lightbulb, ListTree, MessageCircleQuestion, PenLine, RotateCw, Sparkles, WandSparkles, X} from 'lucide-react';
-import dynamic from 'next/dynamic';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 
 import type {ChosenText, RichTextHandle} from '../RichTextEditor';
+import {useLayer} from '../shell/backCloses';
+import lazyPart from '../shell/lazyPart';
 import {stay, useMenu} from '../shell/Menu';
 import ui from '../shell/ui.module.css';
 import {AI_TITLES, AiKind, isPlain, paragraphs, promptFor} from './aiPrompts';
 import styles from './note.module.css';
 
-const AiMarkdown = dynamic(() => import('../AiMarkdown'), {ssr: false});
-const ExecutiveEmail = dynamic(() => import('../ai/ExecutiveEmail'), {ssr: false});
-const Rewrite = dynamic(() => import('../ai/Rewrite'), {ssr: false});
+const AiMarkdown = lazyPart(
+  () => import('../AiMarkdown'),
+  () => null,
+);
+const ExecutiveEmail = lazyPart(() => import('../ai/ExecutiveEmail'));
+const Rewrite = lazyPart(() => import('../ai/Rewrite'));
 
 type Asked = {chosen: ChosenText | null; kind: AiKind; text: string};
 
@@ -74,6 +78,7 @@ let organizing: string | null = null;
 
 function AiWindow({append, chosen, kind, onClose, text}: Asked & {append: (html: string) => void; onClose: () => void}) {
   const box = useRef<HTMLDialogElement>(null);
+  useLayer(onClose);
   const [answer, setAnswer] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isAsking, setIsAsking] = useState(false);

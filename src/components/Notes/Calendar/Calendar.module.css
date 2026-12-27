@@ -1,0 +1,601 @@
+/* The Calendar window: the month fills it, a new event is written beside it */
+.window {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.top {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  height: 52px;
+  padding: 0 10px 0 18px;
+  border-bottom: 1px solid var(--n-line);
+}
+.top h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--n-ink);
+  font-size: 15px;
+  font-weight: 620;
+  letter-spacing: -0.012em;
+}
+.top h2 svg {
+  width: 17px;
+  height: 17px;
+  color: var(--n-accent);
+}
+.top > button:has(+ button:last-child) {
+  margin-left: 6px;
+}
+.top > [role='radiogroup'] {
+  margin: 0 8px 0 6px;
+}
+.turn {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.top .turn {
+  margin-left: 26px;
+}
+.turn h3 {
+  min-width: 146px;
+  margin: 0 6px;
+  color: var(--n-ink);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 620;
+  letter-spacing: -0.012em;
+}
+.body.body {
+  position: relative;
+}
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ── The month ────────────────────────────────────────────────────────────── */
+.month {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.weekdays {
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  height: 28px;
+  border-bottom: 1px solid var(--n-line);
+  color: var(--n-muted);
+  font-size: 12px;
+  line-height: 28px;
+}
+.weekdays span {
+  padding-left: 12px;
+}
+.weeks {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.week {
+  display: grid;
+  flex: 1 1 0;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  min-height: 0;
+}
+.week + .week {
+  border-top: 1px solid var(--n-line);
+}
+.day {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  cursor: default;
+}
+.day + .day {
+  border-left: 1px solid var(--n-line);
+}
+.day:hover {
+  background: var(--n-panel);
+}
+.day[data-chosen='true'] {
+  background: var(--n-accent-soft);
+}
+.number {
+  display: grid;
+  min-width: 24px;
+  height: 24px;
+  margin: 4px 0 2px 5px;
+  padding: 0 5px;
+  border-radius: 12px;
+  color: var(--n-text);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  place-items: center;
+}
+.number:hover {
+  background: var(--n-press);
+  color: var(--n-ink);
+}
+.number:focus-visible,
+.chip:focus-visible,
+.more:focus-visible,
+.lines button:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: -2px;
+}
+.day[data-other='true'] .number {
+  color: var(--n-faint);
+  font-weight: 400;
+}
+.day[aria-current] .number,
+.small button[aria-current] > span {
+  background: var(--n-accent);
+  color: #fff;
+  font-weight: 600;
+}
+.chip,
+.more,
+.day > i {
+  display: flex;
+  align-items: center;
+  height: 20px;
+  margin-bottom: 2px;
+}
+.chip {
+  gap: 5px;
+  width: calc(100% - 8px);
+  margin-left: 4px;
+  padding: 0 6px;
+  overflow: hidden;
+  border-radius: 5px;
+  color: var(--n-ink);
+  font-size: 12.5px;
+  text-align: left;
+}
+.chip:hover {
+  background: var(--n-press);
+}
+.chip small {
+  flex-shrink: 0;
+  color: var(--n-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.chip span {
+  min-width: 0;
+  padding-right: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Whole days are bars, and one over several days runs on */
+.chip[data-bar='true'] {
+  background: #d8e7dc;
+  color: var(--n-active-ink);
+  font-weight: 500;
+}
+.chip[data-bar='true'] small {
+  color: var(--n-active-ink);
+}
+.chip[data-bar='true']:hover {
+  background: #c7dbcd;
+}
+.chip[data-bar='true'][data-from='false'] {
+  width: calc(100% - 4px);
+  margin-left: 0;
+  border-radius: 0 5px 5px 0;
+}
+.chip[data-bar='true'][data-to='false'] {
+  width: calc(100% - 4px);
+  border-radius: 5px 0 0 5px;
+}
+.chip[data-bar='true'][data-from='false'][data-to='false'] {
+  width: 100%;
+  border-radius: 0;
+}
+.more {
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 5px;
+  color: var(--n-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.more:hover {
+  background: var(--n-press);
+  color: var(--n-ink);
+}
+
+/* ── Lines: the list, a day, and the day under the month on a phone ───────── */
+.scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 0 18px 28px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.agenda section {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  padding: 8px 0;
+  scroll-margin-top: 8px;
+}
+.agenda section + section {
+  border-top: 1px solid var(--n-line);
+}
+.agenda h4 {
+  padding-top: 7px;
+  color: var(--n-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.agenda section[data-past='true'] h4 {
+  color: var(--n-faint);
+  font-weight: 400;
+}
+.agenda h4 b {
+  margin-right: 5px;
+  padding: 1px 7px;
+  border-radius: 9px;
+  background: var(--n-accent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+.lines button {
+  display: grid;
+  grid-template-columns: 148px minmax(0, max-content) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0 12px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: var(--n-ink);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+}
+.lines button:hover {
+  background: var(--n-hover);
+}
+.lines small {
+  color: var(--n-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.lines span,
+.lines em {
+  min-width: 0;
+  padding-right: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lines em {
+  color: var(--n-muted);
+  font-size: 12.5px;
+  font-style: normal;
+  font-weight: 400;
+}
+.loading {
+  display: grid;
+  gap: 10px;
+  padding: 16px 0;
+}
+.loading i {
+  height: 32px;
+  border-radius: 9px;
+  background: var(--n-hover);
+  animation: wait 1.4s ease-in-out infinite;
+}
+@keyframes wait {
+  50% {
+    opacity: 0.45;
+  }
+}
+.failed {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 10px;
+  padding: 6px 6px 6px 12px;
+  border-radius: 9px;
+  background: var(--n-danger-soft);
+  color: var(--n-danger);
+}
+.failed p {
+  flex: 1;
+  min-width: 0;
+}
+.failed b {
+  font-weight: 600;
+}
+
+/* ── One event, or one day ────────────────────────────────────────────────── */
+.card {
+  padding: 14px;
+}
+.card h3 {
+  color: var(--n-ink);
+  font-size: 15px;
+  font-weight: 620;
+  letter-spacing: -0.012em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.card p {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--n-text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.card p svg {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  color: var(--n-muted);
+}
+.card p a,
+.text a {
+  color: var(--n-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.text {
+  max-height: 220px;
+  margin-top: 10px;
+  overflow-y: auto;
+  color: var(--n-text);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.card .lines {
+  max-height: min(420px, 48vh);
+  margin: 6px -8px 0;
+  overflow-y: auto;
+}
+.card .lines button {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 5px 8px;
+}
+.card .lines span {
+  grid-row: 1;
+}
+.card .lines em {
+  display: none;
+}
+.card footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.card footer:empty {
+  display: none;
+}
+
+/* ── A new one ────────────────────────────────────────────────────────────── */
+.check.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  cursor: pointer;
+}
+.check input,
+.check input:focus {
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--n-line-strong);
+  border-radius: 5px;
+  color: var(--n-accent);
+  box-shadow: none;
+}
+.check input:checked {
+  border-color: var(--n-accent);
+}
+.check input:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: 2px;
+}
+.check b {
+  color: var(--n-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.error {
+  color: var(--n-danger);
+}
+
+@media (max-width: 1000px) {
+  .top .turn {
+    margin-left: 12px;
+  }
+  .turn h3 {
+    min-width: 0;
+  }
+  .agenda section {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 760px) {
+  .top {
+    height: 48px;
+    padding: 0 6px 0 16px;
+    border: 0;
+  }
+  .second {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    padding: 0 10px 6px 6px;
+    border-bottom: 1px solid var(--n-line);
+  }
+  .top button,
+  .second button,
+  .second a {
+    min-width: 40px;
+    height: 40px;
+  }
+  .second .turn {
+    min-width: 0;
+  }
+  .second .turn h3 {
+    margin: 0 4px 0 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .second [role='radiogroup'] {
+    height: auto;
+    margin-left: 4px;
+  }
+  /* The form takes the whole window; what lies under it can't be reached until it is closed */
+  .body.body {
+    position: static;
+  }
+  .window:has(.body > form) > :not(.body),
+  .body:has(> form) > .main {
+    visibility: hidden;
+  }
+  .scroll {
+    padding: 0 12px 28px;
+  }
+  .small {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--n-line);
+  }
+  .small .weekdays {
+    grid-column: 1 / -1;
+    border: 0;
+    text-align: center;
+  }
+  .small .weekdays span {
+    padding: 0;
+  }
+  .small button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    height: 46px;
+    padding-top: 3px;
+    border-radius: 10px;
+    color: var(--n-ink);
+    font-size: 15px;
+    font-variant-numeric: tabular-nums;
+  }
+  .small button > span {
+    min-width: 28px;
+    height: 28px;
+    border-radius: 14px;
+    line-height: 28px;
+    text-align: center;
+  }
+  .small button[data-other='true'] {
+    color: var(--n-faint);
+  }
+  .small button[aria-pressed='true'] {
+    background: var(--n-active);
+  }
+  .small button small {
+    display: flex;
+    gap: 3px;
+    height: 5px;
+  }
+  .small button small i {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--n-accent);
+  }
+  .under h4,
+  .agenda h4 {
+    padding: 14px 4px 4px;
+    font-size: 14px;
+  }
+  .under h4 {
+    color: var(--n-ink);
+    font-weight: 600;
+  }
+  .under > p {
+    padding: 0 4px;
+    color: var(--n-muted);
+  }
+  .lines button {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 7px 8px;
+    font-size: 15px;
+  }
+  .lines span {
+    grid-row: 1;
+  }
+  .lines small,
+  .lines em {
+    font-size: 13px;
+  }
+  .card {
+    padding: 16px;
+  }
+  .card h3 {
+    font-size: 17px;
+  }
+  .card p,
+  .text {
+    font-size: 15px;
+  }
+  .card footer > * {
+    height: 44px;
+    padding: 0 16px;
+    font-size: 15px;
+  }
+  .check input,
+  .check input:focus {
+    width: 20px;
+    height: 20px;
+  }
+  .check.check {
+    min-height: 40px;
+  }
+  .check b {
+    font-size: 15px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin,
+  .loading i {
+    animation: none;
+  }
+}

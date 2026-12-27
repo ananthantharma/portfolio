@@ -3,6 +3,7 @@
 import {Archive, CheckCircle2, ChevronRight, Inbox, Pencil, Sun, UserRound} from 'lucide-react';
 import React from 'react';
 
+import {fullDay} from '../../Notes/shell/time';
 import ui from '../../Notes/shell/ui.module.css';
 import {useDrop} from './drag';
 import LaneIcon from './LaneIcon';
@@ -47,7 +48,7 @@ const Rail = React.memo(function Rail({
   const here = scopeId(scope);
   return (
     <nav aria-label="Task lists" className={styles.rail}>
-      <p className={styles.date}>{new Date().toLocaleDateString(undefined, {day: 'numeric', month: 'long', weekday: 'long'})}</p>
+      <p className={styles.date}>{fullDay(new Date())}</p>
       <ul>
         {SMART.map(({key, label}) => {
           const Icon = SMART_ICONS[key];

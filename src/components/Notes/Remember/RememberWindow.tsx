@@ -1,7 +1,6 @@
 'use client';
 /* eslint-disable react-memo/require-memo, react-memo/require-usememo -- a window that is drawn only while it is open */
 import {Lightbulb, Search, Trash2, X} from 'lucide-react';
-import dynamic from 'next/dynamic';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
 import {api} from '../../Tasks/api';
@@ -10,6 +9,7 @@ import {uploadToDrive} from '../../Tasks/TaskAttachments';
 import {copyToClipboard} from '../../Tasks/TaskExtras';
 import type {Task} from '../../Tasks/types';
 import {notify} from '../shell/feedback';
+import lazyPart from '../shell/lazyPart';
 import {useMenu} from '../shell/Menu';
 import ui from '../shell/ui.module.css';
 import {putBack, useRemoval} from '../shell/useRemoval';
@@ -21,9 +21,9 @@ import ParkedRow, {type RowActions} from './ParkedRow';
 import styles from './Remember.module.css';
 import {addFiles, changeWords, dayLabel, fileUrl, isPicture, keepLocal, listParked, park, type Parked, readFile, removeFile, removeParked, tooBig, tooBigText} from './store';
 
-const CaptureModal = dynamic(() => import('../../Tasks/CaptureModal'), {ssr: false});
-const PictureViewer = dynamic(() => import('../shell/PictureViewer'), {ssr: false});
-const TaskPageWindow = dynamic(() => import('../../Tasks/TaskPage'), {ssr: false});
+const CaptureModal = lazyPart(() => import('../../Tasks/CaptureModal'));
+const PictureViewer = lazyPart(() => import('../shell/PictureViewer'));
+const TaskPageWindow = lazyPart(() => import('../../Tasks/TaskPage'));
 
 const REFRESH_MS = 30_000;
 const MANY = 8;

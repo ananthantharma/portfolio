@@ -126,6 +126,23 @@ export interface PersonInfo {
   lastContactedAt?: string | null;
 }
 
+/** Someone nothing is known about yet. */
+export const NOBODY: PersonInfo = {
+  birthday: null,
+  checkInDays: 0,
+  company: '',
+  email: '',
+  lastContactedAt: null,
+  linkedin: '',
+  location: '',
+  manager: '',
+  phone: '',
+  photo: '',
+  relationship: '',
+  remember: '',
+  title: '',
+};
+
 export interface TalkingPoint {
   _id?: string;
   text: string;
@@ -245,12 +262,14 @@ export async function fetchVendor(sectionId: string): Promise<VendorProfile> {
   return readJson(await fetch(`/api/vendors/${sectionId}`, {cache: 'no-store'}));
 }
 
-export async function saveVendor(sectionId: string, patch: VendorPatch): Promise<VendorProfile> {
+/** `isLeaving`: the page is being closed, and this still has to get there. */
+export async function saveVendor(sectionId: string, patch: VendorPatch, isLeaving = false): Promise<VendorProfile> {
   return readJson(
     await fetch(`/api/vendors/${sectionId}`, {
       method: 'PUT',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(patch),
+      keepalive: isLeaving,
     }),
   );
 }
@@ -288,8 +307,8 @@ export async function updateRecord(
   );
 }
 
-export async function deleteRecord(sectionId: string, coll: RecordCollection, id: string): Promise<VendorProfile> {
-  return readJson(await fetch(`/api/vendors/${sectionId}/${coll}/${id}`, {method: 'DELETE'}));
+export async function deleteRecord(sectionId: string, coll: RecordCollection, id: string, isLeaving = false): Promise<VendorProfile> {
+  return readJson(await fetch(`/api/vendors/${sectionId}/${coll}/${id}`, {keepalive: isLeaving, method: 'DELETE'}));
 }
 
 export async function fetchActivity(

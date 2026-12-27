@@ -4,6 +4,7 @@ import {Maximize2, Minimize2, X} from 'lucide-react';
 import React, {createContext, useCallback, useContext, useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 
+import {pressEsc, useLayer} from './backCloses';
 import {Feedback} from './feedback';
 import type {IconType} from './Menu';
 import Tooltips from './Tooltips';
@@ -42,6 +43,22 @@ export function usePasteAnywhere(onPaste: (e: Pasted) => void) {
   }, [isOnTop]);
 }
 
+type Guard = () => Promise<boolean>;
+const GuardContext = createContext<React.MutableRefObject<Guard | null> | null>(null);
+/** For what is in a window: asked before the window closes, whichever way. `false` keeps it open. */
+export function useBeforeClose(guard: Guard) {
+  const held = useContext(GuardContext);
+  const latest = useRef(guard);
+  latest.current = guard;
+  useEffect(() => {
+    if (!held) return;
+    held.current = () => latest.current();
+    return () => {
+      held.current = null;
+    };
+  }, [held]);
+}
+
 const FIELDS = 'input, textarea, select, [contenteditable="true"]';
 const REACHABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
 const hasText = (field: Element) => ('value' in field ? !!(field as HTMLInputElement).value : !!field.textContent?.trim());
@@ -58,7 +75,8 @@ function readMax(key?: string) {
 export type Pasted = Pick<ClipboardEvent, 'clipboardData' | 'preventDefault' | 'target'>;
 
 export interface FrameControls {
-  close: () => void;
+  /** Whether it closed: something half written may keep it open */
+  close: () => Promise<boolean>;
   isMax: boolean;
   toggleMax: () => void;
 }
@@ -130,8 +148,11 @@ export default function Window({actions, children, className = '', height, Icon,
   const isOnTop = useCallback(() => (isFree ? !stack.length : stack[stack.length - 1] === me), [isFree, me]);
   const latest = useRef({isBusy, onClose, onPaste});
   latest.current = {isBusy, onClose, onPaste};
-  const close = useCallback(() => {
-    if (!latest.current.isBusy) latest.current.onClose();
+  const guard = useRef<Guard | null>(null);
+  const close = useCallback(async () => {
+    if (latest.current.isBusy || (guard.current && !(await guard.current()))) return false;
+    latest.current.onClose();
+    return true;
   }, []);
 
   useEffect(() => {
@@ -144,9 +165,11 @@ export default function Window({actions, children, className = '', height, Icon,
       if (isFree && !el?.contains(from)) return;
       // A question in front of this window has its own Esc
       if (from?.closest('dialog')) return;
+      // Or the same key would also answer the question that closing may ask
+      e.preventDefault();
       const field = from?.closest<HTMLElement>(FIELDS);
       if (field && hasText(field)) return el?.focus({preventScroll: true});
-      close();
+      void close();
     };
     window.addEventListener('keydown', onKey);
     return () => {
@@ -157,6 +180,8 @@ export default function Window({actions, children, className = '', height, Icon,
       if (opener?.isConnected && (document.activeElement === document.body || el?.contains(document.activeElement))) opener.focus({preventScroll: true});
     };
   }, [close, isFree, isOnTop, me, opener]);
+
+  useLayer(() => pressEsc(box.current), !isFree);
 
   const toggleMax = useCallback(() => {
     setIsMax(now => {
@@ -209,7 +234,7 @@ export default function Window({actions, children, className = '', height, Icon,
         className={styles.shade}
         data-free={isFree}
         onMouseDown={e => {
-          if (e.target === e.currentTarget) close();
+          if (e.target === e.currentTarget) void close();
         }}>
         <div
           aria-label={label}
@@ -232,10 +257,10 @@ export default function Window({actions, children, className = '', height, Icon,
               </div>
               {actions}
               {maxKey && <MaxButton isMax={isMax} onToggle={toggleMax} />}
-              <CloseButton onClose={close} />
+              <CloseButton onClose={() => void close()} />
             </header>
           )}
-          {typeof children === 'function' ? children({close, isMax, toggleMax}) : children}
+          <GuardContext.Provider value={guard}>{typeof children === 'function' ? children({close, isMax, toggleMax}) : children}</GuardContext.Provider>
         </div>
       </div>
       <Tooltips />

@@ -217,7 +217,7 @@ export function TaskEditor({
               <label className={styles.srOnly} htmlFor={`${prefix}-title`}>
                 Task name
               </label>
-              <AutoGrowText autoFocus={!task} className={styles.title} id={`${prefix}-title`} onChange={e => change({title: oneLine(e.target.value)})} placeholder="What needs to happen?" required value={value.title || ''} />
+              <AutoGrowText autoFocus={!task} className={styles.title} data-title id={`${prefix}-title`} onChange={e => change({title: oneLine(e.target.value)})} placeholder="What needs to happen?" required value={value.title || ''} />
             </>
           )}
 

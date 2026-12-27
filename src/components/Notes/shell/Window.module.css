@@ -27,6 +27,14 @@
   outline: none;
   animation: window 0.2s var(--n-ease);
 }
+/* As in notes.css, which can't reach this: a window lies outside the page */
+@media (pointer: coarse) {
+  .window input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([data-title]),
+  .window textarea:not([data-title]),
+  .window select {
+    font-size: 16px !important;
+  }
+}
 .window[data-fit='true'] {
   height: auto;
 }

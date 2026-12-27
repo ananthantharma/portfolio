@@ -1,0 +1,124 @@
+/* The circle with someone's initials, and the labels for what they take care of */
+.face {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: var(--size);
+  height: var(--size);
+  border: 1px dashed #a9b5ab;
+  border-radius: 50%;
+  background: var(--n-surface);
+  color: var(--n-muted);
+  font-size: max(11px, calc(var(--size) * 0.38));
+  font-weight: 600;
+  line-height: 1;
+}
+.face[data-linked='true'] {
+  border: 0;
+  background: var(--n-active);
+  color: var(--n-active-ink);
+}
+.face svg {
+  width: 55%;
+  height: 55%;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--n-accent-soft);
+  color: var(--n-active-ink);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.chip > span {
+  min-width: 0;
+  padding: 2px 1px 2px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chip small {
+  margin-left: 2px;
+  font-size: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.chip svg {
+  flex-shrink: 0;
+  width: 11px;
+  height: 11px;
+}
+.chip[data-kind='lob'] {
+  background: var(--n-info-soft);
+  color: var(--n-info);
+}
+.chip[data-kind='rotation'] {
+  background: var(--n-warn-soft);
+  color: var(--n-warn);
+}
+.chip[data-kind='placeholder'],
+.chip[data-kind='full-time'] {
+  border: 1px solid var(--n-line-strong);
+  background: var(--n-surface);
+  color: var(--n-text);
+}
+.chip[data-kind='placeholder'] {
+  border-style: dashed;
+  border-color: #a9b5ab;
+}
+.chip[data-faded='true'] {
+  opacity: 0.4;
+}
+
+/* ── The same on their page in a People notebook ──────────────────────────── */
+.about {
+  display: grid;
+  gap: 8px;
+  color: var(--n-text);
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.about b {
+  color: var(--n-ink);
+  font-weight: 550;
+}
+.about h4 {
+  color: var(--n-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.about > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.about li {
+  position: relative;
+  padding-left: 11px;
+}
+.about li::before {
+  position: absolute;
+  top: 8px;
+  left: 1px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--n-faint);
+  content: '';
+}
+.about > p {
+  text-wrap: pretty;
+  white-space: pre-line;
+}
+.about > small {
+  color: var(--n-faint);
+  font-size: 12px;
+}

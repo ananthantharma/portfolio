@@ -1,4 +1,3 @@
-import 'tailwindcss/tailwind.css';
 import '../globalStyles.scss';
 
 import {Providers} from './providers';

@@ -25,6 +25,7 @@ export const NoteTitle = React.memo(function NoteTitle({isFresh, onDone, onRenam
       aria-label="Note title"
       autoComplete="off"
       className={styles.title}
+      data-title
       maxLength={100}
       onBlur={() => {
         const next = draft?.trim();

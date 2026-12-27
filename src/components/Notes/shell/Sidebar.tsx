@@ -1,19 +1,14 @@
 'use client';
 /* eslint-disable react-memo/require-usememo -- drawn once, redrawn only when what it shows changes */
 import {
-  ArrowLeftOnRectangleIcon,
   BookOpenIcon,
   ChevronDoubleLeftIcon,
   ChevronDoubleRightIcon,
   ClipboardDocumentCheckIcon,
-  Cog6ToothIcon,
   DocumentTextIcon,
-  HomeIcon,
   MagnifyingGlassIcon,
   Squares2X2Icon,
 } from '@heroicons/react/24/outline';
-import Link from 'next/link';
-import {signOut} from 'next-auth/react';
 import React from 'react';
 
 import type {INoteCategory} from '@/models/NoteCategory';
@@ -21,28 +16,10 @@ import type {INoteCategory} from '@/models/NoteCategory';
 import CategoryList from '../CategoryList';
 import {OpenTaskCount} from '../openTasks';
 import type {NotesActions, View} from '../useNotes';
+import Account from './Account';
 import styles from './frame.module.css';
 import {modKey} from './keys';
-import {useMenu} from './Menu';
 import ui from './ui.module.css';
-
-/** The person's name, menu entries and signing out. */
-export function useAccountMenu(user: {email: string; name: string}, onSettings: () => void) {
-  const menu = useMenu();
-  const openAccount = (event: React.MouseEvent) =>
-    menu.open(
-      event,
-      [
-        {kind: 'heading', label: user.email},
-        {label: 'Settings', Icon: Cog6ToothIcon, onSelect: onSettings},
-        {label: 'Website home', Icon: HomeIcon, onSelect: () => window.location.assign('/')},
-        {kind: 'separator'},
-        {label: 'Sign out', Icon: ArrowLeftOnRectangleIcon, onSelect: () => void signOut({callbackUrl: '/login'})},
-      ],
-      'Account',
-    );
-  return {...menu, openAccount};
-}
 
 const Sidebar = React.memo(function Sidebar({
   actions,
@@ -72,19 +49,19 @@ const Sidebar = React.memo(function Sidebar({
   user: {email: string; name: string};
   view: View;
 }) {
-  const {anchor, menu, openAccount} = useAccountMenu(user, onSettings);
   const tip = (text: string, keys?: string) => (isRail ? {'data-tip': text, 'data-tip-keys': keys, 'data-tip-side': 'right'} : {});
-  const first = user.name.split(' ')[0] || 'Account';
   return (
     <aside aria-label="Workspace" className={styles.side} data-rail={isRail}>
-      <Link aria-label="Website home" className={styles.brand} href="/" {...tip('Website home')}>
+      {/* The home page belongs to the older part of the site: it is loaded whole either way, and a Link would ask for it on every visit */}
+      {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+      <a aria-label="Website home" className={styles.brand} href="/" {...tip('Website home')}>
         <i>
           <BookOpenIcon strokeWidth={2} />
         </i>
         {!isRail && 'notebook'}
-      </Link>
+      </a>
       <nav aria-label="Workspace" className={styles.nav}>
-        <button aria-label={isRail ? 'Search' : undefined} className={styles.navItem} onClick={() => onSearch()} type="button" {...tip('Search', modKey('K'))}>
+        <button aria-label={isRail ? 'Search' : undefined} className={styles.navItem} data-tool="search" onClick={() => onSearch()} type="button" {...tip('Search', modKey('K'))}>
           <MagnifyingGlassIcon />
           <span>Search</span>
           {!isRail && <kbd className={ui.kbd}>{modKey('K')}</kbd>}
@@ -93,7 +70,7 @@ const Sidebar = React.memo(function Sidebar({
           <DocumentTextIcon />
           <span>Notes</span>
         </button>
-        <button aria-current={view === 'tasks' ? 'page' : undefined} aria-label={isRail ? 'Tasks' : undefined} className={styles.navItem} onClick={actions.showTasks} type="button" {...tip('Tasks')}>
+        <button aria-current={view === 'tasks' ? 'page' : undefined} aria-label={isRail ? 'Tasks' : undefined} className={styles.navItem} data-tool="tasks" onClick={actions.showTasks} type="button" {...tip('Tasks')}>
           <ClipboardDocumentCheckIcon />
           <span>Tasks</span>
           <OpenTaskCount className={styles.count} />
@@ -107,15 +84,7 @@ const Sidebar = React.memo(function Sidebar({
         <CategoryList actions={actions} categories={books} failed={areBooksFailed} rail={isRail} selectedId={view === 'notes' ? selectedId : null} />
       </div>
       <div className={styles.foot}>
-        <button aria-expanded={!!anchor} aria-haspopup="menu" aria-label={`Account: ${user.name || user.email}`} className={styles.account} onClick={openAccount} type="button" {...tip(first)}>
-          <i>{(user.name || user.email).charAt(0).toUpperCase()}</i>
-          {!isRail && <span>{first}</span>}
-        </button>
-        {!isRail && (
-          <button aria-label="Settings" className={ui.iconBtn} data-tip="Settings" onClick={onSettings} type="button">
-            <Cog6ToothIcon />
-          </button>
-        )}
+        <Account isRail={isRail} onSettings={onSettings} user={user} />
         {onToggle && (
           <button
             aria-label={isRail ? 'Show names in the sidebar' : 'Shrink the sidebar'}
@@ -128,7 +97,6 @@ const Sidebar = React.memo(function Sidebar({
           </button>
         )}
       </div>
-      {menu}
     </aside>
   );
 });

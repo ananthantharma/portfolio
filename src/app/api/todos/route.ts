@@ -11,6 +11,7 @@ import mongoose from 'mongoose';
 
 import dbConnect from '@/lib/dbConnect';
 import {logActivity} from '@/lib/projectActivity';
+import {listTasks} from '@/lib/taskList';
 import ToDo, {cleanExtraLinks, VENDOR_POPULATE} from '@/models/ToDo';
 
 export const dynamic = 'force-dynamic';
@@ -146,9 +147,7 @@ export async function POST(req: Request) {
   }
 }
 
-// Tasks completed longer ago than this are left out unless ?olderDone=1 is passed
-const DONE_WINDOW_DAYS = 30;
-
+// GET: the tasks. Those completed over 30 days ago are left out unless ?olderDone=1 is passed
 export async function GET(req: Request) {
   try {
     const session = await getServerSession(authOptions);
@@ -174,49 +173,8 @@ export async function GET(req: Request) {
       return NextResponse.json({success: true, data: pageTodos});
     }
 
-    const includeOlderDone = params.get('olderDone') === '1';
-    const cutoff = new Date(Date.now() - DONE_WINDOW_DAYS * 24 * 60 * 60 * 1000);
-    // Tasks completed before completedAt existed fall back to their last update time
-    const recentOrOpen = {
-      $or: [
-        {isCompleted: {$ne: true}, status: {$ne: 'done'}},
-        {completedAt: {$gte: cutoff}},
-        {completedAt: null, updatedAt: {$gte: cutoff}},
-      ],
-    };
-    const olderDone = {
-      $and: [
-        {$or: [{isCompleted: true}, {status: 'done'}]},
-        {$or: [{completedAt: {$lt: cutoff}}, {completedAt: null, updatedAt: {$lt: cutoff}}]},
-      ],
-    };
-
-    // The list and the count of older completed tasks are independent: run them together
-    const [todos, olderDoneCount] = await Promise.all([
-      ToDo.find({userEmail: session.user.email, ...(includeOlderDone ? {} : recentOrOpen)})
-        .select('-attachments.data') // Exclude heavy data to prevent 2GB transfers
-        .sort({createdAt: -1})
-        .populate({
-          path: 'sourcePageId',
-          select: 'title sectionId',
-          populate: {
-            path: 'sectionId',
-            select: 'categoryId',
-          },
-        })
-        .populate(VENDOR_POPULATE(session.user.email))
-        .lean(),
-      // How many older completed tasks were left out, so the list can offer to load them
-      includeOlderDone
-        ? Promise.resolve(0)
-        : ToDo.countDocuments({userEmail: session.user.email, ...olderDone}).catch(countError => {
-            console.error('Could not count older completed To Dos:', countError);
-            return 0;
-          }),
-    ]);
-
-    console.log(`Fetched ${todos.length} todos${includeOlderDone ? ' (including older completed)' : `, ${olderDoneCount} older completed skipped`}`);
-    return NextResponse.json({success: true, data: todos, olderDoneCount, doneWindowDays: DONE_WINDOW_DAYS});
+    const {tasks, ...more} = await listTasks(session.user.email, params.get('olderDone') === '1');
+    return NextResponse.json({success: true, data: tasks, ...more});
   } catch (error) {
     console.error('Error fetching To Dos:', error);
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';

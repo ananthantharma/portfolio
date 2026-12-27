@@ -1,7 +1,9 @@
 'use client';
 
-import axios from 'axios';
 import React, {createContext, useCallback, useContext, useEffect, useMemo, useState} from 'react';
+
+import type {Sent} from '@/lib/notes/preload';
+import {server} from '@/lib/notes/server';
 
 export interface BadgeSettings {
   thresholds: {
@@ -35,49 +37,57 @@ const DEFAULT_SETTINGS: BadgeSettings = {
   animations: {critical: '1s', urgent: '3s'},
 };
 
+/** The site's yellow has no shades: dots saved as bg-yellow-500 couldn't be seen. */
+const withYellow = (saved: BadgeSettings): BadgeSettings =>
+  saved.colors
+    ? {...saved, colors: Object.fromEntries(Object.entries(saved.colors).map(([when, colour]) => [when, colour === 'bg-yellow-500' ? 'bg-yellow' : colour])) as BadgeSettings['colors']}
+    : saved;
+
 interface BadgeSettingsContextProps {
   settings: BadgeSettings;
-  updateSettings: (newSettings: BadgeSettings) => Promise<void>;
+  /** Saves them and then shows them; says whether that worked */
+  updateSettings: (newSettings: BadgeSettings) => Promise<boolean>;
   loading: boolean;
   getBadgeStyle: (minDays: number | null) => {className: string; style?: React.CSSProperties};
 }
 
 const BadgeSettingsContext = createContext<BadgeSettingsContextProps | undefined>(undefined);
 
-export const BadgeSettingsProvider: React.FC<{children: React.ReactNode}> = ({children}) => {
-  const [settings, setSettings] = useState<BadgeSettings>(DEFAULT_SETTINGS);
-  const [loading, setLoading] = useState(true);
+export const BadgeSettingsProvider: React.FC<{
+  children: React.ReactNode;
+  /** The settings, when they came with the page */
+  early?: Sent<BadgeSettings>;
+}> = ({children, early}) => {
+  const [sent] = useState(early);
+  const [settings, setSettings] = useState<BadgeSettings>(sent?.here ? withYellow(sent.here) : DEFAULT_SETTINGS);
+  const [loading, setLoading] = useState(!sent?.here);
 
   const fetchSettings = useCallback(async () => {
+    if (sent?.here) return;
     try {
-      const res = await axios.get('/api/user/settings');
-      if (res.data.success && res.data.data) {
-        setSettings(res.data.data);
-      }
+      const saved = (await sent?.later) || (await server.get<BadgeSettings | undefined>('/api/user/settings'));
+      if (saved) setSettings(withYellow(saved));
     } catch (error) {
       console.error('Failed to fetch badge settings:', error);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [sent]);
 
   useEffect(() => {
     fetchSettings();
   }, [fetchSettings]);
 
-  const updateSettings = useCallback(
-    async (newSettings: BadgeSettings) => {
-      // Optimistic update
+  const updateSettings = useCallback(async (newSettings: BadgeSettings) => {
+    try {
+      await server.put('/api/user/settings', {badgeSettings: newSettings}, {patience: 20_000});
       setSettings(newSettings);
-      try {
-        await axios.put('/api/user/settings', {badgeSettings: newSettings});
-      } catch (error) {
-        console.error('Failed to update settings:', error);
-        fetchSettings(); // Revert
-      }
-    },
-    [fetchSettings],
-  );
+      return true;
+    } catch (error) {
+      console.error('Failed to update settings:', error);
+      return false;
+    }
+  }, []);
 
   const getBadgeStyle = useCallback(
     (minDays: number | null) => {

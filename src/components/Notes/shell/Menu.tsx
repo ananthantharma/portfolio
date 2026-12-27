@@ -1,8 +1,10 @@
 'use client';
 /* eslint-disable react-memo/require-memo, react-memo/require-usememo -- small, short-lived pieces of UI */
+import {Check} from 'lucide-react';
 import React, {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 
+import {useLayer} from './backCloses';
 import ui from './ui.module.css';
 
 export type IconType = React.ComponentType<{className?: string}>;
@@ -18,8 +20,12 @@ export type MenuEntry =
       checked?: boolean;
       danger?: boolean;
       disabled?: boolean;
+      /** A small round mark in this colour, in front */
+      dot?: string;
       /** How the label itself looks (a heading's size, a font) */
       look?: React.CSSProperties;
+      /** One of several that can be ticked: the menu stays open */
+      stays?: boolean;
     }
   | {kind: 'separator'}
   | {kind: 'heading'; label: string}
@@ -68,8 +74,16 @@ export function Popover({
   const [style, setStyle] = useState<React.CSSProperties>({opacity: 0, width});
   const close = useRef(onClose);
   close.current = onClose;
+  useLayer(onClose);
   // Where the keyboard was before a field in here took it
   const [opener] = useState(() => (anchor instanceof HTMLElement ? anchor : (document.activeElement as HTMLElement | null)));
+
+  // Its button says that it is open, unless it does so by itself
+  useEffect(() => {
+    if (!(anchor instanceof HTMLButtonElement) || anchor.hasAttribute('aria-expanded')) return undefined;
+    anchor.setAttribute('aria-expanded', 'true');
+    return () => anchor.removeAttribute('aria-expanded');
+  }, [anchor]);
 
   const place = useCallback(() => {
     const el = box.current;
@@ -112,8 +126,12 @@ export function Popover({
       e.preventDefault();
       close.current();
     };
+    // Only when what it belongs to moves away: another list may scroll, and a scroll from just before is still on its way
+    const from = rectOf(anchor);
     const onScroll = (e: Event) => {
-      if (!inside(e.target)) close.current();
+      if (inside(e.target)) return;
+      const at = rectOf(anchor);
+      if (!(anchor instanceof Element) || Math.abs(at.top - from.top) > 1 || Math.abs(at.left - from.left) > 1) close.current();
     };
     const onResize = () => close.current();
     document.addEventListener('pointerdown', onDown, true);
@@ -221,7 +239,7 @@ export function Menu({
                 {entry.label}
               </div>
             );
-          const {Icon, checked, danger, disabled, hint, label: text, look, onSelect} = entry;
+          const {Icon, checked, danger, disabled, dot, hint, label: text, look, onSelect, stays} = entry;
           return (
             <button
               aria-checked={checked}
@@ -229,15 +247,17 @@ export function Menu({
               disabled={disabled}
               key={text + i}
               onClick={() => {
-                onClose();
+                if (!stays) onClose();
                 onSelect();
               }}
-              role={checked === undefined ? 'menuitem' : 'menuitemradio'}
+              role={checked === undefined ? 'menuitem' : stays ? 'menuitemcheckbox' : 'menuitemradio'}
               tabIndex={-1}
               type="button">
               {Icon && <Icon />}
+              {dot && <i style={{background: dot}} />}
               <span style={look}>{text}</span>
               {hint && <small>{hint}</small>}
+              {checked && <Check data-check />}
             </button>
           );
         })}

@@ -1,26 +1,22 @@
-/* eslint-disable react-memo/require-usememo, react-memo/require-memo, react/jsx-sort-props */
 'use client';
-
+/* eslint-disable react-memo/require-memo -- one small button */
 import {Pin} from 'lucide-react';
 import React from 'react';
 
-import styles from './VendorPage.module.css';
+import ui from '../shell/ui.module.css';
+import styles from './page.module.css';
 
-/** Pinned / not pinned toggle; pinned items show on the project overview. */
-export default function PinButton({pinned, label, onToggle}: {pinned: boolean; label: string; onToggle: () => void}) {
+/** Keeps something at the top of its list and on the overview. */
+export default function PinButton({className = '', label, onToggle, pinned, tip = 'Pin to the overview'}: {className?: string; label: string; onToggle: () => void; pinned: boolean; tip?: string}) {
   return (
     <button
       aria-label={`${pinned ? 'Unpin' : 'Pin'} ${label}`}
       aria-pressed={pinned}
-      className={`${styles.iconBtn} ${styles.pinButton}`}
-      data-on={pinned}
-      onClick={e => {
-        e.stopPropagation();
-        onToggle();
-      }}
-      title={pinned ? 'Pinned. Click to unpin.' : 'Pin to keep it on the overview'}
+      className={`${ui.iconBtn} ${pinned ? styles.pinned : ''} ${className}`}
+      data-tip={pinned ? 'Unpin' : tip}
+      onClick={onToggle}
       type="button">
-      <Pin size={14} />
+      <Pin />
     </button>
   );
 }

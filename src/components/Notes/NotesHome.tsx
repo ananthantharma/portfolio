@@ -1,11 +1,10 @@
 'use client';
 /* eslint-disable react-memo/require-memo, react-memo/require-usememo -- short lists, drawn while home is open */
 import {BookOpenIcon, DocumentPlusIcon, DocumentTextIcon, LightBulbIcon, PlusIcon} from '@heroicons/react/24/outline';
-import axios from 'axios';
-import dynamic from 'next/dynamic';
 import React, {useMemo, useState} from 'react';
 
 import {NOWHERE, Place, placeToHash} from '@/lib/notes/place';
+import {server} from '@/lib/notes/server';
 import type {INoteCategory} from '@/models/NoteCategory';
 
 import {DueDot, useNoteStats, useOpenTasks} from './openTasks';
@@ -13,12 +12,13 @@ import styles from './pages.module.css';
 import type {RecentPage} from './recents';
 import {notify} from './shell/feedback';
 import {Tile} from './shell/ItemIcon';
-import {dueText, timeAgo} from './shell/time';
+import lazyPart from './shell/lazyPart';
+import {dueText, fullDay, timeAgo} from './shell/time';
 import type {ToolId} from './shell/tools';
 import ui from './shell/ui.module.css';
 import type {NotesActions} from './useNotes';
 
-const TaskPageWindow = dynamic(() => import('../Tasks/TaskPage'), {ssr: false});
+const TaskPageWindow = lazyPart(() => import('../Tasks/TaskPage'));
 
 /** Follow a row's link inside the page; new tabs stay with the browser. */
 export const followLink = (event: React.MouseEvent, go: () => void) => {
@@ -37,7 +37,7 @@ function RememberField({onOpenTool}: {onOpenTool: (id: ToolId) => void}) {
     if (!thought || isSaving) return;
     setIsSaving(true);
     try {
-      await axios.post('/api/remember', {text: thought});
+      await server.post('/api/remember', {text: thought});
       setText('');
       notify('Saved to Remember', {action: {label: 'Open', run: () => onOpenTool('remember')}});
     } catch {
@@ -126,7 +126,7 @@ const NotesHome = React.memo(function NotesHome({
   recents: RecentPage[];
 }) {
   const stats = useNoteStats().categories;
-  const today = new Date().toLocaleDateString('en-US', {day: 'numeric', month: 'long', weekday: 'long'});
+  const today = fullDay(new Date());
   const isNew = categories && !categories.length;
   const link = (place: Place) => ({href: placeToHash(place), onClick: (e: React.MouseEvent) => followLink(e, () => actions.go(place))});
   return (

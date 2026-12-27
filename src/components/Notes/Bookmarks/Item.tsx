@@ -16,13 +16,13 @@ import {plural} from './useBookmarks';
 export type Layout = 'cards' | 'headlines' | 'list' | 'moodboard';
 export interface ItemActions {
   attach: (b: Bm, files: File[]) => void;
-  choose: (b: Bm, isRange: boolean) => void;
+  choose?: (b: Bm, isRange: boolean) => void;
   copy: (b: Bm) => void;
   edit: (b: Bm) => void;
   menu: (e: React.MouseEvent, b: Bm) => void;
   open: (b: Bm) => void;
   opened: (b: Bm) => void;
-  show: (view: `page:${string}` | `tag:${string}`) => void;
+  show?: (view: `page:${string}` | `tag:${string}`) => void;
   star: (b: Bm) => void;
 }
 
@@ -42,8 +42,10 @@ export function hrefFor(b: Bm) {
 
 interface Props {
   b: Bm;
-  isChoosing: boolean;
-  isChosen: boolean;
+  isChoosing?: boolean;
+  isChosen?: boolean;
+  /** Listed on the page it is saved to: nothing is selected there, and its collection goes without saying */
+  isOnPage?: boolean;
   isTouch: boolean;
   layout: Layout;
   on: ItemActions;
@@ -53,7 +55,7 @@ interface Props {
 }
 
 /** One saved thing, in any of the four layouts. */
-const Item = React.memo(function Item({b, isChoosing, isChosen, isTouch, layout, on, page, progress}: Props) {
+const Item = React.memo(function Item({b, isChoosing = false, isChosen = false, isOnPage = false, isTouch, layout, on, page, progress}: Props) {
   const [isOver, setIsOver] = useState(false);
   const isRow = layout === 'list' || layout === 'headlines';
   const takesFiles = !b.pending && b.kind !== 'image';
@@ -81,7 +83,7 @@ const Item = React.memo(function Item({b, isChoosing, isChosen, isTouch, layout,
         {content}
       </span>
     ) : (
-      <button className={className} data-tip={tip} key={what} onClick={() => on.show(what)} type="button">
+      <button className={className} data-tip={tip} key={what} onClick={() => on.show?.(what)} type="button">
         {content}
       </button>
     );
@@ -120,8 +122,8 @@ const Item = React.memo(function Item({b, isChoosing, isChosen, isTouch, layout,
       </button>
     </div>
   );
-  const check = !b.pending && (!isTouch || isChoosing) && (
-    <button aria-checked={isChosen} aria-label={`Select ${b.title}`} className={styles.check} onClick={e => on.choose(b, e.shiftKey)} role="checkbox" type="button">
+  const check = !isOnPage && !b.pending && (!isTouch || isChoosing) && (
+    <button aria-checked={isChosen} aria-label={`Select ${b.title}`} className={styles.check} onClick={e => on.choose?.(b, e.shiftKey)} role="checkbox" type="button">
       <Check />
     </button>
   );
@@ -166,10 +168,12 @@ const Item = React.memo(function Item({b, isChoosing, isChosen, isTouch, layout,
           {about && <span>{about}</span>}
         </span>
         {pageChip}
-        <span className={styles.shelf}>
-          <i style={{background: dotOf(b.category || 'Other')}} />
-          <span>{b.category}</span>
-        </span>
+        {!isOnPage && (
+          <span className={styles.shelf}>
+            <i style={{background: dotOf(b.category || 'Other')}} />
+            <span>{b.category}</span>
+          </span>
+        )}
         <time>{when}</time>
       </>
     ),
@@ -193,14 +197,16 @@ const Item = React.memo(function Item({b, isChoosing, isChosen, isTouch, layout,
       className={styles[layout]}
       data-choosing={isChoosing}
       data-chosen={isChosen}
+      data-on-page={isOnPage || undefined}
       data-over={isOver}
       data-saving={!!b.pending}
       data-takes={takesFiles}
       draggable={!b.pending && !isTouch}
+      id={isOnPage ? `saved-${b._id}` : undefined}
       onClick={e => {
         const target = e.target as Element;
         if (b.pending || target.closest('button:not([data-main])')) return;
-        if (isChoosing || e.ctrlKey || e.metaKey || e.shiftKey) {
+        if (on.choose && !isOnPage && (isChoosing || e.ctrlKey || e.metaKey || e.shiftKey)) {
           e.preventDefault();
           on.choose(b, e.shiftKey);
         } else if (target.closest('a')) on.opened(b);

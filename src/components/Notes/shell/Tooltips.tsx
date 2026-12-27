@@ -47,7 +47,8 @@ const TheTooltip = React.memo(function TheTooltip() {
     };
     const onFocus = (e: FocusEvent) => {
       const el = find(e.target);
-      if (el?.matches(':focus-visible')) show(el, 200);
+      // On a phone there is no keyboard to move with: a tap would leave its hint behind
+      if (el?.matches(':focus-visible') && window.matchMedia('(hover: hover)').matches) show(el, 200);
     };
     document.addEventListener('pointerover', onOver);
     document.addEventListener('focusin', onFocus);

@@ -186,6 +186,7 @@ export function TaskPageView({actions, backLabel, note, onClose, taskId}: PagePr
               aria-label="Task title"
               className={styles.title}
               data-done={status === 'done'}
+              data-title
               maxLength={300}
               onBlur={e => rename(e.target.value)}
               onChange={e => setTitle(e.target.value)}

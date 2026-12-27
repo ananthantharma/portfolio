@@ -3,10 +3,11 @@ import {useCallback, useDeferredValue, useMemo, useRef, useState} from 'react';
 
 import {notify} from '../../Notes/shell/feedback';
 import {api} from '../api';
-import {addFromLine, saveTaskChanges, undoCompletion} from '../taskActions';
+import {addFromLine} from '../taskActions';
 import {useTaskCategories, useTaskGroups, useVendorOptions} from '../TaskExtras';
 import {useTaskCollection} from '../TaskProvider';
 import {bucketOf, categoryOf, defaultBucket, statusOf, Task, TaskBucket} from '../types';
+import {useTicking} from '../useTicking';
 import {
   asScope,
   BoardBy,
@@ -78,7 +79,7 @@ export function useSaved<T>(key: string, usual: T): [T, (next: T) => void] {
  * all tasks as a board. While the view is hidden (`isActive` false) it doesn't work anything out.
  */
 export function useTasksView({isActive, isPhone, isTab}: {isActive: boolean; isPhone: boolean; isTab: boolean}) {
-  const {busy, drafts, error, loading, loadOlderDone, olderDone, refresh, run, tasks: latestTasks} = useTaskCollection();
+  const {busy, drafts, error, loading, loadOlderDone, olderDone, refresh, tasks: latestTasks} = useTaskCollection();
   const held = useRef(latestTasks);
   if (isActive) held.current = latestTasks;
   const tasks = held.current;
@@ -178,24 +179,7 @@ export function useTasksView({isActive, isPhone, isTab}: {isActive: boolean; isP
   const isAllFolded = foldable.length > 0 && foldable.every(key => folded.includes(key));
 
   // ─── What can be done. These never change, so a task's row is only drawn again when its task does ───
-  const execute = async (key: string, action: () => Promise<unknown>) => {
-    try {
-      await run(key, action);
-      return true;
-    } catch (e) {
-      notify(e instanceof Error ? e.message : 'That wasn’t saved. Try again.', {tone: 'error'});
-      return false;
-    }
-  };
-  const setStatus = (task: Task, status: string) => {
-    if (statusOf(task) === status) return;
-    void execute(task._id, async () => {
-      const result = await saveTaskChanges(task, {isCompleted: status === 'done', status});
-      if (result.warning) return notify(result.warning, {tone: 'error'});
-      if (status !== 'done') return notify(status === 'todo' ? 'Task reopened' : 'Marked as in progress');
-      notify('Task completed', {action: {label: 'Undo', run: () => void execute(task._id, () => undoCompletion(task, result.created?._id))}});
-    });
-  };
+  const {execute, setStatus} = useTicking();
   const place = (by: BoardBy | GroupBy, key: string): Partial<Task> => (isDone ? {} : patchFor(by, key) || {});
   const newDefaults: Partial<Task> = {bucket: category === 'all' ? defaultBucket() : category, ...(scope.kind === 'group' ? place('project', scope.key) : {})};
   const work = {

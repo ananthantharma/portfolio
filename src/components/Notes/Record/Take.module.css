@@ -1,0 +1,245 @@
+/* A finished recording: listening to it, naming it, saving it */
+.player {
+  display: grid;
+  align-items: center;
+  column-gap: 12px;
+  margin-top: 4px;
+  grid-template-columns: 36px 1fr;
+}
+.bars.bars {
+  margin-top: 0;
+}
+.play {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--n-accent-soft);
+  color: var(--n-accent);
+  place-items: center;
+  transition: background-color 0.14s var(--n-ease);
+}
+.play:hover {
+  background: var(--n-active);
+}
+.play:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: 1px;
+}
+.play svg {
+  width: 17px;
+  height: 17px;
+  fill: currentColor;
+  stroke-width: 1.5;
+}
+.track {
+  position: relative;
+  min-width: 0;
+  border-radius: 6px;
+}
+.track:has(input:focus-visible) {
+  outline: 2px solid var(--n-accent);
+  outline-offset: 2px;
+}
+/* The line itself is what is dragged */
+.track input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.sound {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  margin-top: 2px;
+  color: var(--n-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  grid-column: 2;
+}
+.sound span {
+  flex: 1;
+}
+.sound button {
+  display: grid;
+  min-width: 28px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 7px;
+  color: var(--n-muted);
+  font-weight: 550;
+  place-items: center;
+}
+.sound button:hover {
+  background: var(--n-hover);
+  color: var(--n-ink);
+}
+.sound button:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: -1px;
+}
+.sound svg {
+  width: 16px;
+  height: 16px;
+}
+.sound input {
+  width: 68px;
+  height: 20px;
+  margin-left: 2px;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+}
+.sound input:focus {
+  outline: none;
+  box-shadow: none;
+}
+.sound input:focus-visible {
+  border-radius: 6px;
+  outline: 2px solid var(--n-accent);
+}
+.sound input::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--n-line-strong);
+}
+.sound input::-moz-range-track {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--n-line-strong);
+}
+.sound input::-webkit-slider-thumb {
+  width: 11px;
+  height: 11px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: var(--n-accent);
+  appearance: none;
+}
+.sound input::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--n-accent);
+}
+
+/* ── Naming and saving ────────────────────────────────────────────────────── */
+.save {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.save > button {
+  height: 32px;
+}
+.name {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.name.name input {
+  padding-right: 44px;
+}
+.name span {
+  position: absolute;
+  top: 0;
+  right: 11px;
+  color: var(--n-faint);
+  line-height: 32px;
+  pointer-events: none;
+}
+.others {
+  margin: 16px -10px -6px;
+}
+.others h3 {
+  padding: 0 10px 4px;
+  color: var(--n-faint);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.others ul {
+  max-height: 136px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.others button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--n-text);
+}
+.others button:hover {
+  background: var(--n-hover);
+  color: var(--n-ink);
+}
+.others button:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: -2px;
+}
+.others span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.others small {
+  color: var(--n-faint);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 600px) {
+  .play {
+    width: 44px;
+    height: 44px;
+  }
+  .player {
+    grid-template-columns: 44px 1fr;
+  }
+  .sound {
+    height: 44px;
+  }
+  .sound button {
+    min-width: 44px;
+    height: 40px;
+  }
+  .save {
+    flex-wrap: wrap;
+  }
+  .save .name {
+    flex-basis: 100%;
+  }
+  .save .name input {
+    height: 44px;
+    font-size: 16px;
+  }
+  .save .name span {
+    font-size: 16px;
+    line-height: 44px;
+  }
+  .save > button {
+    height: 44px;
+  }
+  .save > button[type='submit'] {
+    flex: 1;
+    font-size: 15px;
+  }
+  .save > button[type='button'] {
+    width: 44px;
+  }
+  .others button {
+    height: 44px;
+  }
+}

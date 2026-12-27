@@ -1,15 +1,16 @@
 'use client';
 /* eslint-disable react-memo/require-memo, react-memo/require-usememo -- one short list, drawn only while open */
 import {MagnifyingGlassIcon} from '@heroicons/react/24/outline';
-import axios from 'axios';
-import React, {useEffect, useMemo, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 
+import {server} from '@/lib/notes/server';
 import type {INoteCategory} from '@/models/NoteCategory';
 import type {INoteSection} from '@/models/NoteSection';
 
 import styles from './MovePageModal.module.css';
 import {Glyph, Tile} from './shell/ItemIcon';
 import ui from './shell/ui.module.css';
+import {useDialog} from './shell/useDialog';
 import {idOf} from './useNotes';
 
 /** Where a page goes: a section, or straight into a notebook (sectionId null). */
@@ -35,20 +36,16 @@ export default function MovePageModal({
   onMove: (to: MoveDestination) => void;
   pageTitle: string;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialog = useDialog(onClose);
   const [sections, setSections] = useState<INoteSection[] | null>(null);
   const [hasFailed, setHasFailed] = useState(false);
   const [query, setQuery] = useState('');
 
   useEffect(() => {
-    const el = dialog.current;
-    if (el && !el.open) el.showModal();
-  }, []);
-  useEffect(() => {
     let isCurrent = true;
-    axios
-      .get('/api/notes/sections?counts=0')
-      .then(({data}) => isCurrent && setSections(data.data || []))
+    server
+      .get<INoteSection[]>('/api/notes/sections?counts=0')
+      .then(all => isCurrent && setSections(all))
       .catch(() => isCurrent && setHasFailed(true));
     return () => {
       isCurrent = false;
@@ -101,7 +98,7 @@ export default function MovePageModal({
       <h2>Move “{pageTitle}” to</h2>
       <label className={ui.search}>
         <MagnifyingGlassIcon />
-        <input aria-label="Find a notebook or section" autoComplete="off" autoFocus onChange={e => setQuery(e.target.value)} placeholder="Find a notebook or section" type="text" value={query} />
+        <input aria-label="Find a notebook or section" autoComplete="off" onChange={e => setQuery(e.target.value)} placeholder="Find a notebook or section" type="text" value={query} />
       </label>
       <div className={styles.list}>
         {groups.map(({inside, notebook}) => {

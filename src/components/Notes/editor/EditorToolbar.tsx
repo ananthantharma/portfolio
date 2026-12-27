@@ -75,12 +75,12 @@ import {
   Underline,
   Undo2,
 } from 'lucide-react';
-import dynamic from 'next/dynamic';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 
 import {$createDrawingNode} from '../DrawingNode';
 import {notify} from '../shell/feedback';
 import {modKey} from '../shell/keys';
+import lazyPart from '../shell/lazyPart';
 import {Menu, MenuEntry, Popover, stay} from '../shell/Menu';
 import styles from './editor.module.css';
 import {BLOCK_SIZES, TEXT_SIZE} from './editorConfig';
@@ -88,7 +88,10 @@ import {downloadWord, printNote} from './exportNote';
 import {EDIT_LINK} from './LinkBox';
 import {insertPictures} from './pictures';
 
-const EmojiPicker = dynamic(() => import('./EmojiPicker'), {ssr: false});
+const EmojiPicker = lazyPart(
+  () => import('./EmojiPicker'),
+  () => <p>Loading…</p>,
+);
 
 export type BlockType = 'paragraph' | 'h1' | 'h2' | 'h3' | 'quote' | 'code' | 'bullet' | 'number' | 'check';
 export type TextWidth = 'column' | 'full' | 'page';

@@ -19,6 +19,7 @@ import RichTextEditor, {RichTextEditorProps, RichTextHandle} from './RichTextEdi
 import type {MenuEntry} from './shell/Menu';
 import SaveStatus from './shell/SaveStatus';
 import ui from './shell/ui.module.css';
+import {useIsOnTop} from './shell/Window';
 import {useMedia} from './useMedia';
 import type {NotesActions, PageEntry} from './useNotes';
 import {usePageMenu} from './usePageMenu';
@@ -58,6 +59,7 @@ export default function NoteEditor({actions, around, initialTabId, isAdmin, isFr
   const files = useRef<NoteFilesHandle>(null);
   const {snapshot, store} = useNoteStore(page, text, actions.noteSaved);
   const {tabs} = snapshot;
+  const isOnTop = useIsOnTop();
 
   // The note came in again (changed on another device, or read afresh), or only its details changed
   const known = useRef(page.tabs);
@@ -71,11 +73,12 @@ export default function NoteEditor({actions, around, initialTabId, isAdmin, isFr
     const onKey = (e: KeyboardEvent) => {
       if ((!e.ctrlKey && !e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 's') return;
       e.preventDefault();
-      void store.save();
+      // A window in front may have something of its own to save
+      if (isOnTop()) void store.save();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [store]);
+  }, [isOnTop, store]);
 
   // ─── Tabs ──────────────────────────────────────────────────────────────────
   const [activeKey, setActiveKey] = useState(() => (findTab(tabs, initialTabId) || findTab(tabs, readLastTab(pageId)) || tabs[0]).key);

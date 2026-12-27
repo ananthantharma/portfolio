@@ -4,6 +4,7 @@ import {CheckCircleIcon, ExclamationTriangleIcon} from '@heroicons/react/24/outl
 import React, {useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 
+import {useLayer} from './backCloses';
 import ui from './ui.module.css';
 import {useOnlyOne} from './useOnlyOne';
 
@@ -68,6 +69,7 @@ const TheFeedback = React.memo(function TheFeedback() {
     setQuestion(null);
     asked?.done(yes);
   };
+  useLayer(() => answer(false), !!question);
 
   return createPortal(
     <>

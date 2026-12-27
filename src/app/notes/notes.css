@@ -33,10 +33,10 @@
   background: #cfe3d4;
 }
 
-/* Phones zoom in on fields with small text; 16px keeps the page still */
-@media (pointer: coarse) and (max-width: 900px) {
-  .notes-root input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
-  .notes-root textarea,
+/* Phones and tablets zoom in on fields with small text; 16px keeps the page still. Titles are larger anyway. */
+@media (pointer: coarse) {
+  .notes-root input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([data-title]),
+  .notes-root textarea:not([data-title]),
   .notes-root select {
     font-size: 16px !important;
   }

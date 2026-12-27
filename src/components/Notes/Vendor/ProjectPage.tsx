@@ -1,435 +1,242 @@
-/* eslint-disable react-memo/require-usememo, react-memo/require-memo, react/jsx-sort-props */
 'use client';
+/* eslint-disable react-memo/require-memo, react-memo/require-usememo -- one page at a time; its lists are short */
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-
-import {bmApi} from '@/lib/bookmarksClient';
+import {hasLink, hrefOf} from '@/lib/bookmarksClient';
 import {INoteCategory, INoteClass} from '@/models/NoteCategory';
 import {INotePage} from '@/models/NotePage';
 import {INoteSection} from '@/models/NoteSection';
 
-import {saveTaskChanges} from '../../Tasks/taskActions';
 import {useTaskCollection} from '../../Tasks/TaskProvider';
-import {isLinkedTo, statusOf, Task, TaskVendor} from '../../Tasks/types';
+import {isLinkedTo, statusOf, TaskVendor} from '../../Tasks/types';
+import {useTicking} from '../../Tasks/useTicking';
+import {useBookmarks} from '../Bookmarks/useBookmarks';
+import type {NotesActions, PageEntry} from '../useNotes';
 import ActivityView from './ActivityView';
 import AttentionCard, {isOpenAttention, isSerious} from './AttentionCard';
-import ContactsCard from './ContactsCard';
 import DecisionsCard, {docHref} from './DecisionsCard';
 import DocumentsCard from './DocumentsCard';
 import LinksCard from './LinksCard';
 import NoteRecordModal, {NoteRecordRequest} from './NoteRecordModal';
-import OrgChartCard from './OrgChartCard';
+import {noteSnippet,NoteSort} from './notes';
+import styles from './page.module.css';
+import PageContacts from './PageContacts';
+import PageNotes from './PageNotes';
+import PageOrgChart from './PageOrgChart';
+import PageSaved from './PageSaved';
+import PageTasks from './PageTasks';
+import {Failed, notSaved, PageBones, TabInfo, Tabs} from './parts';
 import ProjectHeader from './ProjectHeader';
 import ProjectOverview, {ProjectTab, SinceVisit} from './ProjectOverview';
-import ProjectSearchResults, {SearchResult} from './ProjectSearch';
-import SavedBoard from './SavedBoard';
-import {
-  ActivityItem,
-  fetchActivity,
-  fetchVendor,
-  PROJECT_DOC_TYPES,
-  recordVisit,
-  saveVendor,
-  VENDOR_DOC_TYPES,
-  VendorPatch,
-  VendorProfile,
-} from './vendorApi';
+import ProjectSearchResults, {searchProject, SearchResult} from './ProjectSearch';
+import {usePart, useRecent} from './usePart';
+import {useProfile} from './useProfile';
+import {ActivityItem, fetchActivity, PROJECT_DOC_TYPES, recordVisit, VENDOR_DOC_TYPES, VendorPatch} from './vendorApi';
 import VendorHeader from './VendorHeader';
-import VendorNotes, {noteSnippet,NoteSort} from './VendorNotes';
-import styles from './VendorPage.module.css';
-import VendorTasksCard from './VendorTasksCard';
 
 export interface ProjectPageProps {
-  // The same workspace serves projects and vendors; vendors swap project-only parts for vendor ones
+  actions: NotesActions;
+  /** Vendors have contacts and an org chart where projects have decisions */
   kind?: 'project' | 'vendor';
-  section: INoteSection;
-  notebook: INoteCategory;
-  pages: INotePage[];
   loadingPages: boolean;
-  onOpenPage: (id: string) => void;
+  notebook: INoteCategory;
   onAddPage: (title: string, extra?: Partial<INotePage>) => void;
-  onUpdatePage: (id: string, updates: Partial<INotePage>) => Promise<void>;
+  onMovePage: (page: PageEntry) => void;
+  onOpenPage: (id: string) => void;
   onReorderPages: (newOrder: INotePage[]) => void;
   onUpdateNotebook: (id: string, updates: {noteClasses?: INoteClass[]; noteSort?: string}) => Promise<INoteClass[] | void>;
+  pages: INotePage[];
+  section: INoteSection;
 }
 
-const TAB_KEY = 'PROJECT_PAGE_TAB';
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
-/** Turn activity since the last visit into short phrases: "2 new notes · 3 tasks completed". */
-function summarizeSince(items: ActivityItem[]): string[] {
-  const count = (pred: (i: ActivityItem) => boolean) => items.filter(pred).length;
-  const parts: [number, string][] = [
-    [count(i => i.type === 'note' && (i.action === 'created' || i.action === 'meeting')), 'new note'],
-    [count(i => i.type === 'decision' && i.action === 'created'), 'new decision'],
-    [count(i => i.type === 'task' && i.action === 'created'), 'new task'],
-    [count(i => i.type === 'task' && i.action === 'completed'), 'task completed'],
-    [count(i => i.type === 'document' && i.action === 'added'), 'document added'],
-    [count(i => i.type === 'attention' && i.action === 'created'), 'attention item added'],
-    [count(i => i.type === 'attention' && i.action === 'resolved'), 'attention item resolved'],
+/** What happened since, in a few words: "2 new notes", "3 tasks completed". */
+function summarizeSince(items: ActivityItem[], noun: string) {
+  const count = (type: ActivityItem['type'], ...actions: string[]) => items.filter(i => i.type === type && (!actions.length || actions.includes(i.action))).length;
+  const said = (n: number, one: string, done = '') => (n ? [`${n} ${one}${n === 1 ? '' : 's'}${done}`] : []);
+  return [
+    ...said(count('note', 'created', 'meeting'), 'new note'),
+    ...said(count('decision', 'created'), 'new decision'),
+    ...said(count('task', 'created'), 'new task'),
+    ...said(count('task', 'completed'), 'task', ' completed'),
+    ...said(count('document', 'added'), 'document', ' added'),
+    ...said(count('attention', 'created'), 'attention item', ' added'),
+    ...said(count('attention', 'resolved'), 'attention item', ' resolved'),
+    ...said(count('project'), `${noun} update`),
   ];
-  const out = parts
-    .filter(([n]) => n > 0)
-    .map(([n, word]) => {
-      if (word === 'task completed') return `${plural(n, 'task')} completed`;
-      if (word === 'document added') return `${plural(n, 'document')} added`;
-      if (word === 'attention item added') return `${plural(n, 'attention item')} added`;
-      if (word === 'attention item resolved') return `${plural(n, 'attention item')} resolved`;
-      return plural(n, word);
-    });
-  const other = items.filter(i => i.type === 'project').length;
-  if (other) out.push(plural(other, 'project update'));
-  return out;
 }
 
-export default function ProjectPage(props: ProjectPageProps) {
-  const {section, notebook, pages, loadingPages, onOpenPage, onAddPage, onUpdatePage, onReorderPages, onUpdateNotebook} = props;
-  const isVendor = props.kind === 'vendor';
+const newest = (...dates: (Date | string | null | undefined)[]) => Math.max(0, ...dates.map(d => (d ? new Date(d).getTime() : 0)));
+
+/** Everything about one vendor or project: its notes, tasks, documents and people in one place. */
+export default function ProjectPage({actions, kind, loadingPages, notebook, onAddPage, onMovePage, onOpenPage, onReorderPages, onUpdateNotebook, pages, section}: ProjectPageProps) {
+  const isVendor = kind === 'vendor';
   const noun = isVendor ? 'vendor' : 'project';
+  const {name} = section;
   const sectionId = String(section._id);
-  const project: TaskVendor = useMemo(
-    () => ({_id: sectionId, name: section.name, categoryId: String(section.categoryId)}),
-    [sectionId, section.name, section.categoryId],
-  );
-  const [profile, setProfile] = useState<VendorProfile | null>(null);
-  const [loadError, setLoadError] = useState('');
-  const [tab, setTab] = useState<ProjectTab>('overview');
-  const [savedCount, setSavedCount] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    setSavedCount(0);
-    bmApi
-      .list(sectionId)
-      .then(list => alive && setSavedCount(list.length))
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, [sectionId]);
-  const [query, setQuery] = useState('');
-  const [focusId, setFocusId] = useState<string | null>(null);
-  const [recent, setRecent] = useState<ActivityItem[] | null>(null);
-  const [activityKey, setActivityKey] = useState(0);
+  const project: TaskVendor = useMemo(() => ({_id: sectionId, categoryId: String(section.categoryId), name}), [name, section.categoryId, sectionId]);
+  const store = useProfile(sectionId);
+  const {error, inTurn, load, patch, profile, version} = store;
+  const {body, focusId, go, part, query, setQuery} = usePart<ProjectTab>('PROJECT_PAGE_TAB', sectionId, 'overview');
+  const saved = useBookmarks(true, () => name, sectionId);
   const [sinceVisit, setSinceVisit] = useState<SinceVisit | null>(null);
-  const [recordRequest, setRecordRequest] = useState<{request: NoteRecordRequest; note: {id: string; title: string}} | null>(null);
-  const latest = useRef(sectionId);
-  const {tasks, run} = useTaskCollection();
+  const [request, setRequest] = useState<{note: {id: string; title: string}; request: NoteRecordRequest} | null>(null);
+  const {tasks: allTasks} = useTaskCollection();
+  const {toggle} = useTicking();
 
-  // Remember the last tab per browser; always start on Overview for a different project
+  // What happened since the last visit, asked once each time the page is opened
+  const hasVisited = useRef(false);
   useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(TAB_KEY) || 'null');
-      setTab(saved?.sectionId === sectionId ? saved.tab : 'overview');
-    } catch {
-      setTab('overview');
-    }
-  }, [sectionId]);
-  const go = useCallback(
-    (next: ProjectTab, focus?: string) => {
-      setQuery('');
-      setTab(next);
-      setFocusId(focus || null);
-      try {
-        localStorage.setItem(TAB_KEY, JSON.stringify({sectionId, tab: next}));
-      } catch {
-        // storage unavailable
-      }
-    },
-    [sectionId],
-  );
-
-  // Profile + "since your last visit" (recorded once per opening of the project)
-  useEffect(() => {
-    latest.current = sectionId;
-    setProfile(null);
-    setLoadError('');
-    setSinceVisit(null);
-    fetchVendor(sectionId)
-      .then(data => latest.current === sectionId && setProfile(data))
-      .catch(err => latest.current === sectionId && setLoadError(err.message));
+    if (hasVisited.current) return;
+    hasVisited.current = true;
     recordVisit(sectionId)
-      .then(async previous => {
-        if (!previous || latest.current !== sectionId) return;
-        const items = await fetchActivity(sectionId, {since: previous, limit: 200});
-        const parts = summarizeSince(items);
-        if (parts.length && latest.current === sectionId) setSinceVisit({at: previous, parts});
+      .then(async at => {
+        const parts = at ? summarizeSince(await fetchActivity(sectionId, {limit: 200, since: at}), noun) : [];
+        if (at && parts.length) setSinceVisit({at, parts});
       })
       .catch(() => undefined);
-  }, [sectionId]);
+  }, [noun, sectionId]);
 
-  const linkedTasks = useMemo(
-    () => tasks.filter(t => isLinkedTo(t, sectionId) && !t.isArchived && !t.isTemplate),
-    [tasks, sectionId],
-  );
-
-  // Refresh recent activity whenever something on the project changes
-  const taskSignature = linkedTasks.map(t => `${t._id}:${statusOf(t)}`).join(',');
-  useEffect(() => {
-    let alive = true;
-    const timer = setTimeout(() => {
-      fetchActivity(sectionId, {limit: 5})
-        .then(list => alive && setRecent(list))
-        .catch(() => alive && setRecent([]));
-    }, 250);
-    return () => {
-      alive = false;
-      clearTimeout(timer);
-    };
-  }, [sectionId, activityKey, taskSignature, pages.length, profile?.updatedAt]);
-
-  const applyProfile = useCallback(
-    (next: VendorProfile) => {
-      if (latest.current !== sectionId) return;
-      setProfile(next);
-      setActivityKey(k => k + 1);
-    },
-    [sectionId],
-  );
-  const patch = useCallback(async (changes: VendorPatch) => applyProfile(await saveVendor(sectionId, changes)), [sectionId, applyProfile]);
-
-  // Scroll to and briefly highlight a record after jumping to it
-  useEffect(() => {
-    if (!focusId) return;
-    const timer = setTimeout(() => {
-      const el = document.getElementById(focusId);
-      if (el) {
-        el.scrollIntoView({behavior: 'smooth', block: 'center'});
-        el.classList.add(styles.flash);
-        setTimeout(() => el.classList.remove(styles.flash), 1700);
-      }
-      setFocusId(null);
-    }, 120);
-    return () => clearTimeout(timer);
-  }, [focusId, tab]);
-
-  const toggleTask = (task: Task) =>
-    run(task._id, async () => {
-      const complete = statusOf(task) !== 'done';
-      await saveTaskChanges(task, {isCompleted: complete, status: complete ? 'done' : 'todo'});
-    }).catch(() => undefined);
-
+  const tasks = useMemo(() => allTasks.filter(t => isLinkedTo(t, sectionId) && !t.isArchived && !t.isTemplate), [allTasks, sectionId]);
+  const recent = useRecent(sectionId, part === 'overview', `${version} ${pages.length} ${tasks.map(t => `${t._id}:${statusOf(t)}`).join()}`);
   const noteOptions = useMemo(() => pages.map(p => ({_id: String(p._id), title: p.title})), [pages]);
 
-  const openSearchResult = (r: SearchResult) => {
-    if (r.kind === 'note') return onOpenPage(r.id);
-    if (r.kind === 'task') return go('tasks');
-    if (r.kind === 'decision') return go('decisions', `decision-${r.id}`);
-    if (r.kind === 'attention') return go('attention', `attention-${r.id}`);
-    if (r.kind === 'document') {
-      const doc = profile?.documents.find(d => String(d._id) === r.id);
-      const href = docHref(doc);
-      if (href) window.open(href, '_blank', 'noopener');
-      return go('documents', `doc-${r.id}`);
-    }
-    if (r.kind === 'link') {
-      const link = profile?.links.find(l => String(l._id) === r.id);
-      if (link) window.open(link.url, '_blank', 'noopener');
-    }
-  };
-
-  const jumpToActivity = (item: ActivityItem) => {
-    if (!item.refId) return;
-    if (item.type === 'note' && pages.some(p => String(p._id) === item.refId)) return onOpenPage(item.refId);
-    if (item.type === 'task') return go('tasks');
-    if (item.type === 'decision') return go('decisions', `decision-${item.refId}`);
-    if (item.type === 'attention') return go('attention', `attention-${item.refId}`);
-    if (item.type === 'document') return go('documents', `doc-${item.refId}`);
-  };
-
-  if (loadError) {
+  if (!profile)
     return (
       <div className={styles.page}>
-        <div className={styles.empty}>
-          This {noun} couldn’t be loaded. {loadError}
-        </div>
+        {error ? (
+          <>
+            <div className={styles.names}>
+              <h1>{name}</h1>
+            </div>
+            <Failed onRetry={load}>
+              This {noun} couldn’t be loaded. {error}
+            </Failed>
+          </>
+        ) : (
+          <PageBones hasLogo={isVendor} label={`Loading ${name}`} name={name} />
+        )}
       </div>
     );
-  }
-  if (!profile) {
-    return (
-      <div className={styles.page}>
-        <div className={styles.empty}>Loading {noun}…</div>
-      </div>
-    );
-  }
 
+  const {attention = [], documents, internalContacts = [], keyContacts, links} = profile;
   const decisions = isVendor ? [] : profile.decisions || [];
-  const attention = profile.attention || [];
-  const openTasks = linkedTasks.filter(t => statusOf(t) !== 'done').length;
-  const openAttention = attention.filter(isOpenAttention).length;
-  const hasSerious = attention.some(isSerious);
-  const lastUpdated = [profile.updatedAt, recent?.[0]?.createdAt].filter(Boolean).sort().pop() || null;
-
-  // Vendors skip Decisions; their Contacts tab also holds the org chart and internal contacts
-  const tabs: {key: ProjectTab; label: string; count?: number; warn?: boolean}[] = [
-    {key: 'overview', label: 'Overview'},
-    {key: 'notes', label: 'Notes', count: pages.length},
-    {key: 'tasks', label: 'Tasks', count: openTasks},
-    ...(isVendor ? [] : [{key: 'decisions' as const, label: 'Decisions', count: decisions.length}]),
-    {key: 'attention', label: 'Attention', count: openAttention, warn: hasSerious},
-    {key: 'documents', label: 'Documents', count: profile.documents.length},
-    {key: 'saved', label: 'Saved', count: savedCount},
-    {
-      key: 'contacts',
-      label: 'Contacts',
-      count: profile.keyContacts.length + (isVendor ? (profile.internalContacts || []).length : 0),
-    },
-    {key: 'activity', label: 'Activity'},
+  const contacts = isVendor ? [...keyContacts, ...internalContacts] : keyContacts;
+  const savedItems = (saved.items || []).filter(b => !b.pending);
+  const tabs: TabInfo<ProjectTab>[] = [
+    {id: 'overview', label: 'Overview'},
+    {count: pages.length, id: 'notes', label: 'Notes'},
+    {count: tasks.filter(t => statusOf(t) !== 'done').length, id: 'tasks', label: 'Tasks'},
+    ...(isVendor ? [] : [{count: decisions.length, id: 'decisions' as const, label: 'Decisions'}]),
+    {count: attention.filter(isOpenAttention).length, id: 'attention', label: 'Attention', warning: attention.some(isSerious) ? 'Some are serious' : undefined},
+    {count: documents.length, id: 'documents', label: 'Documents'},
+    {count: savedItems.length, id: 'saved', label: 'Saved'},
+    {count: contacts.length, id: 'contacts', label: 'Contacts'},
+    {id: 'activity', label: 'Activity'},
   ];
-  const activeTab: ProjectTab = tabs.some(t => t.key === tab) ? tab : 'overview';
+  const shown = tabs.find(t => t.id === part) || tabs[0];
+  const isSearching = query.trim().length > 1;
+  const results = isSearching ? searchProject(query, {attention, contacts, decisions, documents, links, notes: pages, saved: savedItems, tasks}) : [];
 
-  const searching = query.trim().length > 1;
+  const openOut = (href?: string) => {
+    if (href) window.open(href, '_blank', 'noopener');
+  };
+  const openResult = ({id, kind: what}: SearchResult) => {
+    if (what === 'note') return onOpenPage(id);
+    if (what === 'link') return openOut(links.find(l => String(l._id) === id)?.url);
+    if (what === 'document') openOut(docHref(documents.find(d => String(d._id) === id)));
+    const item = what === 'saved' ? savedItems.find(b => b._id === id) : undefined;
+    if (item && hasLink(item)) openOut(hrefOf(item.url));
+    const [to, focus] = {attention: ['attention', 'attention'], contact: ['contacts', 'contact'], decision: ['decisions', 'decision'], document: ['documents', 'doc'], saved: ['saved', 'saved'], task: ['tasks', 'task']}[what];
+    go(to as ProjectTab, `${focus}-${id}`);
+  };
+  const jump = ({refId, type}: ActivityItem) => {
+    if (!refId) return;
+    if (type === 'note' && pages.some(p => String(p._id) === refId)) return onOpenPage(refId);
+    if (type === 'task') return go('tasks', `task-${refId}`);
+    if (type === 'decision' && !isVendor) return go('decisions', `decision-${refId}`);
+    if (type === 'attention') return go('attention', `attention-${refId}`);
+    if (type === 'document') return go('documents', `doc-${refId}`);
+  };
 
+  const Header = isVendor ? VendorHeader : ProjectHeader;
+  const changed = newest(profile.updatedAt, recent?.[0]?.createdAt, ...pages.map(p => p.updatedAt));
   return (
-    <div className={`${styles.page} ${styles.projectPage}`}>
-      {isVendor ? (
-        <VendorHeader
-          image={section.image}
-          lastUpdated={lastUpdated}
-          name={section.name}
-          notebookName={notebook.name}
-          onPatch={patch}
-          onQuery={setQuery}
-          profile={profile}
-          query={query}
-        />
-      ) : (
-        <ProjectHeader
-          lastUpdated={lastUpdated}
-          name={section.name}
-          notebookName={notebook.name}
-          onPatch={patch}
-          onQuery={setQuery}
-          profile={profile}
-          query={query}
-        />
-      )}
-
-      <nav aria-label={isVendor ? 'Vendor sections' : 'Project sections'} className={styles.projectTabs} role="tablist">
-        {tabs.map(t => (
-          <button
-            aria-selected={!searching && activeTab === t.key}
-            className={styles.projectTab}
-            key={t.key}
-            onClick={() => go(t.key)}
-            role="tab"
-            type="button">
-            {t.label}
-            {t.count !== undefined && t.count > 0 && (
-              <span className={styles.tabCount} data-warn={t.warn || undefined} title={t.warn ? 'Includes high or critical items' : undefined}>
-                {t.count}
-              </span>
-            )}
-          </button>
-        ))}
-      </nav>
-
-      <div className={styles.projectBody}>
-        {searching ? (
-          <ProjectSearchResults
-            onOpen={openSearchResult}
-            query={query}
-            sources={{
-              notes: pages,
-              tasks: linkedTasks,
-              decisions,
-              attention,
-              documents: profile.documents,
-              links: profile.links,
-            }}
-          />
-        ) : activeTab === 'overview' ? (
+    <div className={styles.page}>
+      <Header
+        image={section.image}
+        lastUpdated={changed ? new Date(changed).toISOString() : null}
+        name={name}
+        onEnter={() => results[0] && openResult(results[0])}
+        onQuery={setQuery}
+        onSave={(changes: VendorPatch) => void patch(changes).catch(notSaved)}
+        profile={profile}
+        query={query}
+      />
+      <Tabs label={isVendor ? 'Vendor sections' : 'Project sections'} onGo={go} tabs={tabs} value={isSearching ? null : shown.id} />
+      <div aria-label={shown.label} className={styles.body} ref={body} role={isSearching ? undefined : 'tabpanel'}>
+        {error && <Failed onRetry={load}>What you see may be out of date. {error}</Failed>}
+        {isSearching ? (
+          <ProjectSearchResults onOpen={openResult} query={query} results={results} />
+        ) : shown.id === 'overview' ? (
           <ProjectOverview
             activity={recent}
             kind={isVendor ? 'vendor' : 'project'}
             notes={pages}
             onDismissSince={() => setSinceVisit(null)}
             onGo={go}
-            onJumpActivity={jumpToActivity}
+            onJumpActivity={jump}
             onOpenNote={onOpenPage}
             onPatch={patch}
-            onToggleTask={toggleTask}
+            onToggleTask={toggle}
             profile={profile}
             sinceVisit={sinceVisit}
-            tasks={linkedTasks}
+            tasks={tasks}
           />
+        ) : shown.id === 'notes' ? (
+          <PageNotes
+            actions={actions}
+            classes={notebook.noteClasses || []}
+            decisions={isVendor ? undefined : decisions}
+            documents={documents}
+            emptyText={isVendor ? `Meeting notes, QBR prep, and updates about ${name} will show up here.` : `Meeting notes, decisions, and updates for ${name} will show up here.`}
+            loading={loadingPages}
+            meetingPrefix={isVendor ? 'Vendor meeting' : 'Project meeting'}
+            notebookId={String(notebook._id)}
+            onAddPage={onAddPage}
+            onConvertToDecision={isVendor ? undefined : page => setRequest({note: {id: String(page._id), title: page.title}, request: {kind: 'decision', text: noteSnippet(page, 6000), title: page.title}})}
+            onMovePage={onMovePage}
+            onOpenDecision={isVendor ? undefined : id => go('decisions', `decision-${id}`)}
+            onOpenPage={onOpenPage}
+            onReorderPages={onReorderPages}
+            onUpdateNotebook={updates => onUpdateNotebook(String(notebook._id), updates)}
+            pages={pages}
+            sort={(notebook.noteSort as NoteSort) || 'custom'}
+            vendor={project}
+          />
+        ) : shown.id === 'tasks' ? (
+          <PageTasks focusId={focusId} vendor={project} />
+        ) : shown.id === 'decisions' ? (
+          <DecisionsCard decisions={decisions} documents={documents} focusId={focusId} notes={noteOptions} onOpenNote={onOpenPage} sectionId={sectionId} store={store} />
+        ) : shown.id === 'attention' ? (
+          <AttentionCard focusId={focusId} items={attention} sectionId={sectionId} store={store} />
+        ) : shown.id === 'documents' ? (
+          <>
+            <DocumentsCard documents={documents} focusId={focusId} store={store} types={isVendor ? VENDOR_DOC_TYPES : PROJECT_DOC_TYPES} />
+            <LinksCard links={links} store={store} />
+          </>
+        ) : shown.id === 'saved' ? (
+          <PageSaved actions={saved} kind={noun} name={name} sectionId={sectionId} />
+        ) : shown.id === 'contacts' ? (
+          <>
+            <PageContacts isVendor={isVendor} name={name} profile={profile} store={store} />
+            {isVendor && <PageOrgChart name={name} profile={profile} store={store} />}
+          </>
         ) : (
-          <div className={styles.grid}>
-            {activeTab === 'notes' && (
-              <VendorNotes
-                classes={notebook.noteClasses || []}
-                decisions={isVendor ? undefined : decisions}
-                documents={profile.documents}
-                emptyText={
-                  isVendor
-                    ? `Meeting notes, QBR prep, and updates about ${section.name} will show up here.`
-                    : `Meeting notes, decisions, and updates for ${section.name} will show up here.`
-                }
-                loading={loadingPages}
-                meetingPrefix={isVendor ? 'Vendor meeting' : 'Project meeting'}
-                onAddPage={onAddPage}
-                onConvertToDecision={
-                  isVendor
-                    ? undefined
-                    : page =>
-                        setRecordRequest({
-                          note: {id: String(page._id), title: page.title},
-                          request: {kind: 'decision', title: page.title, text: noteSnippet(page, 6000)},
-                        })
-                }
-                onOpenDecision={isVendor ? undefined : id => go('decisions', `decision-${id}`)}
-                onOpenPage={onOpenPage}
-                onReorderPages={onReorderPages}
-                onUpdateNotebook={updates => onUpdateNotebook(String(notebook._id), updates)}
-                onUpdatePage={onUpdatePage}
-                pages={pages}
-                sort={(notebook.noteSort as NoteSort) || 'custom'}
-                vendor={project}
-                vendorName={section.name}
-              />
-            )}
-            {activeTab === 'tasks' && <VendorTasksCard vendor={project} />}
-            {activeTab === 'decisions' && (
-              <DecisionsCard
-                decisions={decisions}
-                documents={profile.documents}
-                notes={noteOptions}
-                onOpenNote={onOpenPage}
-                onProfile={applyProfile}
-                sectionId={sectionId}
-              />
-            )}
-            {activeTab === 'attention' && <AttentionCard items={attention} onProfile={applyProfile} sectionId={sectionId} />}
-            {activeTab === 'documents' && (
-              <>
-                <DocumentsCard documents={profile.documents} onPatch={patch} types={isVendor ? VENDOR_DOC_TYPES : PROJECT_DOC_TYPES} />
-                <LinksCard links={profile.links} onPatch={patch} />
-              </>
-            )}
-            {activeTab === 'saved' && <SavedBoard kind={isVendor ? 'vendor' : 'project'} name={section.name} onCount={setSavedCount} sectionId={sectionId} />}
-            {activeTab === 'contacts' &&
-              (isVendor ? (
-                <>
-                  <OrgChartCard onPatch={patch} profile={profile} vendorName={section.name} />
-                  <ContactsCard contacts={profile.keyContacts} onPatch={patch} variant="vendor" vendorName={section.name} />
-                  <ContactsCard contacts={profile.internalContacts || []} onPatch={patch} variant="internal" vendorName={section.name} />
-                </>
-              ) : (
-                <ContactsCard contacts={profile.keyContacts} onPatch={patch} variant="project" vendorName={section.name} wide />
-              ))}
-            {activeTab === 'activity' && <ActivityView onJump={jumpToActivity} refreshKey={activityKey} sectionId={sectionId} />}
-          </div>
+          <ActivityView hasDecisions={!isVendor} onJump={jump} refreshKey={version} sectionId={sectionId} />
         )}
       </div>
-
-      {recordRequest && (
-        <NoteRecordModal
-          note={recordRequest.note}
-          onClose={() => setRecordRequest(null)}
-          onCreated={next => next && applyProfile(next)}
-          project={project}
-          request={recordRequest.request}
-        />
+      {request && (
+        <NoteRecordModal {...request} onClose={() => setRequest(null)} onCreated={next => void (next && inTurn(async () => next))} project={project} />
       )}
     </div>
   );

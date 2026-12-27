@@ -6,6 +6,8 @@
 import {Building2, Check, Copy, Droplet, Flame, FolderKanban, Leaf, UserRound} from 'lucide-react';
 import React, {useContext, useEffect, useMemo, useState} from 'react';
 
+import type {Sent} from '@/lib/notes/preload';
+
 import {api, notifyTasksChanged} from './api';
 import styles from './TaskExtras.module.css';
 import {glowOf, NEON_GLOW, Task, TASK_BUCKETS, TaskAssignee, TaskBucket, TaskCategory, TaskVendor, vendorOf} from './types';
@@ -170,17 +172,20 @@ export interface VendorOption extends TaskVendor {
 export const linkIcon = (kind?: string) => (kind === 'project' ? FolderKanban : kind === 'person' ? UserRound : Building2);
 
 let vendorCache: Promise<VendorOption[]> | null = null;
+/** The same list, once it is here */
+let vendorState: VendorOption[] | null = null;
+const keepVendors = (list: VendorOption[]) => (vendorState = list);
 
 /** All vendors and projects (sections of vendor / project notebooks), loaded once per page visit. */
 export function useVendorOptions() {
-  const [vendors, setVendors] = useState<VendorOption[] | null>(null);
+  const [vendors, setVendors] = useState<VendorOption[] | null>(vendorState);
   useEffect(() => {
     let alive = true;
     vendorCache =
       vendorCache ||
       fetch('/api/vendors')
         .then(res => res.json())
-        .then(json => (Array.isArray(json.data) ? (json.data as VendorOption[]) : []))
+        .then(json => keepVendors(Array.isArray(json.data) ? (json.data as VendorOption[]) : []))
         .catch(() => {
           vendorCache = null;
           return [];
@@ -196,6 +201,7 @@ export function useVendorOptions() {
 /** Forget cached vendors (after a vendor is added or renamed). */
 export function refreshVendorOptions() {
   vendorCache = null;
+  vendorState = null;
 }
 
 export interface TaskGroupOption {
@@ -211,6 +217,7 @@ const setGroupState = (next: TaskGroupOption[]) => {
   groupState = [...next].sort((a, b) => a.name.localeCompare(b.name));
   groupListeners.forEach(fn => fn(groupState));
 };
+const keepGroups = (list: TaskGroupOption[]) => setGroupState(list.map(({_id, name}) => ({_id, name})));
 
 async function groupRequest<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {...init, headers: {'Content-Type': 'application/json'}});
@@ -226,7 +233,7 @@ export function useTaskGroups() {
     groupListeners.add(setGroups);
     if (!groupLoad) {
       groupLoad = groupRequest<TaskGroupOption[]>('/api/task-groups')
-        .then(list => setGroupState(list.map(({_id, name}) => ({_id, name}))))
+        .then(keepGroups)
         .catch(() => {
           groupLoad = null;
           setGroupState([]);
@@ -340,6 +347,7 @@ const setStaffState = (next: StaffMember[]) => {
   staffState = [...next].sort((a, b) => a.name.localeCompare(b.name));
   staffListeners.forEach(fn => fn(staffState));
 };
+const keepStaff = (list: StaffMember[]) => setStaffState(list.map(({_id, name, email, role, sectionId, categoryId, hidden}) => ({_id, name, email, role, sectionId, categoryId, hidden: !!hidden})));
 
 /** Everyone in your staff list (null while loading). */
 export function useStaffList() {
@@ -348,7 +356,7 @@ export function useStaffList() {
     staffListeners.add(setStaff);
     if (!staffLoad) {
       staffLoad = groupRequest<StaffMember[]>('/api/staff')
-        .then(list => setStaffState(list.map(({_id, name, email, role, sectionId, categoryId, hidden}) => ({_id, name, email, role, sectionId, categoryId, hidden: !!hidden}))))
+        .then(keepStaff)
         .catch(() => {
           staffLoad = null;
           setStaffState([]);
@@ -364,11 +372,47 @@ export function useStaffList() {
 /** Loads the list again (after people are added to or renamed in a People notebook). */
 export function reloadStaffList() {
   staffLoad = groupRequest<StaffMember[]>('/api/staff')
-    .then(list => setStaffState(list.map(({_id, name, email, role, sectionId, categoryId, hidden}) => ({_id, name, email, role, sectionId, categoryId, hidden: !!hidden}))))
+    .then(keepStaff)
     .catch(() => {
       staffLoad = null;
     });
   return staffLoad;
+}
+
+/**
+ * The lists that came with the page, before anything is drawn, so nothing has to be asked for.
+ * One that is still on its way is waited for; one that failed is asked for after all.
+ */
+export function takeTaskLists(sent: {categories: Sent<TaskCategory[]>; groups: Sent<TaskGroupOption[]>; staff: Sent<StaffMember[]>; vendors: Sent<VendorOption[]>}) {
+  const take = <T,>({here, later}: Sent<T>, keep: (list: T) => unknown, ask: () => Promise<T>): Promise<void> | null => {
+    if (here) {
+      keep(here);
+      return Promise.resolve();
+    }
+    return later ? later.then(async list => void keep(list || (await ask()))) : null;
+  };
+  groupLoad ??=
+    take(sent.groups, keepGroups, () => groupRequest('/api/task-groups'))?.catch(() => {
+      groupLoad = null;
+      setGroupState([]);
+    }) || null;
+  categoryLoad ??=
+    take(sent.categories, applyCategories, () => groupRequest('/api/task-categories'))?.catch(() => {
+      categoryLoad = null;
+    }) || null;
+  staffLoad ??=
+    take(sent.staff, keepStaff, () => groupRequest('/api/staff'))?.catch(() => {
+      staffLoad = null;
+      setStaffState([]);
+    }) || null;
+  vendorCache ??=
+    take(sent.vendors, keepVendors, () => groupRequest('/api/vendors'))?.then(
+      () => vendorState || [],
+      () => {
+        vendorCache = null;
+        return [];
+      },
+    ) || null;
 }
 
 /** Whether a task is assigned to this person (by their entry, or by name for older tasks without one). */

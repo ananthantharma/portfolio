@@ -1,0 +1,169 @@
+/* The reminders in columns */
+.board {
+  display: flex;
+  gap: 8px;
+  height: 100%;
+  min-height: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: contain;
+}
+.lane {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 240px;
+  min-height: 0;
+  border-radius: 12px;
+  background: var(--n-panel);
+  box-shadow: inset 0 0 0 1px var(--n-line);
+}
+/* It was given a width of its own by its edge */
+.lane[style*='--w'] {
+  flex: 0 0 var(--w);
+}
+/* The last edge stays inside, or the board could be scrolled sideways by a hair */
+.lane:last-child > [role='separator'] {
+  right: 0;
+}
+.lane[data-drop='true'],
+.folded[data-drop='true'] {
+  background: var(--n-accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--n-accent);
+}
+.lane > header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 7px 0 13px;
+}
+.lane h3 {
+  overflow: hidden;
+  color: var(--n-ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lane small,
+.folded small {
+  color: var(--n-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.lane > header button {
+  margin-left: auto;
+  opacity: 0;
+}
+.lane:hover > header button,
+.lane > header button:focus-visible {
+  opacity: 1;
+}
+.many {
+  margin: 0 7px 6px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--n-warn-soft);
+  color: var(--n-warn);
+  font-size: 12.5px;
+  text-wrap: pretty;
+}
+.cards {
+  flex: 1;
+  min-height: 0;
+  padding: 1px 7px 10px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.cards ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cards > p {
+  padding: 5px 6px;
+  color: var(--n-faint);
+}
+/* The completed ones have the whole width to themselves */
+.lane[data-lane='done'] ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  align-items: start;
+}
+.folded {
+  flex: 0 0 40px;
+  border-radius: 12px;
+  background: var(--n-panel);
+  box-shadow: inset 0 0 0 1px var(--n-line);
+}
+.folded button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  padding: 12px 0;
+  overflow: hidden;
+  border-radius: 12px;
+  color: var(--n-text);
+  font-weight: 550;
+}
+.folded button:hover {
+  background: var(--n-hover);
+}
+.folded span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+}
+/* Around the card in the hand */
+.overlay {
+  color: var(--n-text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* ── For a finger ─────────────────────────────────────────────────────────── */
+.board[data-touch='true'] {
+  gap: 10px;
+  scroll-padding: 0 12px;
+  scroll-snap-type: x mandatory;
+}
+/* Snapping would hold on to the column while a card is on its way to the next */
+.board[data-touch='true'][data-held='true'] {
+  scroll-snap-type: none;
+}
+.board[data-touch='true'] .lane {
+  flex: 0 0 min(86%, 340px);
+  scroll-snap-align: start;
+}
+.board[data-touch='true'] .folded {
+  flex-basis: 48px;
+  scroll-snap-align: start;
+}
+.board[data-touch='true'] .lane > header {
+  height: 44px;
+}
+.board[data-touch='true'] .lane > header button {
+  width: 40px;
+  height: 40px;
+  opacity: 1;
+}
+.board[data-touch='true'] .lane h3 {
+  font-size: 14px;
+}
+/* The cards that make room for the one in the hand slide by a style of their own */
+@media (prefers-reduced-motion: reduce) {
+  .cards li {
+    transition: none !important;
+  }
+}

@@ -1,6 +1,8 @@
 'use client';
 import {useEffect, useRef} from 'react';
 
+import {askFirst, notify} from '../Notes/shell/feedback';
+
 const CSS = `
 #pfb-root *{box-sizing:border-box}
 #pfb-root {
@@ -1477,8 +1479,8 @@ export default function ProcessFlowBuilder({embed}: {embed?: ProcessFlowEmbed} =
 
     const embed=embedRef.current;
     if (embed){
-      (document.getElementById('pfbClose') as HTMLButtonElement).onclick=()=>{
-        if (dirty&&!confirm('Close without saving your changes?')) return;
+      (document.getElementById('pfbClose') as HTMLButtonElement).onclick=async ()=>{
+        if (dirty&&!(await askFirst({body: 'What you changed isn’t saved.', confirmLabel: 'Discard the changes', danger: true, title: `Leave “${embed.title}”?`}))) return;
         embedRef.current?.onClose();
       };
       const maxBtn=document.getElementById('pfbMaximize') as HTMLButtonElement|null;
@@ -1504,7 +1506,7 @@ export default function ProcessFlowBuilder({embed}: {embed?: ProcessFlowEmbed} =
           setTimeout(()=>{saveBtn.textContent=orig;},1500);
         }catch(err){
           console.error(err);
-          alert('Could not save. Please try again.');
+          notify(`Not saved. ${err instanceof Error?err.message:'Try again.'}`,{tone: 'error'});
           saveBtn.textContent=orig;
         }finally{
           saveBtn.disabled=false;

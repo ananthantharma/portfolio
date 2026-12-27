@@ -15,6 +15,10 @@ const nextConfig = {
       rule.include = undefined;
     });
 
+    // The note editor's code blocks come with a library that colours code in 16 languages. Nothing here uses it, and
+    // it made up a fifth of what a note needs before it opens. See the stub for how to bring it back.
+    Object.assign(config.resolve.alias, {prismjs$: path.resolve(__dirname, 'src/lib/notes/noPrism.js'), 'prismjs/components': false});
+
     return config;
   },
   experimental: {

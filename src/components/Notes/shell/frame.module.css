@@ -536,6 +536,18 @@ a.crumb:focus-visible {
     flex: 1;
     min-height: 0;
   }
+  .browse > footer {
+    display: flex;
+    align-items: center;
+    padding: 4px 8px;
+    border-top: 1px solid var(--n-line);
+  }
+  .browse > footer button {
+    height: 44px;
+  }
+  .browse > footer button + button {
+    width: 44px;
+  }
   .phoneBar {
     display: flex;
     flex-shrink: 0;

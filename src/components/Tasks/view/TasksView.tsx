@@ -1,10 +1,11 @@
 'use client';
 /* eslint-disable react-memo/require-memo, react-memo/require-usememo -- the frame of the view; its rows, cards, lists and fields are memoized */
 import {ChartNoAxesColumn, ExternalLink, FolderKanban, Layers, Pencil} from 'lucide-react';
-import dynamic from 'next/dynamic';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
+import {useLayer} from '../../Notes/shell/backCloses';
 import {notify} from '../../Notes/shell/feedback';
+import lazyPart from '../../Notes/shell/lazyPart';
 import type {Anchor, MenuEntry} from '../../Notes/shell/Menu';
 import ui from '../../Notes/shell/ui.module.css';
 import {FrameControls, useIsOnTop} from '../../Notes/shell/Window';
@@ -23,13 +24,13 @@ import {TasksView as View, useTasksView} from './useTasksView';
 import styles from './view.module.css';
 
 // Loaded when first opened: most visits only read and tick
-const TaskPageView = dynamic(() => import('../TaskPage').then(m => m.TaskPageView), {loading: () => <PageBones />, ssr: false});
-const NewTaskWindow = dynamic(() => import('../TaskPage').then(m => m.NewTaskWindow), {ssr: false});
-const AssignWorkWindow = dynamic(() => import('../../Notes/AssignWorkWindow'), {ssr: false});
-const CaptureModal = dynamic(() => import('../CaptureModal'), {ssr: false});
-const TaskQuickMenu = dynamic(() => import('../TaskQuickMenu'), {ssr: false});
-const CategoryListWindow = dynamic(() => import('../ListEditors').then(m => m.CategoryListWindow), {ssr: false});
-const GroupListWindow = dynamic(() => import('../ListEditors').then(m => m.GroupListWindow), {ssr: false});
+const TaskPageView = lazyPart(() => import('../TaskPage').then(m => m.TaskPageView), PageBones);
+const NewTaskWindow = lazyPart(() => import('../TaskPage').then(m => m.NewTaskWindow));
+const AssignWorkWindow = lazyPart(() => import('../../Notes/AssignWorkWindow'));
+const CaptureModal = lazyPart(() => import('../CaptureModal'));
+const TaskQuickMenu = lazyPart(() => import('../TaskQuickMenu'));
+const CategoryListWindow = lazyPart(() => import('../ListEditors').then(m => m.CategoryListWindow));
+const GroupListWindow = lazyPart(() => import('../ListEditors').then(m => m.GroupListWindow));
 
 const FIELDS = 'input, textarea, select, [contenteditable="true"]';
 const EMPTY: Record<SmartKey, string> = {
@@ -98,6 +99,7 @@ export default function TasksView({frame, isActive = true, isTab = false, note, 
   const openMenu = useCallback((task: Task, at: Anchor) => setMenu(now => (now?.task._id === task._id && now.at === at ? null : {at, task})), []);
   const closeMenu = useCallback(() => setMenu(null), []);
   const closeExtra = useCallback(() => setExtra(null), []);
+  useLayer(() => setOpenId(null), isActive && !!openId);
   // Another list or category: back from the open task to its tasks
   const here = `${scopeId(scope)} ${category}`;
   useEffect(() => setOpenId(null), [here]);

@@ -1,15 +1,17 @@
 'use client';
 /* eslint-disable react-memo/require-memo, react-memo/require-usememo -- one short list, drawn only while open */
 import {ArrowUturnLeftIcon, BookOpenIcon, ClockIcon, DocumentPlusIcon, DocumentTextIcon, FolderIcon, HomeIcon, MagnifyingGlassIcon, PlusIcon, SparklesIcon} from '@heroicons/react/24/outline';
-import axios from 'axios';
 import React, {useEffect, useId, useMemo, useRef, useState} from 'react';
 
 import {NOWHERE} from '@/lib/notes/place';
+import {server} from '@/lib/notes/server';
 import type {INoteCategory} from '@/models/NoteCategory';
 import type {INotePage} from '@/models/NotePage';
 
+import {askAI, DEFAULT_MODEL} from './ai/ask';
 import styles from './NotesSearch.module.css';
 import type {RecentPage} from './recents';
+import {useLayer} from './shell/backCloses';
 import {IconType} from './shell/Menu';
 import {timeAgo} from './shell/time';
 import {matchesTool, ToolId, TOOLS} from './shell/tools';
@@ -76,6 +78,7 @@ export default function NotesSearch({
   const [summary, setSummary] = useState<{isLoading: boolean; text: string} | null>(null);
   const words = query.trim();
 
+  useLayer(onClose);
   useEffect(() => {
     const el = dialog.current;
     if (el && !el.open) el.showModal();
@@ -89,15 +92,15 @@ export default function NotesSearch({
     const stop = new AbortController();
     setIsSearching(true);
     const timer = setTimeout(() => {
-      axios
-        .get(`/api/notes/pages?search=${encodeURIComponent(words)}&summary=titles`, {signal: stop.signal})
-        .then(({data}) => {
-          setFound({items: data.data || [], query: words});
+      server
+        .get<INotePage[]>(`/api/notes/pages?search=${encodeURIComponent(words)}&summary=titles`, {signal: stop.signal})
+        .then(items => {
+          setFound({items, query: words});
           setHasFailed(false);
           setIsSearching(false);
         })
-        .catch(error => {
-          if (axios.isCancel(error)) return;
+        .catch(() => {
+          if (stop.signal.aborted) return;
           setHasFailed(true);
           setIsSearching(false);
         });
@@ -113,10 +116,11 @@ export default function NotesSearch({
     if (!text || summary?.isLoading) return;
     setSummary({isLoading: true, text: ''});
     try {
-      const {data} = await axios.post('/api/gemini/generate', {
+      const answer = await askAI({
+        model: DEFAULT_MODEL,
         prompt: `Summarize the following note in 2-3 concise bullet points. Be specific and actionable.\n\nTitle: ${note?.title || 'Untitled'}\n\nContent:\n${text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 6000)}`,
       });
-      setSummary({isLoading: false, text: data.text || data.result || 'Gemini sent back nothing. Try again.'});
+      setSummary({isLoading: false, text: answer});
     } catch {
       setSummary({isLoading: false, text: 'The summary couldn’t be made. Try again in a moment.'});
     }

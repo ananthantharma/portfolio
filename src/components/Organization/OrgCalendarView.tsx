@@ -40,10 +40,12 @@ function formatTime(dt?: string): string {
   return d.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'});
 }
 
+/** A whole day is only a date: midnight where you are, not in London (which would be the day before in America). */
+const localDate = (dt?: string, date?: string) => new Date(dt || `${date}T00:00`);
+
 function formatFullDate(dt?: string, date?: string): string {
-  const raw = dt || date;
-  if (!raw) return '';
-  const d = new Date(raw);
+  if (!dt && !date) return '';
+  const d = localDate(dt, date);
   if (date && !dt) {
     return d.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'});
   }
@@ -51,9 +53,8 @@ function formatFullDate(dt?: string, date?: string): string {
 }
 
 function getEventDateKey(event: CalendarEvent): string {
-  const raw = event.start?.date || event.start?.dateTime;
-  if (!raw) return '';
-  const d = new Date(raw);
+  if (!event.start?.date && !event.start?.dateTime) return '';
+  const d = localDate(event.start.dateTime, event.start.date);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 

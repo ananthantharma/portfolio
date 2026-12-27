@@ -1,0 +1,208 @@
+/* The form of a reminder, and the pane an email is pasted in */
+.form {
+  position: relative;
+  color: var(--n-text);
+  font-size: 13px;
+}
+/* In a window of its own, not beside a list */
+.alone.alone {
+  position: static;
+  flex: 1 1 auto;
+  width: 100%;
+  border: 0;
+  box-shadow: none;
+  animation: none;
+}
+.hint {
+  color: var(--n-muted);
+  text-wrap: pretty;
+}
+.needed.needed {
+  color: var(--n-danger);
+}
+.form [aria-invalid='true'] {
+  border-color: var(--n-danger);
+}
+.wide {
+  display: flex;
+}
+.wide button {
+  flex: 1;
+}
+/* "No date", beside the words "Due date" */
+.form span > button {
+  color: var(--n-accent);
+  font-size: 12px;
+}
+.form span > button:hover {
+  text-decoration: underline;
+}
+.form span > button:focus-visible,
+.from button:focus-visible,
+.files a:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--n-accent);
+  outline-offset: 1px;
+}
+.steps {
+  margin: 0 -3px;
+}
+
+/* ── Files ────────────────────────────────────────────────────────────────── */
+.files ul {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.files li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 32px;
+  border-bottom: 1px solid var(--n-line);
+}
+.files li > svg {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  color: var(--n-muted);
+}
+.files li > a,
+.files li > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--n-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.files li > a:hover {
+  text-decoration: underline;
+}
+.files small {
+  flex-shrink: 0;
+  color: var(--n-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.files > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.where {
+  flex: 1 0 auto;
+}
+.where button {
+  flex: 1 0 auto;
+  padding: 0 7px;
+}
+.files > p {
+  margin-top: 6px;
+  color: var(--n-faint);
+  font-size: 12px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.from {
+  overflow: hidden;
+  color: var(--n-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.from svg {
+  display: inline;
+  width: 14px;
+  height: 14px;
+  margin: -2px 3px 0 0;
+}
+.from b {
+  color: var(--n-text);
+  font-weight: 500;
+}
+.from button {
+  color: var(--n-accent);
+  font-weight: 500;
+}
+.from button:hover {
+  text-decoration: underline;
+}
+
+/* ── What went wrong stays above the buttons ──────────────────────────────── */
+.wrong {
+  flex-shrink: 0;
+  margin: 0 14px 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--n-danger-soft);
+  color: var(--n-danger);
+  overflow-wrap: anywhere;
+}
+.wrong button {
+  margin: 4px 0 0 -10px;
+  color: inherit;
+  font-weight: 600;
+}
+.doing {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--n-muted);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.email > label {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.email textarea {
+  flex: 1;
+  min-height: 220px;
+  resize: none;
+}
+
+@media (max-width: 760px) {
+  .form span > button {
+    position: relative;
+    font-size: 14px;
+    line-height: 1;
+  }
+  .form span > button::after {
+    position: absolute;
+    inset: -14px -10px;
+    content: '';
+  }
+  .wide button,
+  .where button {
+    height: 40px;
+    font-size: 14px;
+  }
+  .files > div > button {
+    height: 44px;
+  }
+  .files li {
+    height: 44px;
+    font-size: 14.5px;
+  }
+  .files li button {
+    width: 40px;
+    height: 40px;
+  }
+  .files > p {
+    font-size: 13px;
+  }
+  .from {
+    height: 40px;
+    font-size: 14px;
+    line-height: 40px;
+  }
+  .from button {
+    height: 40px;
+  }
+  .wrong button {
+    height: 40px;
+  }
+}

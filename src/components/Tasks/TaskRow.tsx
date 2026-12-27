@@ -5,6 +5,7 @@ import React, {useRef, useState} from 'react';
 
 import {notify} from '../Notes/shell/feedback';
 import {Anchor, Popover} from '../Notes/shell/Menu';
+import {dayText, fullDay} from '../Notes/shell/time';
 import {api} from './api';
 import {AttachmentChip} from './TaskAttachments';
 import styles from './TaskRow.module.css';
@@ -135,8 +136,8 @@ export function DueText({task}: {task: Task}) {
     <span
       data-late={isLate}
       data-today={days === 0}
-      title={`${isLate ? `${-days} day${days === -1 ? '' : 's'} overdue · ` : ''}Due ${date.toLocaleDateString(undefined, {day: 'numeric', month: 'long', weekday: 'long'})}`}>
-      {isLate ? date.toLocaleDateString('en-US', {day: 'numeric', month: 'short'}) : formatDue(task.dueDate)}
+      title={`${isLate ? `${-days} day${days === -1 ? '' : 's'} overdue · ` : ''}Due ${fullDay(date)}`}>
+      {isLate ? dayText(date) : formatDue(task.dueDate)}
     </span>
   );
 }

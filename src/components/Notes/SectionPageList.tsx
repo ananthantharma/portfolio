@@ -15,11 +15,11 @@ import {
   TrashIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
-import axios from 'axios';
 import {ArrowDown, ArrowUp, Pin} from 'lucide-react';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
 import {Place, placeToHash} from '@/lib/notes/place';
+import {server} from '@/lib/notes/server';
 import type {INoteCategory} from '@/models/NoteCategory';
 import type {INoteSection} from '@/models/NoteSection';
 
@@ -257,9 +257,9 @@ const SectionPageList = React.memo(function SectionPageList({
     if (words.length < 2) return;
     let isCurrent = true;
     const timer = setTimeout(() => {
-      axios
-        .get(`/api/notes/pages?search=${encodeURIComponent(words)}&searchPageTitlesOnly=true&summary=titles`)
-        .then(({data}) => isCurrent && setFound({hits: data.data || [], words}))
+      server
+        .get<PageEntry[]>(`/api/notes/pages?search=${encodeURIComponent(words)}&searchPageTitlesOnly=true&summary=titles`)
+        .then(hits => isCurrent && setFound({hits, words}))
         .catch(() => undefined);
     }, 180);
     return () => {
@@ -526,7 +526,8 @@ const SectionPageList = React.memo(function SectionPageList({
         {matches ? (
           <>
             {!!matches.root.length && <ul className={styles.list}>{matches.root.map(page => row(page, null, 0))}</ul>}
-            <DndContext>
+            {/* Two contexts with keys: as one, dragging would stay switched off after a filter */}
+            <DndContext key="found">
               <ul className={styles.list}>
                 {matches.sections.map(({pages: hits, section}) =>
                   sectionRow(section, !!hits.length, <ul className={styles.list}>{hits.map(page => row(page, String(section._id), 1.5))}</ul>),
@@ -542,6 +543,7 @@ const SectionPageList = React.memo(function SectionPageList({
         ) : (
           <DndContext
             collisionDetection={collisionDetection}
+            key="all"
             onDragCancel={() => {
               setDragging(null);
               setOverSection(null);

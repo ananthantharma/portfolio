@@ -1,10 +1,10 @@
 'use client';
 /* eslint-disable react-memo/require-memo, react-memo/require-usememo -- one list on a page; its rows are memoized */
 import {ArrowLeft, Building2, Check, ChevronRight, ChevronsRight, FolderKanban, Inbox, Layers, Maximize2, Pencil, Plus, Search, Send, SlidersHorizontal, Sparkles, SquareArrowOutUpRight, Tag, Trash2, Undo2, UserRound, X} from 'lucide-react';
-import dynamic from 'next/dynamic';
 import React, {useCallback, useContext, useEffect, useMemo, useRef, useState} from 'react';
 
 import {askFirst} from '../Notes/shell/feedback';
+import lazyPart from '../Notes/shell/lazyPart';
 import type {Anchor} from '../Notes/shell/Menu';
 import ui from '../Notes/shell/ui.module.css';
 import {FormBones, RowBones} from './bones';
@@ -22,11 +22,11 @@ import {OpenVendorContext} from './WorkspaceNavigation';
 export type {NoteContext} from './TaskForm';
 
 // Loaded when first opened: most visits only read and tick
-const TaskEditor = dynamic(() => import('./TaskForm'), {loading: () => <FormBones />, ssr: false});
-const TaskPageWindow = dynamic(() => import('./TaskPage'), {ssr: false});
-const AssignWorkWindow = dynamic(() => import('../Notes/AssignWorkWindow'), {ssr: false});
-const CaptureModal = dynamic(() => import('./CaptureModal'), {ssr: false});
-const TaskQuickMenu = dynamic(() => import('./TaskQuickMenu'), {ssr: false});
+const TaskEditor = lazyPart(() => import('./TaskForm'), FormBones);
+const TaskPageWindow = lazyPart(() => import('./TaskPage'));
+const AssignWorkWindow = lazyPart(() => import('../Notes/AssignWorkWindow'));
+const CaptureModal = lazyPart(() => import('./CaptureModal'));
+const TaskQuickMenu = lazyPart(() => import('./TaskQuickMenu'));
 
 const BUCKET_KEY = 'TASKS_BUCKET';
 type BucketTab = TaskBucket | 'all';

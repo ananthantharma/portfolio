@@ -6,7 +6,9 @@ import React, {useEffect, useRef, useState} from 'react';
 
 import {matchesTool, Tool, TOOL_GROUPS, ToolId, TOOLS} from './tools';
 import styles from './ToolsLauncher.module.css';
+import {preloadTool} from './ToolWindows';
 import ui from './ui.module.css';
+import {useDialog} from './useDialog';
 
 /** All tools in one window: named, described, searchable, and pinnable to the top bar. */
 const ToolsLauncher = React.memo(function ToolsLauncher({
@@ -22,15 +24,10 @@ const ToolsLauncher = React.memo(function ToolsLauncher({
   onTogglePin: (id: ToolId) => void;
   pinned: ToolId[];
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialog = useDialog(onClose);
   const list = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
-
-  useEffect(() => {
-    const el = dialog.current;
-    if (el && !el.open) el.showModal();
-  }, []);
 
   const tools = TOOLS.filter(tool => (isAdmin || !tool.admin) && matchesTool(tool, query));
   // Pinned tools come first, in the order of the top bar
@@ -41,6 +38,14 @@ const ToolsLauncher = React.memo(function ToolsLauncher({
         ...TOOL_GROUPS.map(label => ({label: label as string, tools: tools.filter(t => t.group === label && !pinned.includes(t.id))})),
       ].filter(g => g.tools.length);
   const flat = groups.flatMap(g => g.tools);
+
+  // The one they rest on starts downloading, so it opens at once
+  const likely = flat[active]?.id;
+  useEffect(() => {
+    if (!likely) return undefined;
+    const timer = setTimeout(() => preloadTool(likely), 80);
+    return () => clearTimeout(timer);
+  }, [likely]);
 
   const open = (tool: Tool | undefined) => {
     if (!tool) return;
@@ -83,7 +88,6 @@ const ToolsLauncher = React.memo(function ToolsLauncher({
         <input
           aria-label="Find a tool"
           autoComplete="off"
-          autoFocus
           onChange={e => {
             setQuery(e.target.value);
             setActive(0);

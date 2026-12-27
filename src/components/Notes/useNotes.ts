@@ -1,10 +1,10 @@
 'use client';
 
-import axios from 'axios';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
 import {isNoteId, NOWHERE, packPlace, Place, PLACE_COOKIE, placeFromHash, placeToHash, samePlace} from '@/lib/notes/place';
-import type {NotesPreload} from '@/lib/notes/preload';
+import {type Arrived, type NotesPreload, type Sent, sentPart} from '@/lib/notes/preload';
+import {Refused, server} from '@/lib/notes/server';
 import {DEFAULT_PEOPLE_NOTE_CLASSES, DEFAULT_PROJECT_NOTE_CLASSES, DEFAULT_VENDOR_NOTE_CLASSES} from '@/lib/vendor-constants';
 import type {INoteCategory, INoteClass} from '@/models/NoteCategory';
 import type {INotePage} from '@/models/NotePage';
@@ -12,6 +12,7 @@ import type {INoteSection} from '@/models/NoteSection';
 
 import {refreshVendorOptions, reloadStaffList} from '../Tasks/TaskExtras';
 import {readRecents, RecentPage, saveRecents} from './recents';
+import {putAddress} from './shell/backCloses';
 import {askFirst, notify} from './shell/feedback';
 import type {ItemLook, NotebookKind} from './shell/ItemEditor';
 
@@ -71,7 +72,7 @@ function placeOfNote(note: INotePage): Place | null {
   return null;
 }
 
-function storedPlace(): Place {
+export function storedPlace(): Place {
   try {
     const read = (key: string) => {
       const id = localStorage.getItem(key);
@@ -111,31 +112,44 @@ function startingPoint(preload: NotesPreload | undefined): At {
 
 // The lists a page load brought along are used once; the browser can show the same page again later
 const usedPreloads = new Set<string>();
+export const isUsed = (preload: NotesPreload) => usedPreloads.has(preload.id);
 
 /**
  * Everything the notes page knows: the lists, the open note, where the person is, and every
  * change they can make. Lists show at once from memory and refresh quietly; changes show
  * before the server answers and are taken back if it says no.
  */
-export function useNotes(preload?: NotesPreload) {
+export function useNotes(preload?: NotesPreload, arrived: Arrived = {}) {
   const [early] = useState(() => {
-    if (!preload || usedPreloads.has(preload.id)) return null;
+    const here: Lists = {pages: {}, root: {}, sections: {}};
+    const later = new Map<ListKey, Promise<unknown[] | null>>();
+    if (!preload) return {here, hereKeys: [], later, note: null};
     const {categoryId, pageId, sectionId} = preload.place;
-    const lists = new Map<ListKey, Promise<unknown[] | null>>([['categories', preload.categories]]);
-    if (categoryId) lists.set(`sections:${categoryId}`, preload.sections).set(`root:${categoryId}`, preload.rootPages);
-    if (sectionId) lists.set(`pages:${sectionId}`, preload.pages);
-    return {lists, note: pageId ? {id: pageId, promise: preload.note} : null};
+    const hereKeys: ListKey[] = [];
+    const take = <T,>(key: ListKey, sent: Sent<T[]>, keep: (items: T[]) => void) => {
+      if (sent.later) later.set(key, sent.later);
+      if (!sent.here) return;
+      hereKeys.push(key);
+      keep(sent.here);
+    };
+    take('categories', sentPart(preload, arrived, 'categories'), items => (here.categories = items));
+    if (categoryId) {
+      take(`sections:${categoryId}`, sentPart(preload, arrived, 'sections'), items => (here.sections[categoryId] = items));
+      take(`root:${categoryId}`, sentPart(preload, arrived, 'rootPages'), items => (here.root[categoryId] = items));
+    }
+    if (sectionId) take(`pages:${sectionId}`, sentPart(preload, arrived, 'pages'), items => (here.pages[sectionId] = items));
+    return {here, hereKeys, later, note: pageId ? {id: pageId, ...sentPart(preload, arrived, 'note')} : null};
   });
   useEffect(() => {
     if (preload) usedPreloads.add(preload.id);
   }, [preload]);
 
   // ─── Lists ─────────────────────────────────────────────────────────────────
-  const [lists, setLists] = useState<Lists>({pages: {}, root: {}, sections: {}});
+  const [lists, setLists] = useState<Lists>(early.here);
   const listsNow = useRef(lists);
   const [failed, setFailed] = useState<Partial<Record<ListKey, boolean>>>({});
   const requests = useRef(new Map<ListKey, Promise<void>>());
-  const loadedAt = useRef(new Map<ListKey, number>());
+  const loadedAt = useRef(new Map<ListKey, number>(early.hereKeys.map(key => [key, Date.now()])));
   const editedAt = useRef(new Map<ListKey, number>());
   const clock = useRef(0);
 
@@ -171,9 +185,9 @@ export function useNotes(preload?: NotesPreload) {
       const startedAt = ++clock.current;
       const ask = async () => {
         const [kind, id] = partsOf(key);
-        const sent = early?.lists.get(key);
-        early?.lists.delete(key);
-        const items = (sent && (await sent)) || (await axios.get(URL_OF[kind](id))).data.data;
+        const sent = early.later.get(key);
+        early.later.delete(key);
+        const items = (sent && (await sent)) || (await server.get<unknown>(URL_OF[kind](id)));
         if (!Array.isArray(items)) throw new Error('Unexpected answer');
         return items as Array<{_id: string}>;
       };
@@ -210,8 +224,8 @@ export function useNotes(preload?: NotesPreload) {
 
   // ─── The open note ─────────────────────────────────────────────────────────
   // Notes opened, saved or pointed at a moment ago, so going back to one is instant
-  const kept = useRef(new Map<string, {at: number; promise: Promise<INotePage>; value?: INotePage}>());
-  const [open, setOpen] = useState<OpenNote | null>(null);
+  const noteHere = early.note?.here;
+  const kept = useRef(new Map<string, {at: number; promise: Promise<INotePage>; value?: INotePage}>(noteHere ? [[String(noteHere._id), {at: Date.now(), promise: Promise.resolve(noteHere), value: noteHere}]] : []));
   const keepNote = useCallback((note: INotePage, isFresh = true) => {
     const id = String(note._id);
     kept.current.delete(id);
@@ -222,9 +236,9 @@ export function useNotes(preload?: NotesPreload) {
       const known = kept.current.get(id);
       if (known && Date.now() - known.at < FRESH_FOR) return known.promise;
       const ask = async () => {
-        const sent = early?.note?.id === id ? early.note.promise : null;
-        if (early && sent) early.note = null;
-        const note = (sent && (await sent)) || (await axios.get(`/api/notes/pages/${id}`)).data?.data;
+        const sent = early.note?.id === id ? early.note.later : null;
+        if (sent) early.note = null;
+        const note = (sent && (await sent)) || (await server.get<INotePage>(`/api/notes/pages/${id}`));
         if (!note) throw new Error('Note unavailable');
         return note as INotePage;
       };
@@ -251,6 +265,7 @@ export function useNotes(preload?: NotesPreload) {
   // ─── Where they are ────────────────────────────────────────────────────────
   const [at, setAt] = useState<At>(() => startingPoint(preload));
   const atNow = useRef(at);
+  const [open, setOpen] = useState<OpenNote | null>(() => (noteHere && at.place.pageId === String(noteHere._id) ? {id: at.place.pageId, note: noteHere} : null));
 
   const showNote = useCallback(
     (id: string | null) => {
@@ -263,14 +278,14 @@ export function useNotes(preload?: NotesPreload) {
       loadNote(id).then(
         note => {
           if (atNow.current.place.pageId !== id) return;
-          setOpen({id, note});
+          setOpen(prev => (prev?.id === id && prev.note === note ? prev : {id, note}));
           // Moved on another device since: show it where it is now
           const real = placeOfNote(note);
           if (real && !samePlace(real, atNow.current.place)) moveNow.current({...atNow.current, place: real}, true);
         },
         error => {
           if (atNow.current.place.pageId !== id) return;
-          if (axios.isAxiosError(error) && error.response?.status === 404) {
+          if (error instanceof Refused && error.status === 404) {
             moveNow.current({...atNow.current, place: {...atNow.current.place, pageId: null}}, true);
             notify('That note isn’t here any more.', {tone: 'error'});
           } else setOpen(prev => (prev?.id === id && prev.note ? prev : {failed: true, id}));
@@ -285,10 +300,7 @@ export function useNotes(preload?: NotesPreload) {
     (next: At, replace = false) => {
       const hash = next.view === 'tasks' ? TASKS_HASH : placeToHash(next.place);
       const here = window.location;
-      if (here.hash !== hash || here.search) {
-        // Next's own history details have to stay in the entry, or Back would reload the page
-        window.history[replace || here.hash === hash ? 'replaceState' : 'pushState']({...window.history.state}, '', here.pathname + hash);
-      }
+      if (here.hash !== hash || here.search) putAddress(here.pathname + hash, replace || here.hash === hash);
       rememberPlace(next.place);
       const {categoryId, pageId, sectionId} = next.place;
       // A section made on another device isn't in the list yet
@@ -440,7 +452,7 @@ export function useNotes(preload?: NotesPreload) {
       const before = findPage(id) || kept.current.get(id)?.value;
       mergePage(id, changes);
       try {
-        mergePage(id, (await axios.patch(`/api/notes/pages/${id}`, changes)).data.data);
+        mergePage(id, await server.patch(`/api/notes/pages/${id}`, changes));
       } catch {
         if (before) mergePage(id, Object.fromEntries(Object.keys(changes).map(key => [key, before[key as keyof INotePage]])) as Partial<INotePage>);
         notify('That change couldn’t be saved. Try again.', {tone: 'error'});
@@ -471,7 +483,7 @@ export function useNotes(preload?: NotesPreload) {
     async (where: {categoryId: string; sectionId: string | null}, fields: Partial<INotePage> & {title: string}, options: {fresh?: boolean; last?: boolean} = {}) => {
       try {
         const scope = where.sectionId ? {sectionId: where.sectionId} : {categoryId: where.categoryId};
-        const page = (await axios.post('/api/notes/pages', {...fields, ...scope})).data.data as INotePage;
+        const page = await server.post<INotePage>('/api/notes/pages', {...fields, ...scope});
         keepNote(page);
         change<PageEntry>(where.sectionId ? `pages:${where.sectionId}` : `root:${where.categoryId}`, items => (options.last ? [...items, page] : [page, ...items]));
         go({...where, pageId: String(page._id)}, {fresh: options.fresh !== false});
@@ -490,7 +502,7 @@ export function useNotes(preload?: NotesPreload) {
       const sure = await askFirst({body: 'Its tabs and text are deleted for good.', confirmLabel: 'Delete', danger: true, title: `Delete “${page.title || 'Untitled'}”?`});
       if (!sure) return;
       try {
-        await axios.delete(`/api/notes/pages/${id}`);
+        await server.remove(`/api/notes/pages/${id}`);
         listsWith(id).forEach(key => change<PageEntry>(key, items => items.filter(item => item._id !== id)));
         kept.current.delete(id);
         setRecents(prev => saveRecents(prev.filter(item => item.id !== id)));
@@ -513,7 +525,7 @@ export function useNotes(preload?: NotesPreload) {
       const where = {categoryId: to.sectionId ? null : to.categoryId, sectionId: to.sectionId} as unknown as Partial<INotePage>;
       if (page) change<PageEntry>(target, items => [...items, {...page, ...where} as PageEntry]);
       try {
-        await axios.patch(`/api/notes/pages/${id}`, where);
+        await server.patch(`/api/notes/pages/${id}`, where);
         kept.current.delete(id);
         if (atNow.current.place.pageId === id) go({...to, pageId: id}, {replace: true, tabId: atNow.current.tabId});
         const name = to.sectionId
@@ -533,7 +545,7 @@ export function useNotes(preload?: NotesPreload) {
     async (key: ListKey, url: string, items: Array<{_id?: unknown}>) => {
       change(key, () => items);
       try {
-        await axios.put(url, {items: items.map((item, order) => ({id: item._id, order}))});
+        await server.put(url, {items: items.map((item, order) => ({id: item._id, order}))});
       } catch {
         notify('The new order couldn’t be saved.', {tone: 'error'});
         void load(key, true);
@@ -550,7 +562,7 @@ export function useNotes(preload?: NotesPreload) {
   const addSection = useCallback(
     async (notebook: string, look: Partial<ItemLook> & {name: string}) => {
       try {
-        const section = (await axios.post('/api/notes/sections', {categoryId: notebook, color: look.color, icon: look.icon, image: look.image, name: look.name})).data.data as INoteSection;
+        const section = await server.post<INoteSection>('/api/notes/sections', {categoryId: notebook, color: look.color, icon: look.icon, image: look.image, name: look.name});
         change<INoteSection>(`sections:${notebook}`, items => [...items, section]);
         write(`pages:${section._id}`, []);
         loadedAt.current.set(`pages:${section._id}`, Date.now());
@@ -572,7 +584,7 @@ export function useNotes(preload?: NotesPreload) {
       const apply = (details: Partial<INoteSection>) => change<INoteSection>(key, items => items.map(item => (item._id === section._id ? ({...item, ...details} as INoteSection) : item)));
       apply(changes);
       try {
-        apply((await axios.put(`/api/notes/sections/${section._id}`, changes)).data.data);
+        apply(await server.put(`/api/notes/sections/${section._id}`, changes));
         refreshVendorOptions();
       } catch {
         apply(section);
@@ -595,7 +607,7 @@ export function useNotes(preload?: NotesPreload) {
       });
       if (!sure) return;
       try {
-        await axios.delete(`/api/notes/sections/${id}`);
+        await server.remove(`/api/notes/sections/${id}`);
         change<INoteSection>(`sections:${notebook}`, items => items.filter(item => item._id !== id));
         refreshVendorOptions();
         if (atNow.current.place.sectionId === id) go({...NOWHERE, categoryId: notebook}, {replace: true});
@@ -619,7 +631,7 @@ export function useNotes(preload?: NotesPreload) {
     async (look: ItemLook) => {
       try {
         const {color, icon, image, kind, name} = look;
-        const notebook = (await axios.post('/api/notes/categories', {color, icon, image, kind, name})).data.data as INoteCategory;
+        const notebook = await server.post<INoteCategory>('/api/notes/categories', {color, icon, image, kind, name});
         change<INoteCategory>('categories', items => [...items, notebook]);
         go({...NOWHERE, categoryId: String(notebook._id)});
       } catch {
@@ -634,7 +646,7 @@ export function useNotes(preload?: NotesPreload) {
       const apply = (details: Partial<INoteCategory>) => change<INoteCategory>('categories', items => items.map(item => (item._id === id ? ({...item, ...details} as INoteCategory) : item)));
       // Sort changes feel instant; note types wait for the server so new ones get their ids
       if (changes.noteSort) apply({noteSort: changes.noteSort});
-      const saved = (await axios.put(`/api/notes/categories/${id}`, changes)).data.data as INoteCategory;
+      const saved = await server.put<INoteCategory>(`/api/notes/categories/${id}`, changes);
       apply({kind: saved.kind, noteClasses: saved.noteClasses, noteSort: saved.noteSort});
       if (changes.kind) refreshVendorOptions();
       return saved.noteClasses || [];
@@ -648,7 +660,7 @@ export function useNotes(preload?: NotesPreload) {
       const {color, icon, image, name} = look;
       apply({color, icon, image, name});
       try {
-        await axios.put(`/api/notes/categories/${notebook._id}`, {color, icon, image, name});
+        await server.put(`/api/notes/categories/${notebook._id}`, {color, icon, image, name});
       } catch {
         apply(notebook);
         notify('That change couldn’t be saved. Try again.', {tone: 'error'});
@@ -683,7 +695,7 @@ export function useNotes(preload?: NotesPreload) {
       const sure = await askFirst({body: 'Its sections and pages go with it. This can’t be undone.', confirmLabel: 'Delete', danger: true, title: `Delete “${notebook.name}”?`});
       if (!sure) return;
       try {
-        await axios.delete(`/api/notes/categories/${id}`);
+        await server.remove(`/api/notes/categories/${id}`);
         change<INoteCategory>('categories', items => items.filter(item => item._id !== id));
         refreshVendorOptions();
         if (atNow.current.place.categoryId === id) go(NOWHERE, {replace: true});
@@ -700,7 +712,7 @@ export function useNotes(preload?: NotesPreload) {
     try {
       let notebook = listsNow.current.categories?.find(item => item.name === 'Other Notes');
       if (!notebook) {
-        notebook = (await axios.post('/api/notes/categories', {name: 'Other Notes'})).data.data as INoteCategory;
+        notebook = await server.post<INoteCategory>('/api/notes/categories', {name: 'Other Notes'});
         const made = notebook;
         change<INoteCategory>('categories', items => [...items, made]);
       }
@@ -708,7 +720,7 @@ export function useNotes(preload?: NotesPreload) {
       await load(key, true);
       let section = (read(key) as INoteSection[] | undefined)?.find(item => item.name === 'Other');
       if (!section) {
-        section = (await axios.post('/api/notes/sections', {categoryId: notebook._id, name: 'Other'})).data.data as INoteSection;
+        section = await server.post<INoteSection>('/api/notes/sections', {categoryId: notebook._id, name: 'Other'});
         const made = section;
         change<INoteSection>(key, items => [...items, made]);
       }

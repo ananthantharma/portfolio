@@ -1,0 +1,400 @@
+/* The people of an org chart, and the lines between them */
+.tree,
+.row {
+  display: flex;
+  justify-content: center;
+}
+.tree {
+  gap: 28px;
+}
+.tree li {
+  position: relative;
+}
+.tree > li,
+.row > li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* A line down from the manager, one across, and one down to each of them */
+.row {
+  position: relative;
+  padding-top: 22px;
+}
+.row::before {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: 22px;
+  border-left: 1.5px solid var(--n-line-strong);
+  content: '';
+}
+.row > li {
+  padding: 20px 7px 0;
+}
+.row > li::before,
+.row > li::after {
+  position: absolute;
+  top: 0;
+  width: 50%;
+  height: 20px;
+  border-top: 1.5px solid var(--n-line-strong);
+  content: '';
+}
+.row > li::before {
+  right: 50%;
+}
+.row > li::after {
+  left: 50%;
+  border-left: 1.5px solid var(--n-line-strong);
+}
+.row > li:first-child::before,
+.row > li:last-child:not(:first-child)::after {
+  display: none;
+}
+.row > li:first-child:not(:last-child)::after {
+  border-top-left-radius: 9px;
+}
+.row > li:last-child:not(:first-child)::before {
+  border-right: 1.5px solid var(--n-line-strong);
+  border-top-right-radius: 9px;
+}
+.row > li:only-child::after {
+  width: 0;
+  border-top: 0;
+}
+
+/* A team without teams of its own hangs from one line along its side */
+.stack {
+  display: grid;
+  width: 232px;
+  padding: 10px 0 0 24px;
+}
+.stack > li {
+  padding-top: 10px;
+}
+.stack > li::before,
+.stack > li:not(:last-child)::after {
+  position: absolute;
+  top: 0;
+  left: -12px;
+  border-left: 1.5px solid var(--n-line-strong);
+  content: '';
+}
+.stack > li::before {
+  width: 12px;
+  height: 32px;
+  border-bottom: 1.5px solid var(--n-line-strong);
+  border-bottom-left-radius: 9px;
+}
+.stack > li:not(:last-child)::after {
+  height: 100%;
+}
+.stack > li:first-child::before,
+.stack > li:first-child:not(:last-child)::after {
+  top: -10px;
+}
+.stack > li:first-child::before {
+  height: 42px;
+}
+.stack > li:first-child:not(:last-child)::after {
+  height: calc(100% + 10px);
+}
+.stack .card {
+  width: 100%;
+}
+
+/* ── One person ───────────────────────────────────────────────────────────── */
+.card {
+  position: relative;
+  width: 232px;
+  padding: 9px 10px 10px;
+  border: 1px solid var(--n-line-strong);
+  border-radius: 11px;
+  background: var(--n-surface);
+  cursor: pointer;
+  transition:
+    border-color 0.14s var(--n-ease),
+    box-shadow 0.14s var(--n-ease),
+    opacity 0.14s var(--n-ease);
+}
+.card {
+  scroll-margin: 28px;
+}
+.card:hover {
+  border-color: #a9b5ab;
+}
+.card[draggable='true'] {
+  cursor: grab;
+}
+.card[data-placeholder='true'] {
+  border-style: dashed;
+  border-color: #a9b5ab;
+  background: var(--n-panel);
+}
+.card[data-on='true'],
+.card[data-over='true'],
+.card:has([data-name]:focus-visible) {
+  border-color: var(--n-accent);
+  box-shadow: 0 0 0 1px var(--n-accent);
+}
+.card[data-over='true'] {
+  background: var(--n-accent-soft);
+}
+.card[data-mark='added'] {
+  border-color: var(--n-accent);
+  box-shadow: 0 0 0 1px var(--n-accent);
+}
+.card[data-mark='changed'] {
+  border-color: var(--n-warn);
+  box-shadow: 0 0 0 1px var(--n-warn);
+}
+.card[data-faded='true'] {
+  opacity: 0.35;
+}
+.mark {
+  position: absolute;
+  top: -10px;
+  left: 9px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--n-accent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 550;
+}
+.card[data-mark='changed'] > .mark {
+  background: var(--n-warn);
+}
+.who {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.who > div {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  line-height: 1.35;
+}
+.name > button {
+  min-width: 0;
+  padding: 1px 1px 1px 0;
+  overflow: hidden;
+  color: var(--n-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: inherit;
+}
+.name > button:focus-visible {
+  outline: none;
+}
+.name > svg {
+  flex-shrink: 0;
+  width: 13px;
+  height: 13px;
+  color: var(--n-accent);
+}
+/* What stands first on a line has its dot cut off at the edge */
+.role {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: -10px;
+  color: var(--n-muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.role > span {
+  position: relative;
+  display: -webkit-box;
+  padding-left: 10px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.role > span::before {
+  position: absolute;
+  left: 3px;
+  content: '·';
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+.comment {
+  display: -webkit-box;
+  margin-top: 7px;
+  overflow: hidden;
+  color: var(--n-text);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.work {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: calc(100% + 10px);
+  height: 24px;
+  margin: 5px -5px -5px;
+  padding: 0 5px;
+  border-radius: 7px;
+  color: var(--n-muted);
+  font-size: 12px;
+}
+.work:hover {
+  background: var(--n-hover);
+  color: var(--n-ink);
+}
+.work small {
+  font-size: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.work svg {
+  width: 14px;
+  height: 14px;
+  margin-left: auto;
+  color: var(--n-faint);
+  transition: transform 0.14s var(--n-ease);
+}
+.work[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.work:focus-visible,
+.team:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: -1px;
+}
+.points {
+  display: grid;
+  gap: 2px;
+  margin: 6px 0 2px;
+  color: var(--n-text);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.points > li {
+  padding-left: 11px;
+  overflow-wrap: anywhere;
+}
+.points > li::before {
+  position: absolute;
+  top: 7px;
+  left: 1px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--n-faint);
+  content: '';
+}
+.points > li[data-none] {
+  padding: 0;
+  color: var(--n-faint);
+}
+.points > li[data-none]::before {
+  content: none;
+}
+.team {
+  position: absolute;
+  bottom: -12px;
+  left: 50%;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  height: 22px;
+  padding: 0 8px 0 4px;
+  border: 1px solid var(--n-line-strong);
+  border-radius: 11px;
+  background: var(--n-surface);
+  color: var(--n-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+  transform: translateX(-50%);
+}
+.team:hover {
+  border-color: #a9b5ab;
+  color: var(--n-ink);
+}
+.team svg {
+  width: 14px;
+  height: 14px;
+}
+.card:has(> .team) {
+  padding-bottom: 14px;
+}
+/* What can be done with them, while the chart is being changed */
+.tools {
+  position: absolute;
+  top: -13px;
+  right: 7px;
+  z-index: 1;
+  display: flex;
+  gap: 1px;
+  padding: 1px;
+  border: 1px solid var(--n-line-strong);
+  border-radius: 8px;
+  background: var(--n-surface);
+  opacity: 0;
+  transition: opacity 0.14s var(--n-ease);
+}
+.card:hover > .tools,
+.tools:focus-within {
+  opacity: 1;
+}
+
+@media (pointer: coarse) {
+  /* All of the card is the button; what else is on it lies above */
+  .name > button::after {
+    position: absolute;
+    inset: 0;
+    content: '';
+  }
+  .work {
+    position: relative;
+    height: 40px;
+    margin-bottom: -8px;
+  }
+  .team {
+    bottom: -20px;
+    height: 40px;
+    min-width: 52px;
+    padding: 0 12px 0 8px;
+    border-radius: 20px;
+  }
+  .row {
+    padding-top: 30px;
+  }
+  .row::before {
+    height: 30px;
+  }
+  .card:has(> .team) {
+    padding-bottom: 24px;
+  }
+  /* A tap shows the person, with the same and more */
+  .tools {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .tools,
+  .work svg {
+    transition: none;
+  }
+}

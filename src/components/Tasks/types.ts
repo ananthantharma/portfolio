@@ -1,6 +1,8 @@
 // Client-side types + helpers for Ananthan's Tasks app (/tasks).
 // Mirrors the ToDo mongoose model without importing mongoose into the client.
 
+import {dayText, weekday} from '../Notes/shell/time';
+
 export interface Subtask {
   _id?: string;
   title: string;
@@ -71,6 +73,12 @@ export interface Task {
   completedAt?: string | null;
   createdAt: string;
   updatedAt: string;
+}
+/** Your tasks, and how many that were completed longer ago were left out */
+export interface TaskList {
+  doneWindowDays: number;
+  olderDoneCount: number;
+  tasks: Task[];
 }
 
 export interface TaskVendor {
@@ -204,6 +212,17 @@ export function startOfDay(d: Date): Date {
   return c;
 }
 
+/**
+ * A due date is a day. This site saves five in the afternoon of it. Older tasks from the phone app have midnight in
+ * London, which is the evening before in America: those are put at five on the day that was meant.
+ */
+export function withDay<T extends {dueDate?: string | null}>(task: T): T {
+  const at = new Date(task.dueDate || NaN);
+  // Five in the afternoon can be midnight in London too, on the west coast in summer
+  if (at.getTime() % 86_400_000 !== 0 || at.getHours() === 17) return task;
+  return {...task, dueDate: new Date(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate(), 17).toISOString()};
+}
+
 export function daysUntil(due: string | undefined): number | null {
   if (!due) return null;
   const today = startOfDay(new Date()).getTime();
@@ -240,8 +259,8 @@ export function formatDue(due: string | undefined): string {
   if (d === 1) return 'Tomorrow';
   if (d === -1) return 'Yesterday';
   if (d < 0) return `${-d}d overdue`;
-  if (d <= 7) return new Date(due).toLocaleDateString(undefined, {weekday: 'short'});
-  return new Date(due).toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
+  const date = new Date(due);
+  return d <= 7 ? weekday(date).slice(0, 3) : dayText(date);
 }
 
 export function formatMinutes(min: number | undefined): string {

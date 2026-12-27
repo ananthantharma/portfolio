@@ -1,19 +1,19 @@
 'use client';
 /* eslint-disable react-memo/require-memo, react-memo/require-usememo -- one button; its panel is open now and then */
 import {Check, Link2, ListTodo, Plus, Search, SlidersHorizontal, Unlink} from 'lucide-react';
-import dynamic from 'next/dynamic';
 import React, {useMemo, useState} from 'react';
 
 import {api} from '../../Tasks/api';
 import {saveTaskChanges} from '../../Tasks/taskActions';
 import {useTaskCollection} from '../../Tasks/TaskProvider';
 import {formatDue, isLinkedTo, parseQuickLine, smartCompare, statusOf, Task, TaskVendor, vendorIdOf} from '../../Tasks/types';
+import lazyPart from '../shell/lazyPart';
 import {Popover} from '../shell/Menu';
 import {dueText} from '../shell/time';
 import ui from '../shell/ui.module.css';
 import styles from './note.module.css';
 
-const NewTaskWindow = dynamic(() => import('../../Tasks/TaskPage').then(m => m.NewTaskWindow), {ssr: false});
+const NewTaskWindow = lazyPart(() => import('../../Tasks/TaskPage').then(m => m.NewTaskWindow));
 
 export const noteIdOf = (task: Task) => (typeof task.sourcePageId === 'object' ? task.sourcePageId?._id : task.sourcePageId) || null;
 const noteNameOf = (task: Task) => (typeof task.sourcePageId === 'object' && task.sourcePageId?.title) || 'another note';

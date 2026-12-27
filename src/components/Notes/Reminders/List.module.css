@@ -1,0 +1,364 @@
+/* The reminders on lines, in groups. What fits is decided by the room beside an open form */
+.list {
+  color: var(--n-text);
+}
+.list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.list section {
+  margin-bottom: 10px;
+}
+.list header {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  display: flex;
+  align-items: center;
+  height: 32px;
+  background: var(--n-surface);
+}
+.list header button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 28px;
+  margin-left: -4px;
+  padding: 0 10px 0 4px;
+  border-radius: 8px;
+  color: var(--n-ink);
+  font-weight: 600;
+}
+.list header button:hover {
+  background: var(--n-hover);
+}
+.list header button[data-tone='late'] {
+  color: var(--n-danger);
+}
+.list header button[data-tone='today'] {
+  color: var(--n-warn);
+}
+.list header svg,
+.fold svg {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  color: var(--n-faint);
+  stroke-width: 2.3;
+  transition: transform 0.16s var(--n-ease);
+}
+.list button[aria-expanded='true'] > svg {
+  transform: rotate(90deg);
+}
+.list header span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.list header small {
+  color: var(--n-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 450;
+}
+.list button:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: -1px;
+}
+
+/* ── One line ─────────────────────────────────────────────────────────────── */
+.item + .item {
+  border-top: 1px solid var(--n-line);
+}
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 18px 16px minmax(0, 1fr) minmax(188px, 18%) 86px 76px 88px 24px 24px;
+  align-items: center;
+  gap: 0 8px;
+  height: 34px;
+  padding: 0 4px 0 0;
+  border-radius: 7px;
+  background: var(--row-bg, transparent);
+  color: var(--row-ink, var(--n-ink));
+  outline: none;
+  -webkit-touch-callout: none;
+}
+/* The one that is in the form beside the list */
+.row[aria-current='true'] {
+  --row-bg: var(--n-active);
+  --row-ink: var(--n-active-ink);
+}
+.row:hover {
+  background: linear-gradient(var(--n-hover), var(--n-hover)), var(--row-bg, transparent);
+}
+.row:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--n-accent);
+}
+.fold {
+  display: grid;
+  width: 20px;
+  height: 24px;
+  border-radius: 6px;
+  place-items: center;
+}
+.fold:hover {
+  background: var(--n-press);
+}
+.name {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 100%;
+}
+.title {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  color: inherit;
+  font-size: 13.5px;
+  font-weight: 450;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The whole width opens it, not just its words */
+.title::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+.row[data-done='true'] .title {
+  color: var(--n-faint);
+  text-decoration: line-through;
+  text-decoration-color: #a9b6ad;
+}
+/* The title keeps the room it needs; what is left is for the words after it */
+.facts {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 6px;
+  min-width: min-content;
+  overflow: hidden;
+}
+/* On top of the title's own reach */
+.facts button {
+  z-index: 1;
+}
+.steps,
+.gist {
+  flex-shrink: 0;
+  color: color-mix(in srgb, var(--row-ink, var(--n-faint)) 82%, var(--n-faint));
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.gist {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.note,
+.category,
+.priority,
+.due {
+  display: flex;
+  min-width: 0;
+}
+.note > *,
+.category > *,
+.priority > *,
+.due > * {
+  margin-left: -5px;
+}
+
+/* What shows once the pointer or the keyboard is there */
+.tools {
+  position: absolute;
+  top: 5px;
+  right: 0;
+  bottom: 5px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding-left: 8px;
+  border-radius: 6px;
+  background: linear-gradient(var(--n-hover), var(--n-hover)), var(--row-bg, var(--n-surface));
+}
+.tool {
+  display: grid;
+  flex-shrink: 0;
+  min-width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: color-mix(in srgb, var(--row-ink, var(--n-muted)) 82%, var(--n-muted));
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  place-items: center;
+}
+.tool:hover,
+.tool[aria-expanded='true'] {
+  background: var(--n-press);
+  color: var(--n-ink);
+}
+.tool svg {
+  width: 15px;
+  height: 15px;
+}
+.star[aria-pressed='true'] {
+  color: var(--n-star);
+}
+.star[aria-pressed='true'] svg {
+  fill: currentColor;
+}
+.tools,
+.menu,
+.star[aria-pressed='false'],
+.row [data-empty='true'] {
+  opacity: 0;
+}
+.tools {
+  pointer-events: none;
+}
+.row:hover .tools,
+.row:focus-visible .tools {
+  opacity: 1;
+  pointer-events: auto;
+}
+.row:hover .menu,
+.row:hover .star,
+.row:hover [data-empty],
+.row:focus-visible .menu,
+.row:focus-visible .star,
+.row:focus-visible [data-empty] {
+  opacity: 1;
+}
+/* The keyboard is on one of them (not: one was clicked) */
+.row:has(:focus-visible) .tools {
+  opacity: 1;
+  pointer-events: auto;
+}
+.row:has(:focus-visible) .menu,
+.row:has(:focus-visible) .star,
+.row:has(:focus-visible) [data-empty] {
+  opacity: 1;
+}
+.row + * {
+  padding: 1px 8px 12px 47px;
+}
+@container main (min-width: 940px) {
+  .row + [data-has='both'] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+@container main (max-width: 1080px) {
+  .row {
+    grid-template-columns: 18px 16px minmax(0, 1fr) 148px 74px 72px 86px 24px 24px;
+  }
+}
+@container main (max-width: 860px) {
+  .row {
+    grid-template-columns: 18px 16px minmax(0, 1fr) 124px 72px 86px 24px 24px;
+  }
+  .category {
+    display: none;
+  }
+}
+
+/* ── For a finger: two lines, and everything else in the menu ─────────────── */
+.list[data-touch='true'] header {
+  height: 40px;
+}
+.list[data-touch='true'] header button {
+  height: 40px;
+  font-size: 14px;
+}
+.list[data-touch='true'] .row {
+  display: flex;
+  gap: 0;
+  height: auto;
+  min-height: 54px;
+  padding: 0;
+}
+.list[data-touch='true'] .row > button:has(+ .name) {
+  margin: 0 13px 0 6px;
+}
+.list[data-touch='true'] .name {
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  height: auto;
+  min-height: 54px;
+  padding: 6px 0;
+}
+/* The whole title: there is no tip to read the rest in */
+.list[data-touch='true'] .title {
+  max-width: 100%;
+  height: auto;
+  font-size: 15px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.list[data-touch='true'] .facts {
+  flex: none;
+  min-width: 0;
+  gap: 0 9px;
+  max-width: 100%;
+}
+.list[data-touch='true'] .facts > * {
+  flex: none;
+}
+.list[data-touch='true'] .facts > [data-kind='note'] {
+  flex: 0 1 auto;
+}
+.list[data-touch='true'] .facts > :not([data-mark]) {
+  height: 19px;
+  padding: 0;
+  font-size: 13px;
+}
+.facts > .starred {
+  width: 13px;
+  color: var(--n-star);
+  fill: currentColor;
+}
+.list[data-touch='true'] .fold {
+  order: 1;
+  width: 40px;
+  height: 44px;
+}
+.list[data-touch='true'] .fold svg {
+  width: 17px;
+  height: 17px;
+}
+.list[data-touch='true'] .menu {
+  order: 2;
+  width: 40px;
+  height: 44px;
+  opacity: 1;
+}
+.list[data-touch='true'] .tool svg {
+  width: 18px;
+  height: 18px;
+}
+.list[data-touch='true'] .row + * {
+  padding: 0 2px 12px 36px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .list header svg,
+  .fold svg {
+    transition: none;
+  }
+}

@@ -100,6 +100,27 @@ export async function POST(req: Request) {
   }
 }
 
+/** Moves a file or folder to Drive's own bin (`trashed: true`), or back out of it. */
+export async function PATCH(req: Request) {
+  try {
+    const session = (await getServerSession(authOptions)) as any;
+    const drive = session ? await getGoogleDrive(session) : null;
+    if (!session || !drive) {
+      return NextResponse.json({error: 'Unauthorized'}, {status: 401});
+    }
+
+    const {fileId, trashed} = await req.json().catch(() => ({}));
+    if (typeof fileId !== 'string' || !/^[A-Za-z0-9_-]+$/.test(fileId) || typeof trashed !== 'boolean') {
+      return NextResponse.json({error: 'fileId and trashed are needed'}, {status: 400});
+    }
+    await drive.files.update({fileId, requestBody: {trashed}, fields: 'id'});
+    return NextResponse.json({success: true});
+  } catch (error: any) {
+    console.error('Drive Bin Error:', error);
+    return NextResponse.json({error: error.message}, {status: 500});
+  }
+}
+
 export async function DELETE(req: Request) {
   try {
     const session = (await getServerSession(authOptions)) as any;

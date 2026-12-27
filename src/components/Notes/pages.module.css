@@ -429,6 +429,10 @@ button.row:focus-visible {
   .row {
     min-height: 46px;
   }
+  .actions button,
+  .kind select {
+    height: 38px;
+  }
   .open {
     padding-block: 12px;
   }
@@ -474,6 +478,9 @@ button.row:focus-visible {
   }
   .head {
     margin-bottom: 10px;
+  }
+  .head[data-named-above] > span:first-child {
+    display: none;
   }
   .head[data-named-above] > div:first-of-type {
     flex: 1 1 auto;

@@ -48,7 +48,8 @@
     opacity: 0.35;
   }
 }
-.head input {
+.head input,
+.head input:focus {
   flex: 1;
   min-width: 0;
   height: 100%;

@@ -1,79 +1,81 @@
-/* eslint-disable react-memo/require-memo, react-memo/require-usememo */
 'use client';
-
-import {Network} from 'lucide-react';
+/* eslint-disable react-memo/require-memo, react-memo/require-usememo -- one small card */
 import React, {useEffect, useState} from 'react';
 
-import {Card} from '../Vendor/ProjectOverview';
+import {Block} from '../Vendor/parts';
+import {Chip} from './bits';
+import styles from './bits.module.css';
+import {CHARTS_CHANGED, plural} from './people';
+import {type Engagement, engagementLabel} from './types';
 
-type Details = {
+interface Details {
   bundles: string[];
+  charts: {_id: string; manager: string; name: string; reports: number}[];
+  comments: string;
+  engagement?: Engagement;
   lobs: string[];
   workload: string[];
-  comments: string;
-  engagement?: string;
-  charts: {_id: string; name: string; manager: string; reports: number}[];
-};
+}
 
-/** Org-chart details for someone on their People page. Edited in the Org chart window; shown only once they're on a chart. */
+/** Where someone is on your org charts, on their page in a People notebook. Not there while they aren't on any chart. */
 export default function PersonOrgCard({sectionId}: {sectionId: string}) {
-  const [data, setData] = useState<Details | null>(null);
-
+  const [details, setDetails] = useState<Details | null>(null);
   useEffect(() => {
-    let alive = true;
-    setData(null);
-    fetch(`/api/org-charts/person?sectionId=${encodeURIComponent(sectionId)}`)
-      .then(r => (r.ok ? r.json() : null))
-      .then(body => alive && setData(body?.data || null))
-      .catch(() => undefined);
+    let isGone = false;
+    const load = async () => {
+      const res = await fetch(`/api/org-charts/person?sectionId=${encodeURIComponent(sectionId)}`).catch(() => null);
+      const body = res?.ok ? ((await res.json().catch(() => null)) as {data?: Details} | null) : null;
+      if (!isGone && body) setDetails(body.data || null);
+    };
+    setDetails(null);
+    void load();
+    window.addEventListener(CHARTS_CHANGED, load);
     return () => {
-      alive = false;
+      isGone = true;
+      window.removeEventListener(CHARTS_CHANGED, load);
     };
   }, [sectionId]);
 
-  if (!data || !data.charts.length) return null;
+  if (!details?.charts.length) return null;
+  const {bundles, charts, comments, engagement, lobs, workload} = details;
   return (
-    <Card icon={Network} title="Org chart">
-      <div className="flex flex-col gap-2.5 text-[12.5px] text-slate-600">
-        {(data.engagement === 'full-time' || data.engagement === 'rotation') && (
-          <span
-            className={`w-fit rounded-full px-2 py-[1px] text-[10.5px] font-bold uppercase tracking-wide ring-1 ${data.engagement === 'rotation' ? 'bg-amber-50 text-amber-700 ring-amber-200' : 'bg-emerald-50 text-emerald-700 ring-emerald-200'}`}>
-            {data.engagement === 'rotation' ? 'Rotation' : 'Full time'}
-          </span>
-        )}
-        <p className="text-[12px] text-slate-500">
-          {data.charts
-            .map(c => `${c.name}${c.manager ? ` · reports to ${c.manager}` : ''}${c.reports ? ` · ${c.reports} report${c.reports === 1 ? '' : 's'}` : ''}`)
-            .join('  |  ')}
-        </p>
-        {(data.bundles.length > 0 || data.lobs.length > 0) && (
-          <div className="flex flex-wrap gap-1">
-            {data.bundles.map(b => (
-              <span className="rounded-md border border-teal-200 bg-teal-50 px-1.5 py-[1px] text-[11px] font-semibold text-teal-700" key={`b-${b}`}>
-                {b}
-              </span>
-            ))}
-            {data.lobs.map(l => (
-              <span className="rounded-md border border-violet-200 bg-violet-50 px-1.5 py-[1px] text-[11px] font-semibold text-violet-700" key={`l-${l}`}>
-                {l}
-              </span>
-            ))}
-          </div>
-        )}
-        {data.workload.length > 0 && (
+    <Block title="Org chart">
+      <div className={styles.about}>
+        {charts.map(({_id, manager, name, reports}) => (
+          <p key={_id}>
+            <b>{name}</b>
+            {manager && <> · reports to {manager}</>}
+            {reports > 0 && <> · {plural(reports, 'report')}</>}
+          </p>
+        ))}
+        {(!!engagement || bundles.length + lobs.length > 0) && (
           <div>
-            <p className="mb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">Workload</p>
-            {data.workload.map((w, i) => (
-              <div className="flex gap-2 leading-snug" key={i}>
-                <span className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-slate-400" />
-                <span>{w}</span>
-              </div>
+            {engagement && <Chip kind={engagement}>{engagementLabel(engagement)}</Chip>}
+            {bundles.map(bundle => (
+              <Chip key={`b ${bundle}`} kind="bundle">
+                {bundle}
+              </Chip>
+            ))}
+            {lobs.map(lob => (
+              <Chip key={`l ${lob}`} kind="lob">
+                {lob}
+              </Chip>
             ))}
           </div>
         )}
-        {data.comments && <p className="italic text-slate-500">{data.comments}</p>}
-        <p className="text-[11px] text-slate-400">Edit these in Org chart (tools rail).</p>
+        {workload.length > 0 && (
+          <section>
+            <h4>Workload</h4>
+            <ul>
+              {workload.map((point, i) => (
+                <li key={i}>{point}</li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {comments && <p>{comments}</p>}
+        <small>Change these in Org charts, under Tools.</small>
       </div>
-    </Card>
+    </Block>
   );
 }

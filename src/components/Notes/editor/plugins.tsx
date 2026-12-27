@@ -21,6 +21,7 @@ import {
 import React, {useEffect, useRef, useState} from 'react';
 
 import {notify} from '../shell/feedback';
+import {numberText} from '../shell/time';
 import styles from './editor.module.css';
 import {insertPictures, sortFiles} from './pictures';
 import {loaded, LOADING} from './ValueSync';
@@ -178,8 +179,8 @@ export const Count = React.memo(function Count() {
   }, [editor]);
   const minutes = Math.max(1, Math.ceil(count.words / 220));
   return (
-    <span className={styles.count} data-tip={`${count.letters.toLocaleString()} letters · ${minutes} min to read`} data-words>
-      {count.words.toLocaleString()} {count.words === 1 ? 'word' : 'words'}
+    <span className={styles.count} data-tip={`${numberText(count.letters)} letters · ${minutes} min to read`} data-words>
+      {numberText(count.words)} {count.words === 1 ? 'word' : 'words'}
     </span>
   );
 });

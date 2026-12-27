@@ -77,6 +77,12 @@
   color: var(--n-faint, #5e6961);
   opacity: 1;
 }
+/* As in notes.css: below 16px a phone zooms in on the field */
+@media (pointer: coarse) {
+  .input {
+    font-size: 16px;
+  }
+}
 .input:focus {
   border-color: var(--n-accent, #2c5f43);
   outline: none;

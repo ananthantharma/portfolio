@@ -14,6 +14,12 @@
   line-height: 1;
   letter-spacing: -0.02em;
 }
+/* However light the chosen colour is, the letters on it can be read */
+@supports (color: oklch(from red l c h)) {
+  .tile {
+    color: oklch(from var(--tint) min(l, 0.46) min(c, 0.15) h);
+  }
+}
 .tile svg {
   width: 62%;
   height: 62%;

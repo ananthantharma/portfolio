@@ -10,7 +10,7 @@ import lib from '../shell/library.module.css';
 import {Popover, useMenu} from '../shell/Menu';
 import ui from '../shell/ui.module.css';
 import {useStable} from '../shell/useStable';
-import Window, {CloseButton, type FrameControls, MaxButton, type Pasted, useIsOnTop, usePasteAnywhere} from '../shell/Window';
+import Window, {CloseButton, type FrameControls, MaxButton, type Pasted, useBeforeClose, useIsOnTop, usePasteAnywhere} from '../shell/Window';
 import {useMedia} from '../useMedia';
 import AiPaste, {type PasteHandle} from './AiPaste';
 import ContactForm, {type FormHandle} from './ContactForm';
@@ -109,6 +109,7 @@ function Board({contacts, frame}: {contacts: ReturnType<typeof useContacts>; fra
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const form = useRef<FormHandle>(null);
+  useBeforeClose(async () => pane?.what !== 'form' || !!(await form.current?.leave()));
   const paste = useRef<PasteHandle>(null);
 
   useEffect(() => {

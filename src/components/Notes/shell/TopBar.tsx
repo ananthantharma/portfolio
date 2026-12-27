@@ -1,6 +1,6 @@
 'use client';
 /* eslint-disable react-memo/require-memo, react-memo/require-usememo -- one bar, redrawn only when what it shows changes */
-import {ArrowLeftIcon, ArrowsPointingInIcon, ArrowsPointingOutIcon, ChevronDownIcon, ChevronRightIcon, PlusIcon} from '@heroicons/react/24/outline';
+import {ArrowLeftIcon, ArrowsPointingInIcon, ArrowsPointingOutIcon, ChevronDownIcon, ChevronRightIcon, MagnifyingGlassIcon, PlusIcon} from '@heroicons/react/24/outline';
 import {PanelLeft, PanelRight} from 'lucide-react';
 import React from 'react';
 
@@ -29,6 +29,7 @@ const TopBar = React.memo(function TopBar({
   onNew,
   onNewMenu,
   onOpenTool,
+  onSearch,
   onToggleFocus,
   onToggleList,
   onToggleTasks,
@@ -48,6 +49,7 @@ const TopBar = React.memo(function TopBar({
   onNew: () => void;
   onNewMenu: (event: React.MouseEvent) => void;
   onOpenTool: (id: ToolId) => void;
+  onSearch: () => void;
   onToggleFocus: () => void;
   onToggleList: () => void;
   onToggleTasks: () => void;
@@ -61,7 +63,7 @@ const TopBar = React.memo(function TopBar({
         const tool = toolById(id);
         return (
           tool && (
-            <button aria-label={tool.label} className={ui.iconBtn} data-tip={tool.label} data-tip-keys={tool.keys} key={id} onClick={() => onOpenTool(id)} type="button">
+            <button aria-label={tool.label} className={ui.iconBtn} data-tip={tool.label} data-tip-keys={tool.keys} data-tool={id} key={id} onClick={() => onOpenTool(id)} type="button">
               <tool.Icon />
             </button>
           )
@@ -78,6 +80,9 @@ const TopBar = React.memo(function TopBar({
           </button>
         )}
         <span className={styles.title}>{title}</span>
+        <button aria-label="Search" className={ui.iconBtn} data-tool="search" onClick={() => onSearch()} type="button">
+          <MagnifyingGlassIcon />
+        </button>
         {pins}
       </header>
     );

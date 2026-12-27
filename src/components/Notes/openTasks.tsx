@@ -1,6 +1,8 @@
 'use client';
-import axios from 'axios';
 import React, {useMemo, useSyncExternalStore} from 'react';
+
+import type {Sent} from '@/lib/notes/preload';
+import {server} from '@/lib/notes/server';
 
 import {subscribeTasks} from '../Tasks/api';
 import {isAssignedTo, useStaffList} from '../Tasks/TaskExtras';
@@ -28,14 +30,23 @@ let stats = EMPTY;
 let fetchedAt = 0;
 let soon: ReturnType<typeof setTimeout> | null = null;
 let stop: (() => void) | null = null;
+let sent: Promise<NoteStats | null> | undefined;
 const listeners = new Set<() => void>();
+
+/** The counts that came with the page, before anything is drawn. */
+export function takeNoteStats({here, later}: Sent<NoteStats>) {
+  if (here) {
+    stats = {...EMPTY, ...here};
+    fetchedAt = Date.now();
+  } else sent = later;
+}
 
 async function refresh() {
   fetchedAt = Date.now();
+  const early = sent;
+  sent = undefined;
   try {
-    const {data} = await axios.get('/api/notes/stats');
-    if (!data.success) return;
-    const next: NoteStats = {...EMPTY, ...data.data};
+    const next: NoteStats = {...EMPTY, ...((await early) || (await server.get<Partial<NoteStats>>('/api/notes/stats')))};
     if (JSON.stringify(next) === JSON.stringify(stats)) return;
     stats = next;
     listeners.forEach(tell => tell());
@@ -45,7 +56,8 @@ async function refresh() {
 }
 
 function start() {
-  void refresh();
+  // Unless they came with the page a moment ago
+  if (Date.now() - fetchedAt > 5_000) void refresh();
   const timer = setInterval(() => {
     if (!document.hidden) void refresh();
   }, EVERY);

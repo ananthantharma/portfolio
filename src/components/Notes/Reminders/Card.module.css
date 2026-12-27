@@ -1,0 +1,259 @@
+/* One reminder on the board */
+.card {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 9px;
+  align-items: start;
+  padding: 8px 9px 7px 10px;
+  border-radius: 9px;
+  background: var(--row-bg, var(--n-surface));
+  box-shadow:
+    0 0 0 1px var(--n-line),
+    0 1px 2px rgba(20, 38, 27, 0.05);
+  color: var(--row-ink, var(--n-ink));
+  outline: none;
+  -webkit-touch-callout: none;
+}
+.card:hover {
+  box-shadow:
+    0 0 0 1px var(--n-line-strong),
+    0 2px 6px rgba(20, 38, 27, 0.09);
+}
+.card:focus-visible {
+  box-shadow: 0 0 0 1.5px var(--n-accent);
+}
+/* The one that is in the form beside the board */
+.card[aria-current='true'] {
+  --row-bg: var(--n-active);
+  --row-ink: var(--n-active-ink);
+  box-shadow: 0 0 0 1.5px var(--n-accent);
+}
+.card[data-dragging='true'] {
+  opacity: 0.35;
+}
+/* The circle to complete it lies above the title's reach (see below) */
+.card > button:first-child {
+  z-index: 1;
+  margin-top: 1.5px;
+}
+.title {
+  min-width: 0;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+/* The whole card opens it, except where something else is */
+.title::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 9px;
+  content: '';
+}
+.card[data-done='true'] .title {
+  color: var(--n-faint);
+  text-decoration: line-through;
+  text-decoration-color: #a9b6ad;
+}
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 2;
+  gap: 0 1px;
+  align-items: center;
+  min-width: 0;
+  margin: 2px 0 0 -5px;
+}
+.facts:empty {
+  display: none;
+}
+.facts > button {
+  position: relative;
+  z-index: 1;
+}
+/* The note is last: on the same line when a good part of its name fits there */
+.facts > [data-kind='note'] {
+  flex: 1 1 112px;
+  max-width: max-content;
+}
+.steps {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  grid-column: 2;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: calc(100% + 5px);
+  height: 22px;
+  margin-left: -5px;
+  padding: 0 6px 0 3px;
+  border-radius: 6px;
+  color: color-mix(in srgb, var(--row-ink, var(--n-muted)) 82%, var(--n-muted));
+  font-size: 12.5px;
+  justify-self: start;
+}
+.steps:hover {
+  background: var(--n-press);
+  color: var(--n-ink);
+}
+.steps b {
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+}
+.steps span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.steps svg,
+.fold svg {
+  flex-shrink: 0;
+  stroke-width: 2.3;
+  transition: transform 0.16s var(--n-ease);
+}
+.steps svg {
+  width: 13px;
+  height: 13px;
+}
+.steps[aria-expanded='true'] svg,
+.fold[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.unfolded {
+  position: relative;
+  z-index: 1;
+  grid-column: 1 / -1;
+  margin: 3px -4px 0 -5px;
+}
+.card button:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: -1px;
+}
+.card button:first-child:focus-visible {
+  outline-offset: 2px;
+}
+
+/* What shows once the pointer or the keyboard is there, over the end of the title. A star stays, at the end */
+.tools {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  z-index: 1;
+  display: flex;
+  border-radius: 6px;
+}
+.tool {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: color-mix(in srgb, var(--row-ink, var(--n-muted)) 82%, var(--n-muted));
+  opacity: 0;
+  place-items: center;
+}
+.tool:hover,
+.tool[aria-expanded='true']:not(.fold) {
+  background: var(--n-press);
+  color: var(--n-ink);
+}
+.tool svg {
+  width: 15px;
+  height: 15px;
+}
+.tool[data-star][aria-pressed='true'] {
+  color: var(--n-star);
+  opacity: 1;
+}
+.tool[data-star][aria-pressed='true'] svg {
+  fill: currentColor;
+}
+.card:not([data-touch='true']):has([data-star][aria-pressed='true']) .title {
+  padding-right: 22px;
+}
+.card:hover .tools,
+.card:focus-visible .tools {
+  background: var(--row-bg, var(--n-surface));
+  box-shadow: -4px 0 4px var(--row-bg, var(--n-surface));
+}
+.card:hover .tool,
+.card:focus-visible .tool {
+  opacity: 1;
+}
+.card:has(:focus-visible) .tool {
+  opacity: 1;
+}
+
+/* The one in the hand */
+.held.held {
+  box-shadow: var(--n-shadow-pop);
+  cursor: grabbing;
+}
+.held.held .tools {
+  background: none;
+  box-shadow: none;
+}
+.held.held .tool:not([aria-pressed='true']) {
+  opacity: 0;
+}
+
+/* ── For a finger ─────────────────────────────────────────────────────────── */
+.card[data-touch='true'] {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0 12px;
+  padding: 11px 4px 10px 13px;
+  user-select: none;
+}
+.card[data-touch='true'] .title {
+  font-size: 14.5px;
+}
+.card[data-touch='true'] .tools {
+  position: static;
+  z-index: auto;
+  margin: -10px 0;
+}
+.card[data-touch='true'] .tool {
+  position: relative;
+  z-index: 1;
+  width: 40px;
+  height: 40px;
+  opacity: 1;
+}
+.card[data-touch='true'] .tool svg {
+  width: 18px;
+  height: 18px;
+}
+.card[data-touch='true'] .facts {
+  grid-column: 2 / -1;
+  gap: 0 10px;
+  margin-left: 0;
+}
+.card[data-touch='true'] .facts > :not([data-mark]) {
+  height: 21px;
+  padding: 0;
+  font-size: 13px;
+}
+.facts > .starred {
+  width: 14px;
+  color: var(--n-star);
+  fill: currentColor;
+}
+.card[data-touch='true'] .steps {
+  grid-column: 2 / -1;
+  height: 40px;
+  margin-bottom: -8px;
+  padding-right: 10px;
+  font-size: 13.5px;
+}
+.card[data-touch='true'] .unfolded {
+  margin: 8px 0 0 -6px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .steps svg,
+  .fold svg {
+    transition: none;
+  }
+}

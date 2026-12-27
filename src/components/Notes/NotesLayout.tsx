@@ -1,13 +1,13 @@
 'use client';
 /* eslint-disable react-memo/require-memo, react-memo/require-usememo -- the page's one frame; every part of it is memoized */
 import {ClipboardDocumentCheckIcon, DocumentPlusIcon, FolderPlusIcon, LightBulbIcon, PlusIcon} from '@heroicons/react/24/outline';
-import dynamic from 'next/dynamic';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
-import {NOWHERE, Place, placeToHash} from '@/lib/notes/place';
-import type {NotesPreload} from '@/lib/notes/preload';
+import {NOWHERE, Place, placeFromHash, placeToHash} from '@/lib/notes/place';
+import type {Arrived, NotesPreload} from '@/lib/notes/preload';
 import type {INotePage} from '@/models/NotePage';
 
+import {PageBones} from '../Tasks/bones';
 import TaskWorkspace from '../Tasks/TaskWorkspace';
 import {OpenVendorContext, OpenWorkspaceNoteContext} from '../Tasks/WorkspaceNavigation';
 import CategoryList from './CategoryList';
@@ -15,9 +15,12 @@ import NotebookOverview from './NotebookOverview';
 import NotesHome from './NotesHome';
 import SectionDashboard from './SectionDashboard';
 import SectionPageList, {capital, nounOf} from './SectionPageList';
+import Account from './shell/Account';
+import {useBackCloses, useLayer} from './shell/backCloses';
 import {Feedback} from './shell/feedback';
 import styles from './shell/frame.module.css';
 import ItemEditor from './shell/ItemEditor';
+import lazyPart from './shell/lazyPart';
 import {Anchor, MenuEntry, useMenu} from './shell/Menu';
 import PhoneBar from './shell/PhoneBar';
 import Resizer from './shell/Resizer';
@@ -26,28 +29,33 @@ import {NoteBones} from './shell/Skeleton';
 import {readPinnedTools, savePinnedTools, ToolId} from './shell/tools';
 import ToolsLauncher from './shell/ToolsLauncher';
 import Tooltips from './shell/Tooltips';
-import ToolWindows, {ToolWindowsHandle} from './shell/ToolWindows';
+import ToolWindows, {preloadTool, ToolWindowsHandle} from './shell/ToolWindows';
 import TopBar, {Crumb} from './shell/TopBar';
 import ui from './shell/ui.module.css';
 import {LIST_WIDTH, useFrame} from './shell/useFrame';
-import {PageEntry, useNotes} from './useNotes';
+import {PageEntry, storedPlace, useNotes} from './useNotes';
 
 // The editor and the vendor, project and person pages are big: each downloads when first needed
-const loadNoteEditor = () => import('./NoteEditor');
-const loading = () => <NoteBones />;
-const NoteEditor = dynamic(loadNoteEditor, {ssr: false, loading});
-const ProjectPage = dynamic(() => import('./Vendor/ProjectPage'), {ssr: false, loading});
-const PersonPage = dynamic(() => import('./Vendor/PersonPage'), {ssr: false, loading});
-const TasksWindow = dynamic(() => import('../Tasks/TasksWindow'), {ssr: false});
-const LegacyTasksApp = dynamic(() => import('../Tasks/TasksApp'), {ssr: false, loading});
-const NewTaskWindow = dynamic(() => import('../Tasks/TaskPage').then(m => m.NewTaskWindow), {ssr: false});
-const MovePageModal = dynamic(() => import('./MovePageModal'), {ssr: false});
-const NotesSearch = dynamic(() => import('./NotesSearch'), {ssr: false});
+const NoteEditor = lazyPart(() => import('./NoteEditor'), NoteBones);
+const ProjectPage = lazyPart(() => import('./Vendor/ProjectPage'), NoteBones);
+const PersonPage = lazyPart(() => import('./Vendor/PersonPage'), NoteBones);
+const TasksView = lazyPart(
+  () => import('../Tasks/TasksWindow'),
+  () => <PageBones />,
+);
+const TasksWindow = lazyPart(() => import('../Tasks/TasksWindow'));
+const LegacyTasksApp = lazyPart(() => import('../Tasks/TasksApp'), NoteBones);
+const NewTaskWindow = lazyPart(() => import('../Tasks/TaskPage').then(m => m.NewTaskWindow));
+const MovePageModal = lazyPart(() => import('./MovePageModal'));
+const NotesSearch = lazyPart(() => import('./NotesSearch'));
 const NO_PAGES: PageEntry[] = [];
 
+/** With a note to show, its editor is needed at once: it starts loading before anything is drawn. */
+if (typeof window !== 'undefined' && (placeFromHash(window.location.hash) || storedPlace()).pageId) NoteEditor.preload();
+
 /** The whole notes page: what is open, and the parts of the frame around it. */
-const NotesLayout = React.memo(function NotesLayout({isAdmin, preload, user}: {isAdmin: boolean; preload?: NotesPreload; user: {email: string; name: string}}) {
-  const {actions, at, failed, lists, note, notebook, noteFailed, recents, section} = useNotes(preload);
+const NotesLayout = React.memo(function NotesLayout({arrived, isAdmin, preload, user}: {arrived: Arrived; isAdmin: boolean; preload?: NotesPreload; user: {email: string; name: string}}) {
+  const {actions, at, failed, lists, note, notebook, noteFailed, recents, section} = useNotes(preload, arrived);
   const frame = useFrame();
   const {closeLayers, isFocus, isPhone, setBrowse, toggleFocus} = frame;
   const {place, view} = at;
@@ -198,6 +206,11 @@ const NotesLayout = React.memo(function NotesLayout({isAdmin, preload, user}: {i
   const warming = useRef<{id: string; timer: ReturnType<typeof setTimeout>} | null>(null);
   const warm = useCallback(
     (event: React.PointerEvent) => {
+      // The same for a window, whose button carries its name
+      const tool = (event.target as HTMLElement).closest<HTMLElement>('[data-tool]')?.dataset.tool;
+      if (tool === 'search') NotesSearch.preload();
+      else if (tool === 'tasks') TasksView.preload();
+      else if (tool) preloadTool(tool);
       if (event.pointerType !== 'mouse') return;
       const id = (event.target as HTMLElement).closest<HTMLElement>('[data-page-id]')?.dataset.pageId;
       if (id === warming.current?.id) return;
@@ -207,17 +220,20 @@ const NotesLayout = React.memo(function NotesLayout({isAdmin, preload, user}: {i
     [actions],
   );
   useEffect(() => {
-    // With a note to show, its editor is needed now; otherwise once the browser has nothing to do
-    if (pageId) {
-      void loadNoteEditor();
-      return;
-    }
-    const idle = window.requestIdleCallback?.(() => void loadNoteEditor(), {timeout: 4000});
-    return () => {
-      if (idle) window.cancelIdleCallback(idle);
+    // What is used most is there before it's asked for: once the first screen is done and nothing else is going on
+    const later = () => {
+      NoteEditor.preload();
+      NotesSearch.preload();
+      TasksView.preload();
+      preloadTool('remember');
+      preloadTool('bookmarks');
     };
-    // Only for the first screen: after that every note opens it anyway
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!window.requestIdleCallback) {
+      const timer = setTimeout(later, 3000);
+      return () => clearTimeout(timer);
+    }
+    const idle = window.requestIdleCallback(later, {timeout: 6000});
+    return () => window.cancelIdleCallback(idle);
   }, []);
 
   // ─── The page itself ───────────────────────────────────────────────────────
@@ -231,7 +247,6 @@ const NotesLayout = React.memo(function NotesLayout({isAdmin, preload, user}: {i
         if (sectionId) void actions.reorderPages(sectionId, items);
       },
       onUpdateNotebook: actions.updateNotebook,
-      onUpdatePage: actions.updatePage,
     }),
     [actions, categoryId, sectionId],
   );
@@ -283,7 +298,7 @@ const NotesLayout = React.memo(function NotesLayout({isAdmin, preload, user}: {i
       const key: `pages:${string}` = `pages:${sectionId}`;
       if (!section) return failed[`sections:${categoryId}`] ? message('This notebook couldn’t be loaded.', () => actions.retry(`sections:${categoryId}`)) : <NoteBones />;
       if (kind === 'standard') return <SectionDashboard actions={actions} hasFailed={failed[key]} key={sectionId} notebook={notebook} onMovePage={onMovePage} pages={pages} section={section} />;
-      const shared = {...vendorHandlers, loadingPages: !pages, notebook, pages: pages || [], section};
+      const shared = {...vendorHandlers, actions, loadingPages: !pages, notebook, onMovePage, pages: pages || [], section};
       return kind === 'people' ? <PersonPage key={sectionId} {...shared} /> : <ProjectPage key={sectionId} kind={kind} {...shared} />;
     }
     return (
@@ -327,8 +342,12 @@ const NotesLayout = React.memo(function NotesLayout({isAdmin, preload, user}: {i
   // Phones: the list of notebooks, then the open one's pages, over the whole screen
   const {browse} = frame;
   const onBrowse = useCallback(() => setBrowse(open => (open ? null : categoryId ? 'pages' : 'notebooks')), [categoryId, setBrowse]);
+  const browseBack = () => setBrowse(browse === 'pages' ? 'notebooks' : null);
+  useBackCloses();
+  useLayer(browseBack, !!browse);
+  useLayer(closeLayers, !!frame.drawer);
   const onPhoneBack = browse
-    ? () => setBrowse(browse === 'pages' ? 'notebooks' : null)
+    ? browseBack
     : view === 'tasks' || !categoryId
       ? undefined
       : () => actions.go(pageId ? {...place, pageId: null} : sectionId ? {...NOWHERE, categoryId} : NOWHERE);
@@ -365,6 +384,7 @@ const NotesLayout = React.memo(function NotesLayout({isAdmin, preload, user}: {i
               onNew={newNote}
               onNewMenu={openNewMenu}
               onOpenTool={openTool}
+              onSearch={openSearch}
               onToggleFocus={toggleFocus}
               onToggleList={frame.toggleList}
               onToggleTasks={frame.toggleTasks}
@@ -396,7 +416,7 @@ const NotesLayout = React.memo(function NotesLayout({isAdmin, preload, user}: {i
                         <LegacyTasksApp embedded isActive={view === 'tasks'} onOpenNotes={actions.showNotes} />
                       </div>
                     ) : (
-                      <TasksWindow embedded isActive={view === 'tasks' && !isTasksWindowOpen} note={taskNote} onAdvanced={() => setIsAdvanced(true)} />
+                      <TasksView embedded isActive={view === 'tasks' && !isTasksWindowOpen} note={taskNote} onAdvanced={() => setIsAdvanced(true)} />
                     )}
                   </div>
                 )}
@@ -411,9 +431,14 @@ const NotesLayout = React.memo(function NotesLayout({isAdmin, preload, user}: {i
                   {browse === 'pages' && notebook ? (
                     tree(closeLayers)
                   ) : (
-                    <div>
-                      <CategoryList actions={actions} categories={lists.categories} failed={failed.categories} onOpened={() => setBrowse('pages')} selectedId={categoryId} />
-                    </div>
+                    <>
+                      <div>
+                        <CategoryList actions={actions} categories={lists.categories} failed={failed.categories} onOpened={() => setBrowse('pages')} selectedId={categoryId} />
+                      </div>
+                      <footer>
+                        <Account onSettings={openSettings} user={user} />
+                      </footer>
+                    </>
                   )}
                 </div>
               )}

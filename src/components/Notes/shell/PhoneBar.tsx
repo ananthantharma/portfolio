@@ -38,7 +38,7 @@ const PhoneBar = React.memo(function PhoneBar({
         <PlusIcon />
         New
       </button>
-      <button aria-current={view === 'tasks' && !isBrowsing ? 'page' : undefined} aria-label="Tasks" onClick={onTasks} type="button">
+      <button aria-current={view === 'tasks' && !isBrowsing ? 'page' : undefined} aria-label="Tasks" data-tool="tasks" onClick={onTasks} type="button">
         <ClipboardDocumentCheckIcon />
         Tasks
         <OpenTaskCount className={styles.count} />

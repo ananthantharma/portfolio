@@ -1,5 +1,7 @@
 import mongoose, {Document, Model, Schema} from 'mongoose';
 
+import {dueForStore} from '@/lib/taskDay';
+
 import {INotePage} from './NotePage';
 
 export interface IToDo extends Document {
@@ -76,7 +78,7 @@ const ToDoSchema = new Schema<IToDo>(
       enum: ['High', 'Medium', 'Low', 'None'],
       default: 'None',
     },
-    dueDate: {type: Date, default: null},
+    dueDate: {type: Date, default: null, set: dueForStore},
     category: {type: String},
     notes: {type: String},
     isCompleted: {type: Boolean, default: false},

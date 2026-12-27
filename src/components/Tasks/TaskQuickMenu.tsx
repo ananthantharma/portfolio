@@ -4,7 +4,7 @@ import {Archive, ArchiveRestore, CalendarDays, Check, ChevronRight, CircleDashed
 import React, {useState} from 'react';
 
 import {askFirst, notify} from '../Notes/shell/feedback';
-import {Anchor, Popover} from '../Notes/shell/Menu';
+import {Anchor, IconType, Popover} from '../Notes/shell/Menu';
 import ui from '../Notes/shell/ui.module.css';
 import {api} from './api';
 import {FileUnder} from './FileUnder';
@@ -42,11 +42,20 @@ const DUES: {days: () => number; label: string; notice: string}[] = [
   {days: () => 7, label: 'In a week', notice: 'Due in a week'},
 ];
 
+interface Props {
+  anchor: Anchor;
+  /** What can only be done where the menu was opened */
+  extra?: {Icon: IconType; label: string; onSelect: () => void};
+  onClose: () => void;
+  onNotice?: (text: string) => void;
+  task: Task;
+}
+
 /**
  * Everything you'd change about a task without opening it: colour, status, priority, due date, what it
  * belongs to, who it's assigned to, archive and delete. Hangs from the "…" button or the pointer.
  */
-export default function TaskQuickMenu({anchor, onClose, onNotice = notify, task}: {anchor: Anchor; onClose: () => void; onNotice?: (text: string) => void; task: Task}) {
+export default function TaskQuickMenu({anchor, extra, onClose, onNotice = notify, task}: Props) {
   const allStaff = useStaffList();
   const links = useVendorOptions();
   const groups = useTaskGroups();
@@ -225,6 +234,18 @@ export default function TaskQuickMenu({anchor, onClose, onNotice = notify, task}
           </>,
         )}
         <hr />
+        {extra && (
+          <button
+            className={styles.item}
+            onClick={() => {
+              onClose();
+              extra.onSelect();
+            }}
+            type="button">
+            <extra.Icon />
+            <span>{extra.label}</span>
+          </button>
+        )}
         <button className={styles.item} onClick={() => update({isArchived: !task.isArchived}, task.isArchived ? 'Back in your list' : 'Archived')} type="button">
           {task.isArchived ? <ArchiveRestore /> : <Archive />}
           <span>{task.isArchived ? 'Unarchive' : 'Archive'}</span>

@@ -7,10 +7,14 @@ import React from 'react';
 import AccessDenied from '@/components/AccessDenied';
 import NotesApp from '@/components/Notes/NotesApp';
 import {ADMIN_EMAIL, authOptions} from '@/lib/auth';
+import {readBadgeSettings} from '@/lib/badgeSettings';
 import dbConnect from '@/lib/dbConnect';
 import {findNote, inNotebook, inSection, listNotebooks, listPages, listSections} from '@/lib/notes/lists';
 import {isNoteId, NOWHERE, Place, PLACE_COOKIE, unpackPlace} from '@/lib/notes/place';
 import type {NotesPreload} from '@/lib/notes/preload';
+import {readNoteStats} from '@/lib/notes/stats';
+import {listTasks} from '@/lib/taskList';
+import {readLinkable, readStaff, readTaskCategories, readTaskGroups} from '@/lib/taskLists';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,14 +51,21 @@ async function startLoading(email: string, linked: string | null): Promise<Notes
   const {categoryId, pageId, sectionId} = place;
   const nothing = Promise.resolve(null);
   return {
+    badges: send(() => readBadgeSettings(email)),
     categories: send(() => listNotebooks(email)),
+    groups: send(() => readTaskGroups(email)),
     id: randomUUID(),
+    links: send(() => readLinkable(email)),
     missing: isMissing || undefined,
     note: note || (pageId ? send(() => findNote(email, pageId)) : nothing),
     pages: sectionId ? send(() => listPages(email, inSection(email, sectionId), 'text')) : nothing,
     place,
     rootPages: categoryId ? send(() => listPages(email, inNotebook(email, categoryId), 'text')) : nothing,
     sections: categoryId ? send(() => listSections(email, categoryId)) : nothing,
+    staff: send(() => readStaff(email)),
+    stats: send(() => readNoteStats(email)),
+    taskCategories: send(() => readTaskCategories(email)),
+    tasks: send(() => listTasks(email)),
   };
 }
 

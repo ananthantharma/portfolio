@@ -3,6 +3,7 @@ import {getServerSession} from 'next-auth';
 
 import {authOptions} from '@/lib/auth';
 import dbConnect from '@/lib/dbConnect';
+import {readTaskGroups} from '@/lib/taskLists';
 import TaskGroup from '@/models/TaskGroup';
 
 export const dynamic = 'force-dynamic';
@@ -13,10 +14,7 @@ export async function GET() {
     const session = await getServerSession(authOptions);
     if (!session?.user?.email) return NextResponse.json({success: false, error: 'Unauthorized'}, {status: 401});
     await dbConnect();
-    // Sorted here rather than with a collation, which the hosted database doesn't support
-    const groups = await TaskGroup.find({userEmail: session.user.email}).lean();
-    groups.sort((a, b) => a.name.localeCompare(b.name, 'en', {sensitivity: 'base'}));
-    return NextResponse.json({success: true, data: groups});
+    return NextResponse.json({success: true, data: await readTaskGroups(session.user.email)});
   } catch (error) {
     console.error('Error fetching task groups:', error);
     return NextResponse.json({success: false, error: 'Could not load task groups'}, {status: 500});

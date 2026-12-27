@@ -2,7 +2,6 @@
 /* eslint-disable react-memo/require-memo, react-memo/require-usememo -- short lists, drawn while a notebook is open */
 import {ClipboardDocumentCheckIcon, DocumentPlusIcon, EllipsisHorizontalIcon, PlusIcon} from '@heroicons/react/24/outline';
 import {Pin} from 'lucide-react';
-import dynamic from 'next/dynamic';
 import React from 'react';
 
 import {placeToHash} from '@/lib/notes/place';
@@ -15,12 +14,13 @@ import styles from './pages.module.css';
 import {capital, nounOf} from './SectionPageList';
 import {NOTEBOOK_KINDS, NotebookKind} from './shell/ItemEditor';
 import {Glyph, Tile} from './shell/ItemIcon';
+import lazyPart from './shell/lazyPart';
 import {timeAgo} from './shell/time';
 import ui from './shell/ui.module.css';
 import type {ListKey, NotesActions, PageEntry} from './useNotes';
 import {usePageMenu} from './usePageMenu';
 
-const PeopleImport = dynamic(() => import('./Vendor/PeopleImport'), {ssr: false});
+const PeopleImport = lazyPart(() => import('./Vendor/PeopleImport'));
 
 const Bones = () => (
   <div aria-label="Loading" className={styles.bones} role="status">
@@ -69,7 +69,7 @@ const NotebookOverview = React.memo(function NotebookOverview({
   );
   return (
     <div className={styles.page}>
-      <header className={styles.head}>
+      <header className={styles.head} data-named-above>
         <Tile item={notebook} size={36} />
         <div>
           <h1>{notebook.name}</h1>
@@ -86,7 +86,7 @@ const NotebookOverview = React.memo(function NotebookOverview({
               ))}
             </select>
           </label>
-          <button className={`${ui.btn} ${ui.outline}`} onClick={newPage} type="button">
+          <button className={`${ui.btn} ${ui.outline} ${styles.onlyWide}`} onClick={newPage} type="button">
             <DocumentPlusIcon />
             New page
           </button>
