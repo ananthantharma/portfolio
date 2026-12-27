@@ -1,7 +1,7 @@
 'use client';
 
 import axios from 'axios';
-import React, {createContext, useCallback, useContext, useEffect, useState} from 'react';
+import React, {createContext, useCallback, useContext, useEffect, useMemo, useState} from 'react';
 
 export interface BadgeSettings {
   thresholds: {
@@ -65,16 +65,19 @@ export const BadgeSettingsProvider: React.FC<{children: React.ReactNode}> = ({ch
     fetchSettings();
   }, [fetchSettings]);
 
-  const updateSettings = async (newSettings: BadgeSettings) => {
-    // Optimistic update
-    setSettings(newSettings);
-    try {
-      await axios.put('/api/user/settings', {badgeSettings: newSettings});
-    } catch (error) {
-      console.error('Failed to update settings:', error);
-      fetchSettings(); // Revert
-    }
-  };
+  const updateSettings = useCallback(
+    async (newSettings: BadgeSettings) => {
+      // Optimistic update
+      setSettings(newSettings);
+      try {
+        await axios.put('/api/user/settings', {badgeSettings: newSettings});
+      } catch (error) {
+        console.error('Failed to update settings:', error);
+        fetchSettings(); // Revert
+      }
+    },
+    [fetchSettings],
+  );
 
   const getBadgeStyle = useCallback(
     (minDays: number | null) => {
@@ -105,8 +108,10 @@ export const BadgeSettingsProvider: React.FC<{children: React.ReactNode}> = ({ch
     [settings],
   );
 
+  // A stable value, so every badge doesn't re-render whenever the notes page does
+  const value = useMemo(() => ({settings, updateSettings, loading, getBadgeStyle}), [settings, updateSettings, loading, getBadgeStyle]);
   return (
-    <BadgeSettingsContext.Provider value={{settings, updateSettings, loading, getBadgeStyle}}>
+    <BadgeSettingsContext.Provider value={value}>
       {children}
     </BadgeSettingsContext.Provider>
   );

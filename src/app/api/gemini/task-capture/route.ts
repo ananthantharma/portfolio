@@ -1,9 +1,11 @@
-export const dynamic = 'force-dynamic';
 import {GoogleGenerativeAI, Part} from '@google/generative-ai';
-import {getServerSession} from 'next-auth';
 import {NextResponse} from 'next/server';
+import {getServerSession} from 'next-auth';
 
 import {authOptions} from '@/lib/auth';
+import {isGrantedAccount} from '@/lib/requireUser';
+
+export const dynamic = 'force-dynamic';
 
 export const runtime = 'nodejs';
 
@@ -53,6 +55,7 @@ export async function POST(req: Request) {
     if (!session || !session.user?.email) {
       return NextResponse.json({success: false, error: 'Unauthorized'}, {status: 401});
     }
+    if (!isGrantedAccount(session)) return NextResponse.json({success: false, error: 'AI features are not turned on for your account.'}, {status: 403});
 
     const {text, image} = (await req.json()) as {
       text?: string;

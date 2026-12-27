@@ -1,21 +1,20 @@
-export const dynamic = 'force-dynamic';
 /* eslint-disable simple-import-sort/imports */
-import {getServerSession} from 'next-auth';
 import {NextRequest, NextResponse} from 'next/server';
 
 import dbConnect from '@/lib/dbConnect';
 import BudgetItem from '@/models/BudgetItem';
-import {authOptions} from '@/lib/auth';
+import {requireUser} from '@/lib/requireUser';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
+    const gate = await requireUser('financeEnabled');
+    if (gate.error) return gate.error;
+    const session = gate.session;
     await dbConnect();
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.email) {
-      return NextResponse.json({error: 'Unauthorized'}, {status: 401});
-    }
 
-    const items = await BudgetItem.find({userEmail: session.user.email}).sort({createdAt: -1});
+    const items = await BudgetItem.find({userEmail: session.user.email}).sort({createdAt: -1}).lean();
     return NextResponse.json(items);
   } catch (error) {
     console.error('Error fetching budget items:', error);
@@ -25,14 +24,16 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const gate = await requireUser('financeEnabled');
+    if (gate.error) return gate.error;
+    const session = gate.session;
     await dbConnect();
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.email) {
-      return NextResponse.json({error: 'Unauthorized'}, {status: 401});
-    }
 
     const body = await req.json();
-    const newItem = await BudgetItem.create({...body, userEmail: session.user.email});
+    const fields = {...(body ?? {})};
+    delete fields._id;
+    delete fields.userEmail;
+    const newItem = await BudgetItem.create({...fields, userEmail: session.user.email});
     return NextResponse.json(newItem, {status: 201});
   } catch (error) {
     console.error('Error creating budget item:', error);

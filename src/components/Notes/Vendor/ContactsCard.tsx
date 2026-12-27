@@ -107,7 +107,7 @@ export default function ContactsCard({variant, vendorName, contacts, onPatch, wi
   };
 
   useEffect(() => {
-    fetch('/api/contacts')
+    fetch('/api/contacts?lite=1')
       .then(res => res.json())
       .then(json => setAllContacts(Array.isArray(json.data) ? json.data : []))
       .catch(() => setAllContacts([]));

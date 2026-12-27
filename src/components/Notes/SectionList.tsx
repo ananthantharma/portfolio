@@ -11,6 +11,7 @@ import {arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSor
 import {ChevronLeftIcon, ChevronRightIcon, PencilIcon, PlusIcon, TrashIcon} from '@heroicons/react/24/outline';
 import React, {useCallback, useMemo, useState} from 'react';
 
+import {logoUrl} from '@/lib/logoUrl';
 import {INoteSection} from '@/models/NoteSection';
 
 import {useBadgeSettings} from './BadgeSettingsContext';
@@ -93,7 +94,7 @@ const SectionItem = React.memo<{
               e.currentTarget.style.display = 'none';
               e.currentTarget.nextElementSibling?.classList.remove('hidden');
             }}
-            src={`https://logo.clearbit.com/${section.image}`}
+            src={logoUrl(section.image)}
           />
         ) : null}
         <SectionIcon
@@ -124,7 +125,7 @@ const SectionItem = React.memo<{
                 e.currentTarget.style.display = 'none';
                 e.currentTarget.nextElementSibling?.classList.remove('hidden');
               }}
-              src={`https://logo.clearbit.com/${section.image}`}
+              src={logoUrl(section.image)}
             />
           ) : null}
           <SectionIcon
@@ -267,8 +268,8 @@ const SectionList: React.FC<SectionListProps> = React.memo(
         <div className="flex h-full flex-col gap-2 p-3">
           {[1, 2, 3].map(i => (
             <div
-              key={i}
               className="h-8 rounded-lg bg-slate-200/60 animate-pulse"
+              key={i}
               style={{animationDelay: `${i * 100}ms`}}
             />
           ))}
@@ -402,6 +403,7 @@ const SectionList: React.FC<SectionListProps> = React.memo(
 
                       return (
                         <SectionItem
+                          badgeStats={badgeCounts?.[section._id as string]}
                           isCollapsed={false}
                           isSelected={selectedSectionId === section._id}
                           key={section._id as string}
@@ -409,7 +411,6 @@ const SectionList: React.FC<SectionListProps> = React.memo(
                           onEdit={startEditing}
                           onSelect={onSelectSection}
                           section={section}
-                          badgeStats={badgeCounts?.[section._id as string]}
                         />
                       );
                     })}
@@ -422,6 +423,7 @@ const SectionList: React.FC<SectionListProps> = React.memo(
           <div className="flex flex-col items-center gap-2 pt-4">
             {sections.map(section => (
               <SectionItem
+                badgeStats={badgeCounts?.[section._id as string]}
                 isCollapsed={true}
                 isSelected={selectedSectionId === section._id}
                 key={section._id as string}
@@ -429,7 +431,6 @@ const SectionList: React.FC<SectionListProps> = React.memo(
                 onEdit={startEditing}
                 onSelect={onSelectSection}
                 section={section}
-                badgeStats={badgeCounts?.[section._id as string]}
               />
             ))}
           </div>

@@ -1,8 +1,12 @@
 import mongoose from 'mongoose';
-import {requireApiUser} from '@/lib/requireUser';
 import {NextApiRequest, NextApiResponse} from 'next';
 
 import dbConnect from '@/lib/dbConnect';
+import {requireApiUser} from '@/lib/requireUser';
+
+// The storage meter changes slowly: ask the database at most every 10 minutes per server
+const TEN_MINUTES = 10 * 60 * 1000;
+let cached: {at: number; data: Record<string, number>} | null = null;
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const session = await requireApiUser(req, res);
@@ -11,6 +15,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (req.method !== 'GET') {
     return res.status(405).json({success: false, message: 'Method not allowed'});
   }
+
+  res.setHeader('Cache-Control', 'private, max-age=600');
+  if (cached && Date.now() - cached.at < TEN_MINUTES) return res.status(200).json({success: true, data: cached.data});
 
   try {
     await dbConnect();
@@ -26,15 +33,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // stats.indexSize: The size of the indexes
     const totalSize = (stats.storageSize || 0) + (stats.indexSize || 0);
 
-    return res.status(200).json({
-      success: true,
-      data: {
-        totalSizeBytes: totalSize,
-        storageSize: stats.storageSize,
-        indexSize: stats.indexSize,
-        objectCount: stats.objects,
-      },
-    });
+    const data = {
+      totalSizeBytes: totalSize,
+      storageSize: stats.storageSize,
+      indexSize: stats.indexSize,
+      objectCount: stats.objects,
+    };
+    cached = {at: Date.now(), data};
+    return res.status(200).json({success: true, data});
   } catch (error) {
     console.error('Error fetching database stats:', error);
     return res.status(500).json({success: false, message: 'Internal Server Error'});

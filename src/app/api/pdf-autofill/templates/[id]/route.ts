@@ -1,10 +1,14 @@
-export const dynamic = 'force-dynamic';
+import {NextResponse} from 'next/server';
 
 import {getDb} from '@/lib/neon';
-import {NextResponse} from 'next/server';
+import {requireUser} from '@/lib/requireUser';
+
+export const dynamic = 'force-dynamic';
 
 // GET — full template including pdfBase64
 export async function GET(_req: Request, {params}: {params: {id: string}}) {
+  const gate = await requireUser('formFillEnabled');
+  if (gate.error) return gate.error;
   try {
     const sql = getDb();
     const [row] = await sql`SELECT * FROM pdf_templates WHERE id = ${Number(params.id)}`;
@@ -30,6 +34,8 @@ export async function GET(_req: Request, {params}: {params: {id: string}}) {
 
 // PUT — update name / description / fields
 export async function PUT(request: Request, {params}: {params: {id: string}}) {
+  const gate = await requireUser('formFillEnabled');
+  if (gate.error) return gate.error;
   try {
     const sql = getDb();
     const {name, description, fields} = await request.json();
@@ -64,6 +70,8 @@ export async function PUT(request: Request, {params}: {params: {id: string}}) {
 
 // DELETE
 export async function DELETE(_req: Request, {params}: {params: {id: string}}) {
+  const gate = await requireUser('formFillEnabled');
+  if (gate.error) return gate.error;
   try {
     const sql = getDb();
     await sql`DELETE FROM pdf_templates WHERE id = ${Number(params.id)}`;

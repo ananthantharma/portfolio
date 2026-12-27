@@ -82,9 +82,16 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /* ─── Users and their lists ───────────────────────────────────────────── */
 
 /** The first visit adds the starter list once. Removing them later doesn't bring them back. */
+// Accounts already checked since this server started (the check is one query on every visit otherwise)
+const seededAccounts = new Set<string>();
 export async function ensureSeeded(userEmail: string): Promise<boolean> {
+  if (seededAccounts.has(userEmail)) return false;
   const users = await col('stock_users');
-  if (await users.findOne({userEmail})) return false;
+  if (await users.findOne({userEmail})) {
+    seededAccounts.add(userEmail);
+    return false;
+  }
+  seededAccounts.add(userEmail);
   await users.insertOne({userEmail, seededAt: new Date()});
   const watch = await col('stock_watch');
   const have = new Set((await watch.find({userEmail}, {projection: {symbol: 1}}).toArray()).map(d => d.symbol));

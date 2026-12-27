@@ -1,15 +1,18 @@
 import type {NextApiRequest, NextApiResponse} from 'next';
 import {getServerSession} from 'next-auth/next';
 
+import {authOptions} from '@/lib/auth';
 import dbConnect from '@/lib/dbConnect';
 import Investment from '@/models/Investment';
-import {authOptions} from '@/lib/auth';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const session = await getServerSession(req, res, authOptions);
 
   if (!session || !session.user?.email) {
     return res.status(401).json({success: false, message: 'Unauthorized'});
+  }
+  if (!session.user.financeEnabled) {
+    return res.status(403).json({success: false, message: 'You do not have access to this feature.'});
   }
 
   const {id} = req.query;
@@ -18,7 +21,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   if (req.method === 'PUT') {
     try {
-      const updatedInvestment = await Investment.findOneAndUpdate({_id: id, userEmail: session.user.email}, req.body, {
+      const updatedInvestment = await Investment.findOneAndUpdate({_id: id, userEmail: session.user.email}, (({_id: _i, userEmail: _u, ...rest}) => rest)(req.body ?? {}), {
         new: true,
         runValidators: true,
       });

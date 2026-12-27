@@ -1,8 +1,11 @@
-export const dynamic = 'force-dynamic';
 import {GoogleGenerativeAI} from '@google/generative-ai';
 import {NextResponse} from 'next/server';
 import {getServerSession} from 'next-auth';
+
 import {authOptions} from '@/lib/auth';
+import {readableUrl} from '@/lib/chatFiles';
+
+export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
   try {
@@ -36,6 +39,13 @@ export async function POST(req: Request) {
     if (!apiKey) {
       return NextResponse.json({error: 'Missing API Key configuration'}, {status: 400});
     }
+
+    // Attached files are read only from this site's own chat storage, for a signed-in owner
+    const fileSession = attachments?.some?.((a: {url?: unknown}) => a?.url) ? await getServerSession(authOptions) : null;
+    const fetchAttachment = (url: unknown) => {
+      const source = readableUrl(url, fileSession);
+      return source ? fetch(source) : Promise.reject(new Error('That file is not available.'));
+    };
 
     const genAI = new GoogleGenerativeAI(apiKey);
 
@@ -101,7 +111,7 @@ export async function POST(req: Request) {
           } else if (att.url) {
             // Fetch from Oracle
             try {
-              const fetchRes = await fetch(att.url);
+              const fetchRes = await fetchAttachment(att.url);
               if (fetchRes.ok) {
                 const arrayBuffer = await fetchRes.arrayBuffer();
                 base64Content = Buffer.from(arrayBuffer).toString('base64');
@@ -109,10 +119,10 @@ export async function POST(req: Request) {
                 const headerMime = fetchRes.headers.get('content-type');
                 if (headerMime) mimeType = headerMime;
               } else {
-                console.error(`Failed to fetch attachment from ${att.url}: ${fetchRes.statusText}`);
+                console.error(`Failed to fetch an attachment: ${fetchRes.statusText}`);
               }
             } catch (err) {
-              console.error(`Error fetching attachment from ${att.url}`, err);
+              console.error('Error fetching an attachment', err);
             }
           }
 
@@ -129,12 +139,12 @@ export async function POST(req: Request) {
 
           if (!textContent && att.url) {
             try {
-              const fetchRes = await fetch(att.url);
+              const fetchRes = await fetchAttachment(att.url);
               if (fetchRes.ok) {
                 textContent = await fetchRes.text();
               }
             } catch (err) {
-              console.error(`Error fetching text from ${att.url}`, err);
+              console.error('Error fetching a text attachment', err);
             }
           }
 

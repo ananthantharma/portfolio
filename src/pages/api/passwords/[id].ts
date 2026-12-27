@@ -2,15 +2,19 @@
 import {NextApiRequest, NextApiResponse} from 'next';
 import {getServerSession} from 'next-auth/next';
 
+import {authOptions} from '@/lib/auth';
+
 import dbConnect from '../../../lib/dbConnect';
 import Password from '../../../models/Password';
-import {authOptions} from '@/lib/auth';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const session = await getServerSession(req, res, authOptions);
 
   if (!session || !session.user?.email) {
     return res.status(401).json({error: 'Not authenticated'});
+  }
+  if (!session.user.secureLoginEnabled) {
+    return res.status(403).json({error: 'You do not have access to this feature.'});
   }
 
   const {id} = req.query;
@@ -22,7 +26,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     try {
       const {title, site, username, password, notes} = req.body;
       const updatedPassword = await Password.findOneAndUpdate(
-        {_id: id},
+        {_id: String(id), userEmail: session.user.email},
         {title, site, username, password, notes},
         {new: true},
       );
@@ -37,7 +41,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
   } else if (req.method === 'DELETE') {
     try {
-      const deletedPassword = await Password.findOneAndDelete({_id: id});
+      const deletedPassword = await Password.findOneAndDelete({_id: String(id), userEmail: session.user.email});
 
       if (!deletedPassword) {
         return res.status(404).json({error: 'Password not found'});

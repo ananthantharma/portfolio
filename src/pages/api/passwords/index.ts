@@ -2,9 +2,10 @@
 import {NextApiRequest, NextApiResponse} from 'next';
 import {getServerSession} from 'next-auth/next';
 
+import {authOptions} from '@/lib/auth';
+
 import dbConnect from '../../../lib/dbConnect';
 import Password from '../../../models/Password';
-import {authOptions} from '@/lib/auth';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const session = await getServerSession(req, res, authOptions);
@@ -12,13 +13,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!session || !session.user?.email) {
     return res.status(401).json({error: 'Not authenticated'});
   }
+  if (!session.user.secureLoginEnabled) {
+    return res.status(403).json({error: 'You do not have access to this feature.'});
+  }
 
   // Connect to the database
   await dbConnect();
 
   if (req.method === 'GET') {
     try {
-      const passwords = await Password.find({userEmail: session.user.email}).sort({createdAt: -1});
+      const passwords = await Password.find({userEmail: session.user.email}).sort({createdAt: -1}).lean();
       return res.status(200).json(passwords);
     } catch (error) {
       return res.status(500).json({error: 'Failed to fetch passwords'});

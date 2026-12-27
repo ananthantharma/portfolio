@@ -1,14 +1,15 @@
-export const dynamic = 'force-dynamic';
 import {NextResponse} from 'next/server';
 import {getServerSession} from 'next-auth';
 
+import {authOptions} from '@/lib/auth';
 import dbConnect from '@/lib/dbConnect';
 import NoteCategory from '@/models/NoteCategory';
-import {authOptions} from '@/lib/auth';
+
+export const dynamic = 'force-dynamic';
 
 export async function PUT(request: Request) {
   const session = await getServerSession(authOptions);
-  if (!session) {
+  if (!session?.user?.email) {
     return NextResponse.json({error: 'Unauthorized'}, {status: 401});
   }
 
@@ -22,7 +23,7 @@ export async function PUT(request: Request) {
 
     const bulkOps = items.map((item, index) => ({
       updateOne: {
-        filter: {_id: item.id},
+        filter: {_id: item.id, userEmail: session.user.email},
         update: {$set: {order: index}},
       },
     }));

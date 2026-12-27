@@ -137,6 +137,7 @@ import {
 } from 'lucide-react';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
+import {logoUrl} from '@/lib/logoUrl';
 
 const LucideIcons = {
   Activity,
@@ -440,7 +441,7 @@ export const IconPicker: React.FC<IconPickerProps> = React.memo(({onSelectIcon, 
             onError={e => {
               e.currentTarget.style.display = 'none';
             }}
-            src={`https://logo.clearbit.com/${selectedImage}`}
+            src={logoUrl(selectedImage)}
           />
         ) : (
           <SelectedIconComponent className="h-4 w-4" />
@@ -536,7 +537,7 @@ export const IconPicker: React.FC<IconPickerProps> = React.memo(({onSelectIcon, 
                         alt="Preview"
                         className="h-10 w-10 object-contain"
                         onError={() => setPreviewError(true)}
-                        src={`https://logo.clearbit.com/${brandDomain}`}
+                        src={logoUrl(brandDomain)}
                       />
                     ) : (
                       <div className="text-xs text-red-500 flex flex-col items-center gap-1">

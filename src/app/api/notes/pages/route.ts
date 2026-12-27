@@ -1,4 +1,3 @@
-export const dynamic = 'force-dynamic';
 /* eslint-disable simple-import-sort/imports */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {getServerSession} from 'next-auth';
@@ -11,31 +10,9 @@ import NotePage from '@/models/NotePage';
 import NoteSection from '@/models/NoteSection'; // Ensure registration
 import ToDo from '@/models/ToDo';
 import {authOptions} from '@/lib/auth';
+import {ensureSearchText, literalPattern, pageText, saveSearchText} from '@/lib/notes/searchText';
 
-const BLOCK_TAGS = /<\/?(p|div|br|li|ul|ol|h\d|tr|td|th|table|blockquote)\b[^>]*>/gi;
-
-/** Plain words from a note's HTML: no tags, no embedded pictures. */
-function plainText(html: string) {
-  return html
-    .replace(/<(style|script)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
-    .replace(BLOCK_TAGS, ' ')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-/** A note's words, all tabs in order (falls back to the legacy single-body field). */
-function pageText(page: any) {
-  const tabs: any[] = Array.isArray(page.tabs) ? page.tabs : [];
-  const ordered = [...tabs].sort((a, b) => (a.order || 0) - (b.order || 0));
-  return (ordered.map(t => plainText(t.content || '')).join(' ').trim() || plainText(page.content || '')).slice(0, 20000);
-}
+export const dynamic = 'force-dynamic';
 
 /**
  * A list entry without the note bodies. `text` keeps the words (for previews and vendor search);
@@ -105,7 +82,8 @@ export async function GET(request: Request) {
   try {
     const query: Record<string, unknown> = {userEmail};
     if (search) {
-      const searchRegex = {$regex: search, $options: 'i'};
+      // What was typed is matched as plain text (a stray "(" or "*" used to break search)
+      const searchRegex = literalPattern(search);
       const specificSearch = searchPageTitlesOnly || searchSectionNamesOnly;
 
       if (specificSearch) {
@@ -169,6 +147,11 @@ export async function GET(request: Request) {
         return NextResponse.json({success: true, data: uniqueResults});
       } else {
         // Standard Search: Title OR Hierarchy (Category/Section) OR Content
+        try {
+          await ensureSearchText(userEmail);
+        } catch (textError) {
+          console.error('Pages: could not prepare search text:', textError);
+        }
         const matchedCategories = await NoteCategory.find({name: searchRegex, userEmail}).select('_id');
         const matchedCategoryIds = matchedCategories.map(c => c._id);
 
@@ -181,9 +164,10 @@ export async function GET(request: Request) {
           {title: searchRegex},
           {sectionId: {$in: matchedSectionIds}},
           {categoryId: {$in: matchedCategoryIds}}, // category-level (sectionless) pages
-          {content: searchRegex},
           {'tabs.title': searchRegex},
-          {'tabs.content': searchRegex},
+          // The words of each note, kept up to date on save, instead of scanning every note
+          // body with its pasted pictures
+          {searchText: searchRegex},
         ];
       }
     } else if (isFlagged) {
@@ -291,6 +275,7 @@ export async function POST(request: Request) {
       order: count,
       image: body.image || null,
     });
+    await saveSearchText(page);
     // Project/vendor history: notes and meeting notes added
     if (page.sectionId) {
       const meeting = /^(project|vendor) meeting\b/i.test(page.title);

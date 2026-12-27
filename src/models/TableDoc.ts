@@ -1,7 +1,8 @@
-import mongoose, {Schema, Document} from 'mongoose';
+import mongoose, {Document,Schema} from 'mongoose';
 
 export interface ITableDoc extends Document {
   name: string;
+  userEmail?: string;
   columns: any[];
   rows: any[]; // The hierarchical data
   createdAt: Date;
@@ -11,6 +12,8 @@ export interface ITableDoc extends Document {
 const TableDocSchema: Schema = new Schema(
   {
     name: {type: String, required: true},
+    // Tables made before owners were recorded have none; see pages/api/tables
+    userEmail: {type: String, index: true},
     columns: {type: Array, default: []},
     rows: {type: Array, default: []},
   },

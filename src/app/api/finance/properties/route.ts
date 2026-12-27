@@ -1,20 +1,17 @@
-export const dynamic = 'force-dynamic';
 import {NextResponse} from 'next/server';
-import {getServerSession} from 'next-auth';
 
 import dbConnect from '@/lib/dbConnect';
+import {requireUser} from '@/lib/requireUser';
 import Property from '@/models/Property';
-import {authOptions} from '@/lib/auth';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET(_request: Request) {
+  const gate = await requireUser('financeEnabled');
+  if (gate.error) return gate.error;
   try {
-    const session = await getServerSession(authOptions);
-    if (!session) {
-      return NextResponse.json({error: 'Unauthorized'}, {status: 401});
-    }
-
     await dbConnect();
-    const properties = await Property.find({}).sort({name: 1});
+    const properties = await Property.find({}).sort({name: 1}).lean();
     return NextResponse.json(properties);
   } catch (error) {
     console.error('Error fetching properties:', error);

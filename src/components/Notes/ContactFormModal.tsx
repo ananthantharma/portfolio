@@ -6,6 +6,7 @@ import React, {Fragment, useEffect, useMemo, useRef, useState} from 'react';
 import {CONTACT_DEPARTMENTS, CONTACT_POSITIONS, CONTACT_TYPES, IContactBase as IContact} from '@/lib/contact-constants';
 
 import {IconPicker} from './IconPicker';
+import {logoUrl} from '@/lib/logoUrl';
 
 export interface ContactFormData {
   name: string;
@@ -316,7 +317,7 @@ const ContactFormModal: React.FC<ContactFormModalProps> = React.memo(({isOpen, o
                       <p className="mb-4 text-center text-[14px] text-[#777678]">{position}</p>
                       <div className="flex max-w-full items-center gap-2 rounded-full bg-[#F7F7F9] px-3 py-1 text-[12px] font-medium text-[#101010]/60 shadow-sm">
                         {image ? (
-                          <img src={`https://logo.clearbit.com/${image}`} alt="" className="h-3.5 w-3.5 rounded-sm object-contain" />
+                          <img src={logoUrl(image)} alt="" className="h-3.5 w-3.5 rounded-sm object-contain" />
                         ) : (
                           <BuildingOffice2Icon className="h-3.5 w-3.5 text-[#777678]" />
                         )}

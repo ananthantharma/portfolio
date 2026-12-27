@@ -47,6 +47,7 @@ import {useBadgeSettings} from './BadgeSettingsContext';
 import {ColorPicker} from './ColorPicker';
 import {getNoteIcon, IconPicker} from './IconPicker';
 import {SortableItem} from './SortableItem';
+import {logoUrl} from '@/lib/logoUrl';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -223,7 +224,7 @@ const PageRow = React.memo<PageRowProps>(
         title={page.updatedAt ? `${page.title || 'Untitled'} · edited ${formatTimeAgo(page.updatedAt)}` : page.title}>
         {isSelected && <span className="absolute -left-[9px] top-1.5 bottom-1.5 w-[2px] rounded-full bg-[#405b43]" />}
         {page.image ? (
-          <img alt="" className="h-4 w-4 flex-shrink-0 rounded object-contain" src={`https://logo.clearbit.com/${page.image}`} />
+          <img alt="" className="h-4 w-4 flex-shrink-0 rounded object-contain" src={logoUrl(page.image)} />
         ) : (
           <PageIcon
             className={`h-4 w-4 flex-shrink-0 ${isInactive ? 'text-stone-300' : tint ? '' : isSelected ? 'text-stone-700' : 'text-stone-400'}`}
@@ -706,7 +707,7 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
                 onClick={() => onSelectSection(sec._id as string)}
                 title={sec.name}>
                 {sec.image ? (
-                  <img alt={sec.name} className="h-5 w-5 object-contain" src={`https://logo.clearbit.com/${sec.image}`} />
+                  <img alt={sec.name} className="h-5 w-5 object-contain" src={logoUrl(sec.image)} />
                 ) : (
                   <SectionIcon
                     className={`h-5 w-5 ${isSelected ? 'text-stone-700' : 'text-stone-400'}`}
@@ -1172,7 +1173,7 @@ const SectionPageList: React.FC<SectionPageListProps> = React.memo(
                             onSelectSection(sid);
                           }}>
                           {section.image ? (
-                            <img alt="" className="h-[18px] w-[18px] flex-shrink-0 rounded object-contain" src={`https://logo.clearbit.com/${section.image}`} />
+                            <img alt="" className="h-[18px] w-[18px] flex-shrink-0 rounded object-contain" src={logoUrl(section.image)} />
                           ) : (
                             <SectionIcon className={`h-[18px] w-[18px] flex-shrink-0 ${tint ? '' : isSelectedSec ? 'text-[#405b43]' : 'text-stone-500'}`} style={tint ? {color: tint} : undefined} />
                           )}

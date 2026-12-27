@@ -1,7 +1,6 @@
 // Turns a dropped Outlook item (.msg from the desktop client, or .eml/.txt) into
 // plain "email text" the existing /api/gemini/email-parser route already understands.
 
-import MsgReader from '@kenjiuno/msgreader';
 
 export interface ExtractedTask {
   title?: string;
@@ -23,7 +22,9 @@ export function isSupportedEmailFile(file: File): boolean {
   );
 }
 
-function decodeMsg(buffer: ArrayBuffer): string {
+/** The Outlook reader is large (its text-encoding tables alone are ~150 KB), so it loads only for a .msg file. */
+async function decodeMsg(buffer: ArrayBuffer): Promise<string> {
+  const {default: MsgReader} = await import('@kenjiuno/msgreader');
   const reader = new MsgReader(buffer);
   const fields = reader.getFileData();
   const to = (fields.recipients || []).map(r => r.name || r.email).filter(Boolean).join(', ');
@@ -45,7 +46,7 @@ export async function fileToEmailText(file: File): Promise<string> {
   if (MSG_EXTENSIONS.some(ext => name.endsWith(ext))) {
     const buffer = await file.arrayBuffer();
     try {
-      return decodeMsg(buffer);
+      return await decodeMsg(buffer);
     } catch (err) {
       throw new Error(`Could not read this .msg file (${err instanceof Error ? err.message : 'unknown error'})`);
     }

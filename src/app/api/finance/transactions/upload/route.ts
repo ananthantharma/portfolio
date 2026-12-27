@@ -1,8 +1,10 @@
-export const dynamic = 'force-dynamic';
 import {NextRequest, NextResponse} from 'next/server';
 
 import dbConnect from '@/lib/dbConnect';
+import {requireUser} from '@/lib/requireUser';
 import Transaction, {ITransaction} from '@/models/Transaction';
+
+export const dynamic = 'force-dynamic';
 
 // Helper to parse numeric values from CSV strings
 // Helper to properly split CSV lines respecting quotes
@@ -32,6 +34,9 @@ const parseAmount = (str: string): number => {
 };
 
 export async function POST(req: NextRequest) {
+  const gate = await requireUser('financeEnabled');
+  if (gate.error) return gate.error;
+  const userEmail = gate.session.user.email as string;
   try {
     await dbConnect();
 
@@ -131,6 +136,7 @@ export async function POST(req: NextRequest) {
         category: 'Uncategorized', // Default
         cardLast4,
         isRecurring: false,
+        userEmail,
       });
     }
 

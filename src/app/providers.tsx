@@ -1,8 +1,8 @@
 'use client';
 
-import {SessionProvider} from 'next-auth/react';
 import {usePathname, useSearchParams} from 'next/navigation';
-import {useEffect, Suspense} from 'react';
+import {SessionProvider} from 'next-auth/react';
+import {Suspense,useEffect} from 'react';
 
 function LogVisitTracker() {
   const pathname = usePathname();
@@ -31,9 +31,10 @@ function LogVisitTracker() {
   return null;
 }
 
+/** Switching back to the tab doesn't re-ask the server who is signed in (each ask reads the database). */
 export function Providers({children}: {children: React.ReactNode}) {
   return (
-    <SessionProvider>
+    <SessionProvider refetchOnWindowFocus={false}>
       <Suspense fallback={null}>
         <LogVisitTracker />
       </Suspense>

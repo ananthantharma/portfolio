@@ -96,12 +96,26 @@ export async function detailFromDatahub(symbol: string): Promise<{doc: DhSymbol;
   }
 }
 
+// Daily closes change once a day: reuse an answer for a few minutes instead of asking on every page load
+const CLOSES_TTL_MS = 5 * 60 * 1000;
+const closesCache = new Map<string, {at: number; data: Promise<Closes>}>();
+function cachedCloses(path: string): Promise<Closes> {
+  const now = Date.now();
+  const hit = closesCache.get(path);
+  if (hit && now - hit.at < CLOSES_TTL_MS) return hit.data;
+  const data = dh<Closes>(path);
+  closesCache.set(path, {at: now, data});
+  data.catch(() => closesCache.delete(path));
+  if (closesCache.size > 100) for (const [k, v] of Array.from(closesCache)) if (now - v.at >= CLOSES_TTL_MS) closesCache.delete(k);
+  return data;
+}
+
 /** Daily closes since `since` (datahub keeps 5 years; older dates are clamped) */
 export async function closesFromDatahub(symbols: string[], since: string): Promise<Closes> {
   if (!symbols.length) return {};
   const floor = new Date(Date.now() - (MAX_YEARS * 365 - 7) * 864e5).toISOString().slice(0, 10);
   const from = since < floor ? floor : since;
-  const parts = await Promise.all(chunks(symbols, MAX_SYMBOLS).map(c => dh<Closes>(`/v1/closes?s=${list(c)}&since=${from}`)));
+  const parts = await Promise.all(chunks(symbols, MAX_SYMBOLS).map(c => cachedCloses(`/v1/closes?s=${list(c)}&since=${from}`)));
   return Object.assign({}, ...parts);
 }
 

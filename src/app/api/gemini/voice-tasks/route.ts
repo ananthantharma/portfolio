@@ -3,6 +3,7 @@ import {NextResponse} from 'next/server';
 import {getServerSession} from 'next-auth';
 
 import {authOptions} from '@/lib/auth';
+import {isGrantedAccount} from '@/lib/requireUser';
 import {cleanVoiceInput, normalizeVoiceTasks, voicePrompt} from '@/lib/voiceTasks';
 
 export const dynamic = 'force-dynamic';
@@ -12,6 +13,7 @@ export const runtime = 'nodejs';
 export async function POST(req: Request) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) return NextResponse.json({success: false, error: 'Unauthorized'}, {status: 401});
+  if (!isGrantedAccount(session)) return NextResponse.json({success: false, error: 'AI features are not turned on for your account.'}, {status: 403});
 
   const input = cleanVoiceInput(await req.json().catch(() => null));
   if (!input) return NextResponse.json({success: false, error: 'Nothing was said.'}, {status: 400});

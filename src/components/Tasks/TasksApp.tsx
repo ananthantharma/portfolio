@@ -36,7 +36,7 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import ContactListModal from '@/components/Notes/ContactListModal';
 import PromptLibraryModal from '@/components/PromptLibrary/PromptLibraryModal';
 
-import {api, subscribeTasks} from './api';
+import {api, subscribeTasks, withOrder} from './api';
 import ArchiveView from './ArchiveView';
 import BookmarksModal from './BookmarksModal';
 import CaptureModal, {CaptureSeed} from './CaptureModal';
@@ -148,6 +148,7 @@ export default function TasksApp({
   const [tasks, setTasks] = useState<Task[]>([]);
   useEffect(() => subscribeTasks(change => {
     if (change.type === 'reload') {void api.list().then(setTasks).catch(() => undefined); return;}
+    if (change.type === 'order') {setTasks(previous => withOrder(previous, change.updates)); return;}
     setTasks(previous => change.type === 'remove' ? previous.filter(task => task._id !== change.id) : previous.some(task => task._id === change.task._id) ? previous.map(task => task._id === change.task._id ? change.task : task) : [change.task, ...previous]);
   }), []);
   const [loading, setLoading] = useState(true);

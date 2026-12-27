@@ -1,13 +1,19 @@
-export const dynamic = 'force-dynamic';
 import {put} from '@vercel/blob';
 import {NextResponse} from 'next/server';
 import {getServerSession} from 'next-auth';
+
 import {authOptions} from '@/lib/auth';
+import {isGrantedAccount} from '@/lib/requireUser';
+
+export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request): Promise<NextResponse> {
   const session = await getServerSession(authOptions);
   if (!session || !session.user) {
     return NextResponse.json({error: 'Unauthorized'}, {status: 401});
+  }
+  if (!isGrantedAccount(session)) {
+    return NextResponse.json({error: 'Uploads are not turned on for your account.'}, {status: 403});
   }
 
   const {searchParams} = new URL(request.url);

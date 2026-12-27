@@ -4,6 +4,8 @@
 import {Globe, Search, X} from 'lucide-react';
 import React, {useEffect, useState} from 'react';
 
+import {logoUrl} from '@/lib/logoUrl';
+
 import {InlineField} from './ProjectHeader';
 import {formatDate, hostOf, initials, normalizeUrl, VENDOR_STATUSES, VendorPatch, VendorProfile, VendorStatus} from './vendorApi';
 import styles from './VendorPage.module.css';
@@ -15,7 +17,7 @@ function Logo({domain, name}: {domain: string; name: string}) {
     <div className={`${styles.logo} ${styles.logoSmall}`} aria-hidden="true">
       {domain && !failed ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img alt="" onError={() => setFailed(true)} src={`https://logo.clearbit.com/${domain}`} />
+        <img alt="" onError={() => setFailed(true)} src={logoUrl(domain)} />
       ) : (
         initials(name)
       )}

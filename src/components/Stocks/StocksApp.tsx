@@ -1,9 +1,9 @@
 /* eslint-disable react-memo/require-memo, react-memo/require-usememo, react/jsx-sort-props */
 'use client';
 import {AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, BellRing, ChevronsUp, Download, Eye, EyeOff, GripVertical, Home, Pencil, Plus, RefreshCw, SlidersHorizontal, Trash2, X} from 'lucide-react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import {useCallback, useEffect, useMemo, useState} from 'react';
-import {Cell, Pie, PieChart, ResponsiveContainer} from 'recharts';
+import {type ComponentProps, useCallback, useEffect, useMemo, useState} from 'react';
 
 import type {Closes, Currency, Position, Quote, Range, Txn} from '@/lib/stocks/calc';
 import {currencyOf, fxFactor, money, num, pct, portfolioHistory, position, RANGES, rangeStart, scalePosition, totals} from '@/lib/stocks/calc';
@@ -11,10 +11,22 @@ import type {FhRecommendation} from '@/lib/stocks/finnhub';
 import type {Alert, OverviewItem, PriceMode, RefreshResult} from '@/lib/stocks/store';
 
 import {AddStockSheet, TxnSheet} from './Forms';
-import PriceChart, {ChartPoint} from './PriceChart';
+import type {ChartPoint, default as PriceChartComponent} from './PriceChart';
 import {buyShare, consensus, RatingMix} from './Ratings';
 import {SourceInfo, SourceSheet} from './SourceSheet';
 import {ago, api, card, Change, ghostBtn, Logo, primaryBtn, Segmented, shortDate, tone, useToast, useWide} from './ui';
+
+// The charting library is large and the charts start hidden: load it when one is shown
+const LazyPriceChart = dynamic(() => import('./PriceChart'), {ssr: false});
+/** The chart, with its space kept while the charting library loads, so the page doesn't jump */
+function PriceChart(props: ComponentProps<typeof PriceChartComponent>) {
+  return (
+    <div style={{minHeight: props.height ?? 220}}>
+      <LazyPriceChart {...props} />
+    </div>
+  );
+}
+const AllocationPie = dynamic(() => import('./AllocationPie'), {ssr: false});
 
 interface Overview {
   items: OverviewItem[];
@@ -1003,15 +1015,7 @@ function Allocation({rows, total, currency}: {rows: {item: OverviewItem; pos: Po
         value={by}
       />
       <div className="relative mx-auto mt-4 h-52 w-52">
-        <ResponsiveContainer height="100%" width="100%">
-          <PieChart>
-            <Pie data={slices} dataKey="value" innerRadius="66%" isAnimationActive={false} nameKey="name" outerRadius="100%" paddingAngle={1.5} stroke="none">
-              {slices.map((s, i) => (
-                <Cell fill={PIE[i % PIE.length]} key={s.name} />
-              ))}
-            </Pie>
-          </PieChart>
-        </ResponsiveContainer>
+        <AllocationPie colors={PIE} slices={slices} />
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
           <p className="text-[12px] text-slate-500">Total</p>
           <p className="text-[17px] font-semibold tabular-nums text-slate-900">{money(total, {compact: true, currency})}</p>

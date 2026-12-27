@@ -8,8 +8,9 @@ const clientOptions: MongoClientOptions = {
   authSource: '$external',
   tls: true,
   tlsAllowInvalidCertificates: true,
-  maxPoolSize: 1,
-  maxIdleTimeMS: 5000,
+  // Sign-in and account lookups only; see dbConnect.ts for the sizing
+  maxPoolSize: 2,
+  maxIdleTimeMS: 60_000,
 };
 
 function buildClientPromise(): Promise<MongoClient> {
