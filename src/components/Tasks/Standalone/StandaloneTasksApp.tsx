@@ -46,20 +46,17 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
-import AssignWorkWindow from '../../Notes/AssignWorkWindow';
 import {planTask} from '../aiSubtasks';
 import {api} from '../api';
-import CaptureModal, {CaptureSeed} from '../CaptureModal';
-import ConfettiBurst from '../ConfettiBurst';
+import type {CaptureSeed} from '../CaptureModal';
 import {saveTaskChanges} from '../taskActions';
 import {linkIcon, taskGroupsApi, useTaskCategories, useTaskGroups, useVendorOptions} from '../TaskExtras';
-import {NewTaskWindow, TaskPageView} from '../TaskPage';
 import {TaskProvider, useTaskCollection} from '../TaskProvider';
 import TaskQuickMenu from '../TaskQuickMenu';
-import TemplatesModal from '../TemplatesModal';
 import {
   bucketOf,
   categoryColor,
@@ -83,9 +80,7 @@ import {
   vendorIdOf,
   vendorOf,
 } from '../types';
-import FocusTimerModal from './FocusTimerModal';
 import QuickAddBar from './QuickAddBar';
-import QuickCommandPalette from './QuickCommandPalette';
 import {
   BOARD_BY_OPTIONS,
   BoardBy,
@@ -109,13 +104,25 @@ import {
   TONES,
   writeStorage,
 } from './shared';
-import ShortcutsModal from './ShortcutsModal';
-import TaskBoardView from './TaskBoardView';
-import TaskCalendarView from './TaskCalendarView';
-import TaskCategoryView from './TaskCategoryView';
-import TaskInsightsView from './TaskInsightsView';
 import TaskListView from './TaskListView';
-import TaskMatrixView, {MatrixQuadrant} from './TaskMatrixView';
+import type {MatrixQuadrant} from './TaskMatrixView';
+
+// Only the list view is needed to show the page; everything else loads when first opened
+const AssignWorkWindow = dynamic(() => import('../../Notes/AssignWorkWindow'), {ssr: false});
+const CaptureModal = dynamic(() => import('../CaptureModal'), {ssr: false});
+const ConfettiBurst = dynamic(() => import('../ConfettiBurst'), {ssr: false});
+const NewTaskWindow = dynamic(() => import('../TaskPage').then(m => m.NewTaskWindow), {ssr: false});
+const TaskPageView = dynamic(() => import('../TaskPage').then(m => m.TaskPageView), {ssr: false});
+const TemplatesModal = dynamic(() => import('../TemplatesModal'), {ssr: false});
+const FocusTimerModal = dynamic(() => import('./FocusTimerModal'), {ssr: false});
+const QuickCommandPalette = dynamic(() => import('./QuickCommandPalette'), {ssr: false});
+const ShortcutsModal = dynamic(() => import('./ShortcutsModal'), {ssr: false});
+const TaskBoardView = dynamic(() => import('./TaskBoardView'), {ssr: false});
+const TaskCalendarView = dynamic(() => import('./TaskCalendarView'), {ssr: false});
+const TaskCategoryView = dynamic(() => import('./TaskCategoryView'), {ssr: false});
+const TaskInsightsView = dynamic(() => import('./TaskInsightsView'), {ssr: false});
+const TaskMatrixView = dynamic(() => import('./TaskMatrixView'), {ssr: false});
+
 
 const STORAGE = {
   theme: 'STANDALONE_TASKS_THEME',

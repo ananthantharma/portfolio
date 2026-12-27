@@ -1,6 +1,7 @@
 /* eslint-disable simple-import-sort/imports */
 'use client';
 
+import dynamic from 'next/dynamic';
 import {Dialog, Transition} from '@headlessui/react';
 import {
   ArrowPathIcon,
@@ -38,13 +39,12 @@ import LinkTasksButton from '../Tasks/LinkTasksButton';
 import {TaskVendor} from '../Tasks/types';
 import ProjectNoteActions from './Vendor/ProjectNoteActions';
 import PromptEditorModal from './PromptEditorModal';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import {renderToStaticMarkup} from 'react-dom/server';
 import {AttachmentManager} from './AttachmentManager';
 import RewriteModal from './RewriteModal'; // Import RewriteModal
 import ExecutiveModal from './ExecutiveModal';
 import {useBadgeSettings} from './BadgeSettingsContext'; // Added import
+
+const AiMarkdown = dynamic(() => import('./AiMarkdown'), {ssr: false});
 
 const REFINE_PROMPT = `System: Act as a communications ghostwriter. Return ONLY the rewritten text. No intros, no outros, no quotes.
 
@@ -784,9 +784,9 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
     }
   };
 
-  const handleInsertAI = () => {
+  const handleInsertAI = async () => {
     const htmlToInsert = isMarkdownResponse
-      ? renderToStaticMarkup(<ReactMarkdown remarkPlugins={[remarkGfm]}>{generatedText}</ReactMarkdown>)
+      ? await (await import('./AiMarkdown')).aiMarkdownHtml(generatedText)
       : `<p>${generatedText.replace(/\n/g, '</p><p>')}</p>`;
 
     // ✅ Directly insert into Lexical via the ref (reliable, no stale-state risk)
@@ -2342,7 +2342,7 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
                       <div className="mt-4 rounded-lg border border-stone-200 bg-stone-50 p-6 max-h-[60vh] overflow-y-auto w-full">
                         {isMarkdownResponse ? (
                           <div className="prose prose-stone max-w-none prose-sm leading-relaxed">
-                            <ReactMarkdown remarkPlugins={[remarkGfm]}>{generatedText}</ReactMarkdown>
+                            <AiMarkdown text={generatedText} />
                           </div>
                         ) : (
                           <div className="whitespace-pre-wrap text-sm text-stone-800">{generatedText}</div>
