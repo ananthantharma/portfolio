@@ -242,7 +242,7 @@ const NotesLayout = React.memo(function NotesLayout({arrived, isAdmin, preload, 
   const vendorHandlers = useMemo(
     () => ({
       onAddPage: (name: string, extra?: Partial<INotePage>) => {
-        if (categoryId) void actions.addPage({categoryId, sectionId}, {...extra, title: name}, {fresh: name === 'New note', last: true});
+        if (categoryId) void actions.addPage({categoryId, sectionId}, {...extra, title: name}, {fresh: name === 'New note'});
       },
       onOpenPage: (id: string, tabId?: string) => actions.go({categoryId, pageId: id, sectionId}, {tabId}),
       onReorderPages: (items: INotePage[]) => {

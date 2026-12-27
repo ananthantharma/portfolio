@@ -25,6 +25,7 @@ export async function PUT(request: Request) {
       updateOne: {
         filter: {_id: item.id, userEmail: session.user.email},
         update: {$set: {order: index}},
+        timestamps: false, // a new place in the list isn't an edit of the note
       },
     }));
 

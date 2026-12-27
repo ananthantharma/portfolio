@@ -484,12 +484,12 @@ export function useNotes(preload?: NotesPreload, arrived: Arrived = {}) {
   );
 
   const addPage = useCallback(
-    async (where: {categoryId: string; sectionId: string | null}, fields: Partial<INotePage> & {title: string}, options: {fresh?: boolean; last?: boolean} = {}) => {
+    async (where: {categoryId: string; sectionId: string | null}, fields: Partial<INotePage> & {title: string}, options: {fresh?: boolean} = {}) => {
       try {
         const scope = where.sectionId ? {sectionId: where.sectionId} : {categoryId: where.categoryId};
         const page = await server.post<INotePage>('/api/notes/pages', {...fields, ...scope});
         keepNote(page);
-        change<PageEntry>(where.sectionId ? `pages:${where.sectionId}` : `root:${where.categoryId}`, items => (options.last ? [...items, page] : [page, ...items]));
+        change<PageEntry>(where.sectionId ? `pages:${where.sectionId}` : `root:${where.categoryId}`, items => [...items, page]);
         go({...where, pageId: String(page._id)}, {fresh: options.fresh !== false});
         return page;
       } catch {

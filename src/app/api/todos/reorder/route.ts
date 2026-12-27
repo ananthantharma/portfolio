@@ -22,6 +22,7 @@ export async function PUT(req: Request) {
       updateOne: {
         filter: {_id: update.id, userEmail: session.user.email},
         update: {$set: {order: update.order}},
+        timestamps: false, // a new place in the list isn't a change of the task
       },
     }));
 

@@ -3,6 +3,8 @@
  * The lists the notes page is built from, shared by its APIs and by the page itself (which
  * sends the first ones along with the HTML so the browser doesn't have to ask for them).
  */
+import type {Model} from 'mongoose';
+
 import {pageText} from '@/lib/notes/searchText';
 import NoteCategory from '@/models/NoteCategory';
 import NotePage from '@/models/NotePage';
@@ -48,6 +50,15 @@ async function attachText(pages: any[]) {
   return pages.map(p => summarizePage(p, fresh.get(String(p._id)) ?? p.searchText ?? ''));
 }
 
+/** Own order. Of two items with the same place, the newer one goes last. */
+export const OWN_ORDER = {order: 1, _id: 1} as const;
+
+/** The place after the last one. (How many there are isn't it: once something was deleted, that place can be taken.) */
+export async function nextPlace(model: Model<any>, siblings: Record<string, unknown>): Promise<number> {
+  const last = await model.findOne(siblings).sort({order: -1}).select('order').lean<{order?: number} | null>();
+  return last ? (last.order || 0) + 1 : 0;
+}
+
 /**
  * Pages matching `query`, in their own order, with each page's open to-do count.
  * `summary`: 'text' leaves the bodies out but keeps the words, 'titles' leaves both out,
@@ -60,7 +71,7 @@ export async function listPages(userEmail: string, query: Record<string, unknown
 
   const listQuery = () =>
     NotePage.find(query)
-      .sort({order: 1})
+      .sort(OWN_ORDER)
       .populate({
         path: 'sectionId',
         select: 'categoryId name', // Populate categoryId to allow full navigation
@@ -120,10 +131,10 @@ export const findNote = (userEmail: string, id: string) => NotePage.findOne({_id
 
 /** Notebooks in their own order. Counting what is flagged in each costs four more queries, so only on request. */
 export async function listNotebooks(userEmail: string) {
-  return (await NoteCategory.find({userEmail}).sort({order: 1})).map(notebook => notebook.toObject());
+  return (await NoteCategory.find({userEmail}).sort(OWN_ORDER)).map(notebook => notebook.toObject());
 }
 
 /** Sections in their own order: one notebook's, or all of them. */
 export async function listSections(userEmail: string, categoryId?: string | null) {
-  return (await NoteSection.find(categoryId ? {userEmail, categoryId} : {userEmail}).sort({order: 1})).map(section => section.toObject());
+  return (await NoteSection.find(categoryId ? {userEmail, categoryId} : {userEmail}).sort(OWN_ORDER)).map(section => section.toObject());
 }

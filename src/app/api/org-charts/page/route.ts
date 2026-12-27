@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import {NextResponse} from 'next/server';
 
 import dbConnect from '@/lib/dbConnect';
+import {nextPlace} from '@/lib/notes/lists';
 import {requireUser} from '@/lib/requireUser';
 import NoteCategory from '@/models/NoteCategory';
 import NoteSection from '@/models/NoteSection';
@@ -36,7 +37,7 @@ export async function POST(req: Request) {
       return NextResponse.json({success: false, error: 'Make a People notebook in Notes first, then try again.'}, {status: 400});
     }
 
-    const order = await NoteSection.countDocuments({userEmail, categoryId: notebook._id});
+    const order = await nextPlace(NoteSection, {userEmail, categoryId: notebook._id});
     const section = await NoteSection.create({userEmail, name, categoryId: notebook._id, order});
     await VendorProfile.findOneAndUpdate(
       {userEmail, sectionId: section._id},
