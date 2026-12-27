@@ -46,10 +46,20 @@ function buildClientPromise(): Promise<MongoClient> {
   return new MongoClient(connectionUri, clientOptions).connect();
 }
 
+function connect(): Promise<MongoClient> {
+  const attempt = buildClientPromise();
+  _clientPromise = attempt;
+  // A failed attempt isn't kept, so the next request tries again
+  attempt.catch(() => {
+    if (_clientPromise === attempt) _clientPromise = null;
+  });
+  return attempt;
+}
+
 // getClientPromise() is lazy — safe to import without MONGODB_URI at build time.
 export function getClientPromise(): Promise<MongoClient> {
-  if (!_clientPromise) _clientPromise = buildClientPromise();
-  return _clientPromise;
+  // An attempt an earlier request began breaks off when the server was paused in the middle of it: then try once more
+  return _clientPromise ? _clientPromise.catch(() => _clientPromise ?? connect()) : connect();
 }
 
 // Default export keeps backward compatibility with existing `await clientPromise` callers.

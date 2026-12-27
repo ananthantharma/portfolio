@@ -1,10 +1,12 @@
 import {MongoDBAdapter} from '@next-auth/mongodb-adapter';
+import bcrypt from 'bcryptjs';
+import type {MongoClient} from 'mongodb';
 import {AuthOptions} from 'next-auth';
+import type {Adapter} from 'next-auth/adapters';
 import CredentialsProvider from 'next-auth/providers/credentials';
 import GoogleProvider from 'next-auth/providers/google';
-import bcrypt from 'bcryptjs';
 
-import clientPromise from './mongodb';
+import clientPromise, {getClientPromise} from './mongodb';
 
 export const ADMIN_EMAIL = 'lankanprinze@gmail.com';
 
@@ -50,8 +52,20 @@ async function fetchPermissions(userId: string) {
   return db.collection('users').findOne({_id: new ObjectId(userId)});
 }
 
+const adapterFor = (client: Promise<MongoClient>) =>
+  MongoDBAdapter(client, {databaseName: 'qt_portfolio'}) as unknown as Record<string, (...args: unknown[]) => unknown>;
+
+/**
+ * An adapter connects to the database as soon as it's made. Made while this file loads, it did so even for a visitor
+ * who isn't signed in and is answered at once: the server was then paused in the middle of connecting, and the next
+ * request, finding a broken connection, signed its person out. So it's made when a sign-in uses it, which waits for it.
+ */
+const adapter = Object.fromEntries(
+  Object.keys(adapterFor(new Promise(() => undefined))).map(name => [name, (...args: unknown[]) => adapterFor(clientPromise)[name](...args)]),
+) as unknown as Adapter;
+
 export const authOptions: AuthOptions = {
-  adapter: MongoDBAdapter(clientPromise, {databaseName: 'qt_portfolio'}),
+  adapter,
 
   // JWT strategy is required when using CredentialsProvider alongside MongoDBAdapter.
   // OAuth providers (Google) still store users/accounts in DB; only sessions are JWT-based.
@@ -183,6 +197,8 @@ export const authOptions: AuthOptions = {
         typeof token.expiresAt === 'number' &&
         Date.now() / 1000 > token.expiresAt
       ) {
+        // Saving the new token and reading the permissions both need the database: connect while Google answers
+        if (token.uid) getClientPromise().catch(() => undefined);
         try {
           const url =
             'https://oauth2.googleapis.com/token?' +
