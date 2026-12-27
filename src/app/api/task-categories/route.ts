@@ -63,8 +63,9 @@ export async function PUT(req: Request) {
       if (seen.has(removeKey)) return NextResponse.json({success: false, error: 'That category is still in the list.'}, {status: 400});
       if (!seen.has(moveTo)) return NextResponse.json({success: false, error: 'Choose where its tasks should go.'}, {status: 400});
       // Tasks saved without a category (or in the old "follow-up" one) count as Work
-      const match = removeKey === 'work' ? {$in: [removeKey, null, 'follow-up']} : removeKey;
-      await ToDo.updateMany({userEmail, bucket: match}, {$set: {bucket: moveTo}});
+      // (asked for on its own: in a list, the live database only takes null for tasks that store one)
+      const match = removeKey === 'work' ? {$or: [{bucket: {$in: [removeKey, 'follow-up']}}, {bucket: null}]} : {bucket: removeKey};
+      await ToDo.updateMany({userEmail, ...match}, {$set: {bucket: moveTo}});
     }
     await TaskCategorySettings.updateOne({userEmail}, {$set: {items}}, {upsert: true});
     return NextResponse.json({success: true, data: shapeCategories(items)});

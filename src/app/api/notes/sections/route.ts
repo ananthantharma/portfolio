@@ -3,7 +3,7 @@ import {NextResponse} from 'next/server';
 import {getServerSession} from 'next-auth';
 
 import dbConnect from '@/lib/dbConnect';
-import {listSections} from '@/lib/notes/lists';
+import {listSections, nextPlace, OWN_ORDER} from '@/lib/notes/lists';
 import NoteSection from '@/models/NoteSection';
 import {authOptions} from '@/lib/auth';
 
@@ -35,7 +35,7 @@ export async function GET(request: Request) {
 
     // Run all independent queries concurrently
     const [sections, importantPages, flaggedPages, activeToDos] = await Promise.all([
-      NoteSection.find(query).sort({order: 1}),
+      NoteSection.find(query).sort(OWN_ORDER),
       NotePage.find({userEmail: session.user.email, isImportant: true}).select('sectionId'),
       NotePage.find({userEmail: session.user.email, isFlagged: true}).select('sectionId'),
       ToDo.find({userEmail: session.user.email, isCompleted: false, sourcePageId: {$ne: null}}).select('sourcePageId'),
@@ -87,11 +87,11 @@ export async function POST(request: Request) {
   await dbConnect();
   try {
     const body = await request.json();
-    const count = await NoteSection.countDocuments({categoryId: body.categoryId});
+    const userEmail = session.user.email;
     const section = await NoteSection.create({
       ...body,
-      userEmail: session.user.email,
-      order: count,
+      userEmail,
+      order: await nextPlace(NoteSection, {userEmail, categoryId: body.categoryId}),
       image: body.image || null,
     });
     return NextResponse.json({success: true, data: section}, {status: 201});

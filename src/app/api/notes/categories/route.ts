@@ -3,7 +3,7 @@ import {NextResponse} from 'next/server';
 import {getServerSession} from 'next-auth';
 
 import dbConnect from '@/lib/dbConnect';
-import {listNotebooks} from '@/lib/notes/lists';
+import {listNotebooks, nextPlace, OWN_ORDER} from '@/lib/notes/lists';
 import {DEFAULT_PEOPLE_NOTE_CLASSES, DEFAULT_PROJECT_NOTE_CLASSES, DEFAULT_VENDOR_NOTE_CLASSES} from '@/lib/vendor-constants';
 import NoteCategory from '@/models/NoteCategory';
 import {authOptions} from '@/lib/auth';
@@ -31,7 +31,7 @@ export async function GET(request: Request) {
     }
     // Run all independent queries concurrently
     const [categories, sections, importantPages, flaggedPages, activeToDos] = await Promise.all([
-      NoteCategory.find({userEmail}).sort({order: 1}),
+      NoteCategory.find({userEmail}).sort(OWN_ORDER),
       NoteSection.find({userEmail}).select('_id categoryId'),
       NotePage.find({userEmail, isImportant: true}).select('sectionId categoryId'),
       NotePage.find({userEmail, isFlagged: true}).select('sectionId categoryId'),
@@ -99,7 +99,6 @@ export async function POST(request: Request) {
   await dbConnect();
   try {
     const body = await request.json();
-    const count = await NoteCategory.countDocuments({userEmail: session.user.email});
     const kind = ['vendor', 'project', 'people'].includes(body.kind) ? body.kind : 'standard';
     const category = await NoteCategory.create({
       ...body,
@@ -114,7 +113,7 @@ export async function POST(request: Request) {
             : DEFAULT_VENDOR_NOTE_CLASSES
           : body.noteClasses,
       userEmail: session.user.email,
-      order: count,
+      order: await nextPlace(NoteCategory, {userEmail: session.user.email}),
     });
     return NextResponse.json({success: true, data: category}, {status: 201});
   } catch (error) {

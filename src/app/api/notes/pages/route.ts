@@ -10,10 +10,16 @@ import NotePage from '@/models/NotePage';
 import NoteSection from '@/models/NoteSection'; // Ensure registration
 import {statusFor} from '@/lib/apiError';
 import {authOptions} from '@/lib/auth';
-import {inNotebook, inSection, LIST_FIELDS, listPages, summarizePage} from '@/lib/notes/lists';
+import {inNotebook, inSection, LIST_FIELDS, listPages, nextPlace, summarizePage} from '@/lib/notes/lists';
 import {ensureSearchText, literalPattern, saveSearchText} from '@/lib/notes/searchText';
 
 export const dynamic = 'force-dynamic';
+
+/**
+ * One condition of an "either … or …" search: `field` is one of these ids. Left out when there are none: the live
+ * database (Oracle's MongoDB API) ignores every condition that comes after an empty list.
+ */
+const anyOf = (field: string, ids: unknown[]) => (ids.length ? [{[field]: {$in: ids}}] : []);
 
 export async function GET(request: Request) {
   const session = await getServerSession(authOptions);
@@ -118,14 +124,14 @@ export async function GET(request: Request) {
         const matchedCategoryIds = matchedCategories.map(c => c._id);
 
         const matchedSections = await NoteSection.find({
-          $and: [{userEmail}, {$or: [{name: searchRegex}, {categoryId: {$in: matchedCategoryIds}}]}],
+          $and: [{userEmail}, {$or: [{name: searchRegex}, ...anyOf('categoryId', matchedCategoryIds)]}],
         }).select('_id');
         const matchedSectionIds = matchedSections.map(s => s._id);
 
         query.$or = [
           {title: searchRegex},
-          {sectionId: {$in: matchedSectionIds}},
-          {categoryId: {$in: matchedCategoryIds}}, // category-level (sectionless) pages
+          ...anyOf('sectionId', matchedSectionIds),
+          ...anyOf('categoryId', matchedCategoryIds), // category-level (sectionless) pages
           {'tabs.title': searchRegex},
           // The words of each note, kept up to date on save, instead of scanning every note
           // body with its pasted pictures
@@ -164,13 +170,12 @@ export async function POST(request: Request) {
     const scope = body.sectionId
       ? {sectionId: body.sectionId}
       : {categoryId: body.categoryId, sectionId: null};
-    const count = await NotePage.countDocuments({userEmail: session.user.email, ...scope});
     const page = await NotePage.create({
       ...body,
       sectionId: body.sectionId || null,
       categoryId: body.sectionId ? null : body.categoryId || null,
       userEmail: session.user.email,
-      order: count,
+      order: await nextPlace(NotePage, {userEmail: session.user.email, ...scope}),
       image: body.image || null,
     });
     await saveSearchText(page);

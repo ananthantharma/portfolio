@@ -59,16 +59,31 @@ export async function authorizeSection(sectionId: string) {
   return {userEmail, sectionName: section.name as string};
 }
 
+/**
+ * A change that creates the profile when there is none yet. Opening a page for the first time sends two of them at
+ * once; the live database (Oracle's MongoDB API) refuses the later one, which then finds the profile the other made.
+ */
+export async function orCreated<T>(change: () => PromiseLike<T>): Promise<T> {
+  try {
+    return await change();
+  } catch (error) {
+    if ((error as {code?: unknown}).code !== 11000) throw error;
+    return change();
+  }
+}
+
 /** The profile with contacts populated; created on first use. */
 export async function loadProfile(userEmail: string, sectionId: string) {
-  const profile = await VendorProfile.findOneAndUpdate(
-    {userEmail, sectionId},
-    {$setOnInsert: {status: 'Active'}}, // userEmail/sectionId come from the filter on insert
-    {new: true, upsert: true},
-  ).populate([
-    {path: 'keyContacts.contactId', select: CONTACT_FIELDS, match: {userEmail}},
-    {path: 'internalContacts.contactId', select: CONTACT_FIELDS, match: {userEmail}},
-  ]);
+  const profile = await orCreated(() =>
+    VendorProfile.findOneAndUpdate(
+      {userEmail, sectionId},
+      {$setOnInsert: {status: 'Active'}}, // userEmail/sectionId come from the filter on insert
+      {new: true, upsert: true},
+    ).populate([
+      {path: 'keyContacts.contactId', select: CONTACT_FIELDS, match: {userEmail}},
+      {path: 'internalContacts.contactId', select: CONTACT_FIELDS, match: {userEmail}},
+    ]),
+  );
   const data = profile.toObject();
   // Contacts deleted from the Contacts list drop out of the page
   data.keyContacts = data.keyContacts.filter(kc => kc.contactId);

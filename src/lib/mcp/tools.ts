@@ -6,6 +6,7 @@ import {cleanTags, faviconFor} from '@/lib/bookmarkFields';
 import dbConnect from '@/lib/dbConnect';
 import {readLinkPreview} from '@/lib/linkPreview';
 import {getClientPromise} from '@/lib/mongodb';
+import {nextPlace} from '@/lib/notes/lists';
 import {saveSearchText} from '@/lib/notes/searchText';
 import {logActivity} from '@/lib/projectActivity';
 import Contact from '@/models/Contact';
@@ -154,7 +155,7 @@ export const TOOLS: Tool[] = [
         section = pick(secs, str(a, 'section'), `section in "${book.name}"`);
       }
       const scope = section ? {sectionId: section._id} : {categoryId: book._id, sectionId: null};
-      const order = await NotePage.countDocuments({userEmail, ...scope});
+      const order = await nextPlace(NotePage, {userEmail, ...scope});
       const page = await NotePage.create({
         userEmail,
         title,

@@ -4,7 +4,7 @@ import {getServerSession} from 'next-auth';
 import {statusFor} from '@/lib/apiError';
 import {authOptions} from '@/lib/auth';
 import dbConnect from '@/lib/dbConnect';
-import {findNote, summarizePage} from '@/lib/notes/lists';
+import {findNote, inNotebook, inSection, nextPlace, summarizePage} from '@/lib/notes/lists';
 import {saveSearchText} from '@/lib/notes/searchText';
 import NotePage from '@/models/NotePage';
 
@@ -96,7 +96,8 @@ export async function PATCH(request: Request, {params}: {params: {id: string}}) 
     return NextResponse.json({error: 'Unauthorized'}, {status: 401});
   }
   await dbConnect();
-  const mine = {_id: params.id, userEmail: session.user.email};
+  const userEmail = session.user.email;
+  const mine = {_id: params.id, userEmail};
   const notFound = () => NextResponse.json({success: false, error: 'Page not found'}, {status: 404});
   const changedElsewhere = (current: unknown) =>
     NextResponse.json({success: false, conflict: true, error: 'This note was changed on another device.', data: current}, {status: 409});
@@ -107,6 +108,9 @@ export async function PATCH(request: Request, {params}: {params: {id: string}}) 
     // A page belongs to EITHER a section OR a notebook
     if (changes.sectionId) changes.categoryId = null;
     else if (changes.categoryId) changes.sectionId = null;
+    // A moved page goes to the end of its new list
+    const home = changes.sectionId ? inSection(userEmail, String(changes.sectionId)) : changes.categoryId ? inNotebook(userEmail, String(changes.categoryId)) : null;
+    if (home) changes.order = await nextPlace(NotePage, home);
     if (!Array.isArray(tabs)) {
       // The copy it changed comes back in the same step, so the sender knows nothing happened in between
       const updatedAt = new Date();
