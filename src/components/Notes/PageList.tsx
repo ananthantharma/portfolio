@@ -16,16 +16,16 @@ import {
   ChevronRightIcon,
   EyeIcon,
   EyeSlashIcon,
+  FolderArrowDownIcon,
   PencilIcon,
   PlusIcon,
   Squares2X2Icon,
   TrashIcon,
   XMarkIcon,
-  FolderArrowDownIcon,
 } from '@heroicons/react/24/outline';
-
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 
+import {logoUrl} from '@/lib/logoUrl';
 import {INotePage} from '@/models/NotePage';
 
 import {useBadgeSettings} from './BadgeSettingsContext';
@@ -132,7 +132,7 @@ const PageItem = React.memo<PageItemProps>(
                 e.currentTarget.style.display = 'none';
                 e.currentTarget.nextElementSibling?.classList.remove('hidden');
               }}
-              src={`https://logo.clearbit.com/${page.image}`}
+              src={logoUrl(page.image)}
             />
           ) : null}
           <PageIcon
@@ -182,7 +182,7 @@ const PageItem = React.memo<PageItemProps>(
                   e.currentTarget.style.display = 'none';
                   e.currentTarget.nextElementSibling?.classList.remove('hidden');
                 }}
-                src={`https://logo.clearbit.com/${page.image}`}
+                src={logoUrl(page.image)}
               />
             ) : null}
             <PageIcon
@@ -484,8 +484,8 @@ const PageList: React.FC<PageListProps> = React.memo(
         <div className="flex h-full flex-col gap-2 p-3">
           {[1, 2, 3, 4].map(i => (
             <div
-              key={i}
               className="h-8 rounded-lg bg-slate-200/60 animate-pulse"
+              key={i}
               style={{animationDelay: `${i * 100}ms`}}
             />
           ))}
@@ -517,17 +517,17 @@ const PageList: React.FC<PageListProps> = React.memo(
             <ul className="px-1 py-2 space-y-1">
               {pages.map(page => (
                 <PageItem
-                  key={page._id as string}
-                  page={page}
-                  isSelected={selectedPageId === page._id}
-                  isCollapsed
-                  onSelect={onSelectPage}
-                  onEdit={startEditing}
-                  onDelete={onDeletePage}
-                  onMove={onMovePage}
-                  onToggleInactive={onToggleInactive}
-                  onShowParentPicker={setParentPickerFor}
                   badgeStats={badgeCounts?.[page._id as string]}
+                  isCollapsed
+                  isSelected={selectedPageId === page._id}
+                  key={page._id as string}
+                  onDelete={onDeletePage}
+                  onEdit={startEditing}
+                  onMove={onMovePage}
+                  onSelect={onSelectPage}
+                  onShowParentPicker={setParentPickerFor}
+                  onToggleInactive={onToggleInactive}
+                  page={page}
                   sortable={false}
                 />
               ))}
@@ -570,7 +570,7 @@ const PageList: React.FC<PageListProps> = React.memo(
           <div className="absolute inset-x-2 top-11 z-50 rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
             <div className="flex items-center justify-between mb-2">
               <p className="text-[11px] font-semibold text-slate-500">Group under a parent page</p>
-              <button onClick={() => setParentPickerFor(null)} className="text-slate-400 hover:text-slate-600">
+              <button className="text-slate-400 hover:text-slate-600" onClick={() => setParentPickerFor(null)}>
                 <XMarkIcon className="h-4 w-4" />
               </button>
             </div>
@@ -648,19 +648,19 @@ const PageList: React.FC<PageListProps> = React.memo(
                     <React.Fragment key={pid}>
                       <li>
                         <PageItem
-                          page={page}
-                          isSelected={selectedPageId === pid}
-                          isCollapsed={false}
-                          onSelect={onSelectPage}
-                          onEdit={startEditing}
-                          onDelete={onDeletePage}
-                          onMove={onMovePage}
-                          onToggleInactive={onToggleInactive}
-                          onShowParentPicker={setParentPickerFor}
                           badgeStats={badgeCounts?.[pid]}
                           hasChildren={children.length > 0}
+                          isCollapsed={false}
                           isExpanded={isExpanded}
+                          isSelected={selectedPageId === pid}
+                          onDelete={onDeletePage}
+                          onEdit={startEditing}
+                          onMove={onMovePage}
+                          onSelect={onSelectPage}
+                          onShowParentPicker={setParentPickerFor}
                           onToggleExpand={toggleParentExpanded}
+                          onToggleInactive={onToggleInactive}
+                          page={page}
                           sortable
                         />
                       </li>
@@ -677,17 +677,17 @@ const PageList: React.FC<PageListProps> = React.memo(
                               return (
                                 <li key={cid}>
                                   <PageItem
-                                    page={child}
-                                    isSelected={selectedPageId === cid}
-                                    isCollapsed={false}
-                                    onSelect={onSelectPage}
-                                    onEdit={startEditing}
-                                    onDelete={onDeletePage}
-                                    onMove={onMovePage}
-                                    onToggleInactive={onToggleInactive}
-                                    onShowParentPicker={setParentPickerFor}
                                     badgeStats={badgeCounts?.[cid]}
                                     isChild
+                                    isCollapsed={false}
+                                    isSelected={selectedPageId === cid}
+                                    onDelete={onDeletePage}
+                                    onEdit={startEditing}
+                                    onMove={onMovePage}
+                                    onSelect={onSelectPage}
+                                    onShowParentPicker={setParentPickerFor}
+                                    onToggleInactive={onToggleInactive}
+                                    page={child}
                                     sortable={false}
                                   />
                                 </li>

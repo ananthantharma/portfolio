@@ -517,6 +517,11 @@ const SpaceBackground: FC<{className?: string}> = memo(({className}) => {
     };
 
     const frame = (now: number) => {
+      // At most ~60 frames a second: 120 Hz screens would otherwise draw this twice as often
+      if (now - last < 15) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
       const dt = Math.min(64, now - last);
       last = now;
       if (!reduceMotion) {

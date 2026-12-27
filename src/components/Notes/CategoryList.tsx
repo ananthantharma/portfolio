@@ -18,7 +18,16 @@ import {
   StarIcon,
   TrashIcon,
 } from '@heroicons/react/24/outline';
+import {useSession} from 'next-auth/react';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
+
+import {logoUrl} from '@/lib/logoUrl';
+import {INoteCategory} from '@/models/NoteCategory';
+
+import {useBadgeSettings} from './BadgeSettingsContext';
+import {ColorPicker} from './ColorPicker';
+import {IconPicker} from './IconPicker';
+import {SortableItem} from './SortableItem';
 
 // ─── Monogram helpers ─────────────────────────────────────────────────────────
 
@@ -47,15 +56,6 @@ function getMonogram(name: string): string {
   if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
   return name.slice(0, 2).toUpperCase();
 }
-
-import {useSession} from 'next-auth/react';
-
-import {INoteCategory} from '@/models/NoteCategory';
-
-import {useBadgeSettings} from './BadgeSettingsContext';
-import {ColorPicker} from './ColorPicker';
-import {IconPicker} from './IconPicker';
-import {SortableItem} from './SortableItem';
 
 interface CategoryListProps {
   embedded?: boolean;
@@ -129,7 +129,7 @@ const CategoryItem = React.memo<{
               e.currentTarget.style.display = 'none';
               (e.currentTarget.nextSibling as HTMLElement)?.classList.remove('hidden');
             }}
-            src={`https://logo.clearbit.com/${category.image}`}
+            src={logoUrl(category.image)}
           />
         ) : null}
         <div
@@ -167,7 +167,7 @@ const CategoryItem = React.memo<{
                 e.currentTarget.style.display = 'none';
                 (e.currentTarget.nextSibling as HTMLElement)?.classList.remove('hidden');
               }}
-              src={`https://logo.clearbit.com/${category.image}`}
+              src={logoUrl(category.image)}
             />
           ) : null}
           <div
@@ -374,8 +374,8 @@ const CategoryList: React.FC<CategoryListProps> = React.memo(
         <div className="flex h-full flex-col gap-2 p-3">
           {[1, 2, 3].map(i => (
             <div
-              key={i}
               className="h-8 rounded-lg bg-stone-200/60 animate-pulse"
+              key={i}
               style={{animationDelay: `${i * 100}ms`}}
             />
           ))}
@@ -554,16 +554,16 @@ const CategoryList: React.FC<CategoryListProps> = React.memo(
                       }
                       return (
                         <CategoryItem
+                          badgeStats={badgeCounts?.[category._id as string]}
                           category={category}
                           isCollapsed={false}
-                          isSelected={selectedCategoryId === category._id}
                           isPinned
+                          isSelected={selectedCategoryId === category._id}
                           key={category._id as string}
                           onDelete={onDeleteCategory}
                           onEdit={startEditing}
                           onSelect={onSelectCategory}
                           onTogglePin={togglePin}
-                          badgeStats={badgeCounts?.[category._id as string]}
                         />
                       );
                     })}
@@ -628,16 +628,16 @@ const CategoryList: React.FC<CategoryListProps> = React.memo(
                       }
                       return (
                         <CategoryItem
+                          badgeStats={badgeCounts?.[category._id as string]}
                           category={category}
                           isCollapsed={false}
-                          isSelected={selectedCategoryId === category._id}
                           isPinned={false}
+                          isSelected={selectedCategoryId === category._id}
                           key={category._id as string}
                           onDelete={onDeleteCategory}
                           onEdit={startEditing}
                           onSelect={onSelectCategory}
                           onTogglePin={togglePin}
-                          badgeStats={badgeCounts?.[category._id as string]}
                         />
                       );
                     })}
@@ -650,16 +650,16 @@ const CategoryList: React.FC<CategoryListProps> = React.memo(
           <div className="flex flex-col items-center gap-2 pt-4">
             {categories.map(category => (
               <CategoryItem
+                badgeStats={badgeCounts?.[category._id as string]}
                 category={category}
                 isCollapsed={true}
-                isSelected={selectedCategoryId === category._id}
                 isPinned={pinnedIds.has(category._id as string)}
+                isSelected={selectedCategoryId === category._id}
                 key={category._id as string}
                 onDelete={onDeleteCategory}
                 onEdit={startEditing}
                 onSelect={onSelectCategory}
                 onTogglePin={togglePin}
-                badgeStats={badgeCounts?.[category._id as string]}
               />
             ))}
           </div>
@@ -671,9 +671,9 @@ const CategoryList: React.FC<CategoryListProps> = React.memo(
             <div className="flex items-center gap-2 px-3 py-2.5">
               {session?.user?.image ? (
                 <img
-                  src={session.user.image}
                   alt="avatar"
                   className="w-5 h-5 rounded-full object-cover flex-shrink-0"
+                  src={session.user.image}
                 />
               ) : (
                 <div className="w-5 h-5 rounded-full bg-[#dbdfd2] flex items-center justify-center flex-shrink-0">

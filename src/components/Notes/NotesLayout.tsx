@@ -310,15 +310,18 @@ const NotesLayout: React.FC = React.memo(() => {
       let latest = startWidth;
       document.body.style.cursor = 'col-resize';
       document.body.style.userSelect = 'none';
+      // While dragging, only the panel's width changes (no re-render of the whole notes page);
+      // the width is stored once when the drag ends
       const onMove = (ev: PointerEvent) => {
         latest = Math.round(Math.min(SECTION_MAX, Math.max(SECTION_MIN, startWidth + ev.clientX - startX)));
-        setSectionWidth(latest);
+        aside.style.setProperty('--section-w', `${latest}px`);
       };
       const onUp = () => {
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
         document.body.style.cursor = '';
         document.body.style.userSelect = '';
+        setSectionWidth(latest);
         saveSectionWidth(latest);
       };
       window.addEventListener('pointermove', onMove);
@@ -1250,12 +1253,11 @@ const NotesLayout: React.FC = React.memo(() => {
     });
   }, [selectedPageId]);
 
+  // All three at once, like opening a search result (this used to wait 300 ms in two steps)
   const handleJumpToRecentPage = useCallback((rp: {id: string; categoryId: string; sectionId: string}) => {
     setSelectedCategoryId(rp.categoryId);
-    setTimeout(() => {
-      setSelectedSectionId(rp.sectionId || null);
-      setTimeout(() => setSelectedPageId(rp.id), 150);
-    }, 150);
+    setSelectedSectionId(rp.sectionId || null);
+    setSelectedPageId(rp.id);
   }, []);
 
   const categoryRecentPages = useMemo(
@@ -1265,7 +1267,7 @@ const NotesLayout: React.FC = React.memo(() => {
 
   const handleJumpToRecentInSection = useCallback((sectionId: string, pageId: string) => {
     setSelectedSectionId(sectionId || null);
-    setTimeout(() => setSelectedPageId(pageId), 150);
+    setSelectedPageId(pageId);
   }, []);
 
   const formatTimeAgo = useCallback((ts: number) => {
