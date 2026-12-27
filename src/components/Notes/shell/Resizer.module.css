@@ -1,0 +1,36 @@
+/* On the edge of what it resizes; drawn as a thin line once the pointer or the keyboard is on it */
+.resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: var(--z-sticky);
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.resizer[data-edge='right'] {
+  right: -4px;
+}
+.resizer[data-edge='left'] {
+  left: -4px;
+}
+.resizer::after {
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 3px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--n-accent);
+  content: '';
+  opacity: 0;
+  transition: opacity 0.14s var(--n-ease);
+}
+.resizer:hover::after,
+.resizer:focus-visible::after,
+.resizer[data-on='true']::after {
+  opacity: 0.55;
+}
+.resizer:focus-visible {
+  outline: none;
+}

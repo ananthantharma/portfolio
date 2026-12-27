@@ -330,36 +330,6 @@ a.crumb:focus-visible {
   width: var(--list, 256px);
   min-height: 0;
 }
-.resizer {
-  position: absolute;
-  top: 0;
-  right: -4px;
-  bottom: 0;
-  z-index: var(--z-sticky);
-  width: 9px;
-  cursor: col-resize;
-  touch-action: none;
-}
-.resizer::after {
-  position: absolute;
-  top: 12px;
-  bottom: 12px;
-  left: 3px;
-  width: 3px;
-  border-radius: 2px;
-  background: var(--n-accent);
-  content: '';
-  opacity: 0;
-  transition: opacity 0.14s var(--n-ease);
-}
-.resizer:hover::after,
-.resizer:focus-visible::after,
-.resizer[data-on='true']::after {
-  opacity: 0.55;
-}
-.resizer:focus-visible {
-  outline: none;
-}
 .sheet {
   position: relative;
   flex: 1;
@@ -370,10 +340,19 @@ a.crumb:focus-visible {
   box-shadow: var(--n-shadow-sheet);
   outline: none;
 }
+/* The Tasks view puts its lists on the page and brings a sheet of its own */
+.sheet[data-bare='true'] {
+  overflow: visible;
+  background: none;
+  box-shadow: none;
+}
 .fill {
   position: absolute;
   inset: 0;
   overflow: hidden;
+}
+.sheet[data-bare='true'] > .fill {
+  overflow: visible;
 }
 /* Out of sight but as it was: scroll positions and half-typed text stay */
 .fill[data-away='true'],

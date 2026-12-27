@@ -14,7 +14,7 @@ import {colorOf, colorPatch, daysUntil, formatDue, statusOf, Task, TASK_COLOR_KE
 export async function setTaskColor(task: Task, color: TaskColor | null) {
   if (colorOf(task) === color) return;
   await api
-    .update(task._id, colorPatch(color))
+    .change(task, colorPatch(color))
     .catch(() => notify('The colour wasn’t saved. Try again.', {tone: 'error'}));
 }
 
@@ -148,21 +148,17 @@ export type MenuPoint = {x: number; y: number};
  * Everything else about it is in the "…" menu, which a right-click opens too.
  */
 const TaskRow = React.memo(function TaskRow({
-  completedLabel,
   hasDraft,
   isBusy,
   isMenuOpen,
-  isSelected,
   onMenu,
   onOpen,
   onToggle,
   task,
 }: {
-  completedLabel?: string;
   hasDraft?: boolean;
   isBusy?: boolean;
   isMenuOpen?: boolean;
-  isSelected?: boolean;
   onMenu: (task: Task, at: Anchor) => void;
   onOpen: (task: Task) => void;
   onToggle: (task: Task) => void;
@@ -174,7 +170,6 @@ const TaskRow = React.memo(function TaskRow({
       className={styles.row}
       data-done={isDone}
       data-menu={isMenuOpen}
-      data-selected={isSelected}
       data-task-row
       onContextMenu={e => {
         e.preventDefault();
@@ -189,7 +184,7 @@ const TaskRow = React.memo(function TaskRow({
         {hasDraft && <em className={styles.draft} title="Changes not saved yet" />}
       </button>
       <span className={styles.meta}>
-        {isDone && completedLabel ? <span>{completedLabel}</span> : !isDone && <DueText task={task} />}
+        {!isDone && <DueText task={task} />}
         <AttachmentChip size={12} task={task} />
       </span>
       <span className={styles.tools}>

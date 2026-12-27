@@ -1,0 +1,1324 @@
+/*
+ * The Tasks view: the lists on the left (on the page itself), the tasks on a white sheet.
+ * What fits is decided by the room there is (container queries), not by the size of the screen,
+ * so the pop-out window and a list in four columns look right too.
+ */
+.view {
+  container: tasks / inline-size;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  color: var(--n-text);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.view button:focus-visible,
+.options button:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: -1px;
+}
+/* In a window of its own the lists need the page's colour under them */
+.view[data-window='true'] {
+  background: var(--n-bg);
+}
+.view[data-window='true'] .rail {
+  padding: 12px 8px 16px 12px;
+}
+.view[data-window='true'] .sheet {
+  margin: 8px 8px 8px 0;
+}
+
+/* ── The lists ────────────────────────────────────────────────────────────── */
+.rail {
+  flex: 0 0 224px;
+  min-height: 0;
+  padding: 0 10px 16px 6px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.date {
+  height: 40px;
+  padding: 0 8px;
+  color: var(--n-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 40px;
+}
+.rail ul {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.railItem {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: var(--n-text);
+  font-weight: 450;
+  text-align: left;
+}
+.railItem:hover {
+  background: var(--n-hover);
+  color: var(--n-ink);
+}
+.railItem > svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--n-faint);
+}
+.railItem > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.railItem > small {
+  color: var(--n-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.railItem[aria-current='page'] {
+  background: var(--n-active);
+  color: var(--n-active-ink);
+  font-weight: 550;
+}
+.railItem[aria-current='page'] > svg:not([data-kind]),
+.railItem[aria-current='page'] > small {
+  color: var(--n-active-ink);
+}
+.railItem[data-drop='true'] {
+  background: var(--n-accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--n-accent);
+}
+.railHead {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  margin-top: 14px;
+}
+.railHead > button:first-child {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 6px;
+  border-radius: 8px;
+  color: var(--n-muted);
+  font-size: 12.5px;
+  font-weight: 550;
+  text-align: left;
+}
+.railHead > button:first-child:hover {
+  color: var(--n-ink);
+}
+.railHead > button:first-child svg,
+.chevron {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  color: var(--n-faint);
+  transition: transform 0.16s var(--n-ease);
+}
+.railHead > button[aria-expanded='true'] svg,
+.headToggle[aria-expanded='true'] .chevron {
+  transform: rotate(90deg);
+}
+.railEmpty {
+  padding: 4px 8px;
+  color: var(--n-muted);
+  font-size: 12.5px;
+  text-wrap: pretty;
+}
+
+/* What a group is: its icon's colour, or a category's dot */
+.kind {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  color: var(--n-faint);
+}
+.kind[data-kind='project'] {
+  color: #6a51ad;
+}
+.kind[data-kind='vendor'] {
+  color: #2f6db0;
+}
+.kind[data-kind='person'] {
+  color: #1f7d70;
+}
+.kind[data-kind='mine'] {
+  color: #98650f;
+}
+.kind[data-key='High'],
+.kind[data-key='overdue'] {
+  color: #cf3a2c;
+}
+.kind[data-key='Medium'],
+.kind[data-key='today'],
+.kind[data-key='in-progress'] {
+  color: #b5720c;
+}
+.kind[data-key='Low'] {
+  color: #3f78c8;
+}
+.kind[data-key='done'] {
+  color: var(--n-accent);
+}
+.dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+/* ── The sheet and its heading ────────────────────────────────────────────── */
+.sheet {
+  container: sheet / inline-size;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--n-surface);
+  box-shadow: var(--n-shadow-sheet);
+}
+.lists,
+.page {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* Under an open task: out of sight, but scrolled to where it was */
+.lists[data-away='true'] {
+  visibility: hidden;
+}
+.page {
+  background: var(--n-surface);
+  animation: page 0.18s var(--n-ease);
+}
+@keyframes page {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.bar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  height: 50px;
+  padding: 0 10px 0 20px;
+}
+.titleText,
+.titleButton {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 88px;
+  color: var(--n-ink);
+}
+.titleText h2,
+.titleButton > span {
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 640;
+  letter-spacing: -0.018em;
+  /* Room for the hair's breadth the title gives up when the search shrinks, or it ends in "…" */
+  padding-right: 2px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.titleText small,
+.titleButton small {
+  color: var(--n-faint);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.titleButton {
+  display: none;
+  flex: 0 1 auto;
+  align-items: center;
+  height: 34px;
+  margin: 0 auto 0 -8px;
+  padding: 0 8px;
+  border-radius: 9px;
+}
+.titleButton:hover {
+  background: var(--n-hover);
+}
+.titleButton > svg {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  margin-left: -3px;
+  color: var(--n-muted);
+}
+/* Gives way before the title does */
+.search {
+  flex: 0 100 220px;
+  min-width: 110px;
+  height: 30px;
+  margin-right: 4px;
+}
+.search button {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--n-muted);
+  place-items: center;
+}
+.search button:hover {
+  background: var(--n-hover);
+  color: var(--n-ink);
+}
+.search button svg {
+  width: 14px;
+  height: 14px;
+}
+.rule {
+  flex-shrink: 0;
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--n-line-strong);
+}
+/* One of a few */
+.seg {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--n-hover);
+}
+.seg button {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 26px;
+  min-width: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--n-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.seg button:hover {
+  color: var(--n-ink);
+}
+.seg button svg {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+}
+.seg button[aria-checked='true'] {
+  background: var(--n-surface);
+  box-shadow: 0 1px 2px rgba(20, 38, 27, 0.12);
+  color: var(--n-ink);
+  font-weight: 550;
+}
+.viewButton[aria-expanded='true'] {
+  background: var(--n-active);
+  color: var(--n-active-ink);
+}
+
+/* ── Categories, the line to add a task, and the quick filters ────────────── */
+.tabs {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  padding: 0 14px 8px 20px;
+}
+.tabs > div {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs > div::-webkit-scrollbar {
+  display: none;
+}
+.tabs [role='tab'] {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--n-muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.tabs [role='tab']:hover {
+  background: var(--n-hover);
+  color: var(--n-ink);
+}
+.tabs [role='tab'] small {
+  color: var(--n-faint);
+  font-size: 12px;
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
+}
+.tabs [role='tab'][aria-selected='true'] {
+  background: var(--n-active);
+  color: var(--n-active-ink);
+  font-weight: 550;
+}
+.tabs [role='tab'][aria-selected='true'] small {
+  color: inherit;
+}
+.addRow {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 0 20px 10px;
+}
+.addRow[data-empty='true'] {
+  display: none;
+}
+.addRow > form {
+  flex: 1 1 300px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.chips button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--n-line);
+  color: var(--n-text);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.chips button:hover {
+  background: var(--n-hover);
+}
+.chips small {
+  color: var(--tone, var(--n-faint));
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.chips [data-tone='danger'] {
+  --tone: var(--n-danger);
+}
+.chips [data-tone='warn'] {
+  --tone: var(--n-warn);
+}
+.chips [data-tone='info'] {
+  --tone: var(--n-info);
+}
+.chips [aria-pressed='true'],
+.chips [aria-pressed='true']:hover {
+  --tone: #fff;
+  background: var(--n-accent);
+  box-shadow: none;
+  color: #fff;
+}
+
+/* ── The list, in columns ─────────────────────────────────────────────────── */
+.scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 0 20px 24px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.loading {
+  max-width: 760px;
+}
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 13vh 24px 24px;
+  color: var(--n-muted);
+  font-size: 13.5px;
+  text-align: center;
+  text-wrap: pretty;
+}
+.empty > svg {
+  width: 26px;
+  height: 26px;
+  color: var(--n-faint);
+  stroke-width: 1.6;
+}
+.older {
+  display: flex;
+  margin: 14px auto 0;
+}
+/* As many columns as asked for, while each keeps 260px; fewer where there's no room */
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(max(260px, calc((100% - (var(--n) - 1) * 32px) / var(--n))), 1fr));
+  gap: 0 32px;
+  align-items: start;
+}
+.column {
+  container: column / inline-size;
+  min-width: 0;
+}
+.column > h3 {
+  padding: 2px 6px 4px;
+  color: var(--n-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.column > h3 small {
+  color: var(--n-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.sideEmpty {
+  max-width: 320px;
+  padding: 8px 6px 20px;
+  color: var(--n-muted);
+  text-wrap: pretty;
+}
+.columnEnd {
+  margin: 4px 0;
+  padding: 14px 10px;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1.5px var(--n-line);
+  color: var(--n-muted);
+  text-align: center;
+}
+.columnEnd[data-drop='true'] {
+  background: var(--n-accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--n-accent);
+  color: var(--n-active-ink);
+}
+.section {
+  position: relative;
+  margin-bottom: 12px;
+  border-radius: 10px;
+}
+.section[data-drop='task'] {
+  background: var(--n-accent-soft);
+  box-shadow: 0 0 0 2px var(--n-accent);
+}
+/* A group let go here goes above this one */
+.section[data-drop='group']::before {
+  position: absolute;
+  top: -7px;
+  right: 0;
+  left: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--n-accent);
+  content: '';
+}
+.section[data-moving='true'] {
+  opacity: 0.4;
+}
+.head {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  display: flex;
+  align-items: center;
+  height: 32px;
+  background: var(--n-surface);
+}
+.section[data-drop='task'] .head {
+  border-radius: 10px;
+  background: var(--n-accent-soft);
+}
+.headToggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px 0 4px;
+  border-radius: 8px;
+  color: var(--n-ink);
+  font-weight: 600;
+  text-align: left;
+}
+.headToggle > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.headToggle > small {
+  color: var(--n-faint);
+  font-size: 12px;
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
+}
+.headToggle:hover {
+  background: var(--n-hover);
+}
+.headTools {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  opacity: 0;
+}
+.head:hover .headTools {
+  opacity: 1;
+}
+.head:has(:focus-visible) .headTools {
+  opacity: 1;
+}
+.head[draggable='true'] {
+  cursor: grab;
+}
+.grip {
+  width: 15px;
+  height: 15px;
+  margin: 0 5px 0 3px;
+  color: var(--n-faint);
+}
+.addHere {
+  --add-h: 32px;
+  --add-p: 0 4px 0 9px;
+  padding: 2px 0 6px;
+}
+
+/* ── One task on a line ───────────────────────────────────────────────────── */
+.item {
+  border-top: 1px solid var(--n-line);
+}
+.head + .item,
+.addHere + .item,
+.section > .item:first-child {
+  border-top-color: transparent;
+}
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 34px;
+  padding: 0 3px 0 1px;
+  border-radius: 7px;
+  background: var(--row-bg, transparent);
+  color: var(--row-ink, var(--n-ink));
+  outline: none;
+  -webkit-touch-callout: none;
+}
+.row:hover,
+.row[data-menu='true'] {
+  background: linear-gradient(var(--n-hover), var(--n-hover)), var(--row-bg, transparent);
+}
+.row:focus-visible,
+.card:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--n-accent);
+}
+.row[data-dragging='true'],
+.card[data-dragging='true'] {
+  opacity: 0.35;
+}
+.fold {
+  display: grid;
+  flex-shrink: 0;
+  width: 20px;
+  height: 24px;
+  margin-right: -6px;
+  border-radius: 6px;
+  color: color-mix(in srgb, var(--row-ink, var(--n-faint)) 82%, var(--n-faint));
+  place-items: center;
+}
+.fold[data-empty='true'] {
+  opacity: 0;
+}
+.row:hover .fold,
+.row:focus-visible .fold,
+.fold:focus-visible {
+  opacity: 1;
+}
+.fold:hover {
+  background: var(--n-press);
+}
+.fold svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.4;
+  transition: transform 0.16s var(--n-ease);
+}
+.fold[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.name {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 100%;
+}
+.title {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  color: inherit;
+  font-size: 13.5px;
+  font-weight: 450;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The whole line opens the task, not just its words */
+.title::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+.row[data-done='true'] .title,
+.card[data-done='true'] .cardTitle {
+  color: var(--n-faint);
+  text-decoration: line-through;
+  text-decoration-color: #a9b6ad;
+}
+.paper {
+  flex-shrink: 0;
+  width: 13px;
+  height: 13px;
+  color: var(--n-faint);
+}
+.draft {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--n-star);
+}
+.tools {
+  position: absolute;
+  top: 4px;
+  right: 0;
+  bottom: 4px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding-left: 8px;
+  border-radius: 6px;
+  background: linear-gradient(var(--n-hover), var(--n-hover)), var(--row-bg, var(--n-surface));
+  opacity: 0;
+  pointer-events: none;
+}
+.row:hover .tools,
+.row:focus-visible .tools,
+.row[data-menu='true'] .tools {
+  opacity: 1;
+  pointer-events: auto;
+}
+.row:has(:focus-visible) .tools {
+  opacity: 1;
+  pointer-events: auto;
+}
+.tool {
+  display: grid;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--n-muted);
+  place-items: center;
+}
+.tool:hover,
+.tool[aria-expanded='true'] {
+  background: var(--n-press);
+  color: var(--n-ink);
+}
+.tool svg {
+  width: 15px;
+  height: 15px;
+}
+.more {
+  margin-left: -4px;
+  opacity: 0;
+}
+.row:hover .more,
+.row:focus-visible .more,
+.card:hover .more,
+.card:focus-visible .more,
+.more:focus-visible,
+.more[aria-expanded='true'] {
+  opacity: 1;
+}
+
+/* The small facts. With less room, the least important ones go first */
+.facts {
+  --quiet: color-mix(in srgb, var(--row-ink, var(--n-muted)) 82%, var(--n-muted));
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 3px;
+  color: var(--quiet);
+}
+.fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 6px;
+  color: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fact > svg {
+  flex-shrink: 0;
+  width: 13px;
+  height: 13px;
+}
+.fact > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+button.fact:hover,
+button.fact[aria-expanded='true'] {
+  background: var(--n-press);
+  color: var(--n-ink);
+}
+.fact[data-full='true'] {
+  color: var(--n-accent);
+}
+.fact[data-fact='others'] {
+  max-width: 130px;
+}
+.place {
+  max-width: 180px;
+}
+.doing {
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--n-warn-soft);
+  color: var(--n-warn);
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.person {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 4px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.person > b {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #cfe0d3;
+  color: var(--n-active-ink);
+  font-size: 10px;
+  font-weight: 650;
+  place-items: center;
+}
+.files {
+  color: inherit;
+}
+.due {
+  flex-shrink: 0;
+  min-width: 46px;
+  color: color-mix(in srgb, var(--row-ink, var(--n-muted)) 82%, var(--n-muted));
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.due [data-late='true'] {
+  color: var(--n-danger);
+  font-weight: 550;
+}
+.due [data-today='true'] {
+  color: var(--n-warn);
+  font-weight: 550;
+}
+@container column (max-width: 639px) {
+  .fact[data-fact='others'],
+  .fact[data-fact='repeat'],
+  .fact[data-fact='category'] > span {
+    display: none;
+  }
+  .place {
+    max-width: 112px;
+  }
+}
+@container column (max-width: 459px) {
+  .doing,
+  .place,
+  .fact[data-fact='category'],
+  .person > span {
+    display: none;
+  }
+  /* The menu button takes the date's place while the pointer is there */
+  .more {
+    position: absolute;
+    top: 5px;
+    right: 3px;
+  }
+  .row {
+    padding-right: 6px;
+  }
+  .row:hover .due,
+  .row[data-menu='true'] .due {
+    visibility: hidden;
+  }
+}
+@container column (max-width: 339px) {
+  .facts {
+    display: none;
+  }
+}
+
+/* ── The board ────────────────────────────────────────────────────────────── */
+.scroll[data-mode='board'] {
+  padding: 0;
+  overflow: hidden;
+}
+.board {
+  display: flex;
+  gap: 8px;
+  height: 100%;
+  padding: 0 20px 14px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: contain;
+}
+.lane {
+  display: flex;
+  flex: 1 0 252px;
+  flex-direction: column;
+  min-height: 0;
+  max-width: 380px;
+  border-radius: 12px;
+  background: var(--n-panel);
+  box-shadow: inset 0 0 0 1px var(--n-line);
+}
+.lane[data-drop='true'],
+.laneFolded[data-drop='true'] {
+  background: var(--n-accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--n-accent);
+}
+.lane .head {
+  position: static;
+  flex-shrink: 0;
+  height: 40px;
+  padding: 0 6px 0 5px;
+  background: none;
+}
+.lane .headToggle {
+  padding-left: 8px;
+}
+.lane .addHere {
+  padding: 0 6px 6px;
+}
+.cards {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  padding: 1px 6px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.laneFolded {
+  flex: 0 0 40px;
+  border-radius: 12px;
+  background: var(--n-panel);
+  box-shadow: inset 0 0 0 1px var(--n-line);
+}
+.laneFolded button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  padding: 13px 0;
+  overflow: hidden;
+  border-radius: 12px;
+  color: var(--n-text);
+  font-weight: 550;
+}
+.laneFolded button:hover {
+  background: var(--n-hover);
+}
+.laneFolded small {
+  color: var(--n-faint);
+  font-size: 12px;
+  font-weight: 450;
+}
+.laneFolded span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+}
+.card {
+  position: relative;
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: auto 1fr auto;
+  gap: 0 9px;
+  align-items: start;
+  padding: 9px 6px 8px 10px;
+  border-radius: 9px;
+  background: var(--row-bg, var(--n-surface));
+  box-shadow:
+    0 0 0 1px var(--n-line),
+    0 1px 2px rgba(20, 38, 27, 0.05);
+  color: var(--row-ink, var(--n-ink));
+  cursor: pointer;
+  outline: none;
+  -webkit-touch-callout: none;
+}
+.card:hover,
+.card[data-menu='true'] {
+  box-shadow:
+    0 0 0 1px var(--n-line-strong),
+    0 2px 6px rgba(20, 38, 27, 0.09);
+}
+.card > button:first-child {
+  margin-top: 1px;
+}
+.cardTitle {
+  min-width: 0;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.card .more {
+  margin: -3px 0 -3px;
+}
+.cardFacts {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 2 / 4;
+  align-items: center;
+  gap: 2px;
+  color: color-mix(in srgb, var(--row-ink, var(--n-muted)) 82%, var(--n-muted));
+}
+.cardFacts > * {
+  margin-top: 4px;
+}
+.cardFacts .due {
+  min-width: 0;
+  margin-right: 5px;
+}
+.cardFacts .due:empty {
+  display: none;
+}
+.cardFacts .due:empty + .fact {
+  margin-left: -5px;
+}
+
+/* ── How the list is sorted, grouped and laid out ─────────────────────────── */
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+.choice {
+  display: grid;
+  grid-template-columns: 88px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+.choice > :first-child {
+  color: var(--n-muted);
+}
+.choice[data-wide='true'] {
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+.choice .seg button {
+  padding: 0 6px;
+}
+.choice .seg button:first-child {
+  flex: none;
+  padding: 0 11px;
+}
+.options p {
+  color: var(--n-muted);
+  font-size: 12.5px;
+  text-wrap: pretty;
+}
+.options footer {
+  display: flex;
+  gap: 6px;
+  padding-top: 2px;
+}
+.options footer button {
+  flex: 1 1 auto;
+}
+
+/* ── Less room ────────────────────────────────────────────────────────────── */
+@container tasks (max-width: 859px) {
+  .rail,
+  .titleText {
+    display: none;
+  }
+  .titleButton {
+    display: flex;
+  }
+  .view[data-window='true'] .sheet {
+    margin: 0;
+    border-radius: 0;
+  }
+}
+@container sheet (max-width: 940px) {
+  .modes button span {
+    display: none;
+  }
+}
+@container sheet (max-width: 700px) {
+  .viewButton span {
+    display: none;
+  }
+  .viewButton {
+    width: 30px;
+    padding: 0;
+  }
+}
+
+/* ── Fingers ──────────────────────────────────────────────────────────────── */
+@media (pointer: coarse) {
+  .row {
+    gap: 12px;
+    height: 44px;
+    padding: 0 0 0 6px;
+  }
+  .title {
+    font-size: 15px;
+  }
+  .tools {
+    display: none;
+  }
+  .more,
+  .headTools {
+    opacity: 1;
+  }
+  .tool,
+  .more {
+    width: 40px;
+    height: 40px;
+  }
+  .more {
+    position: static;
+    margin-left: -8px;
+  }
+  .row {
+    padding-right: 0;
+  }
+  .row:hover .due,
+  .row[data-menu='true'] .due {
+    visibility: visible;
+  }
+  .more svg {
+    width: 18px;
+    height: 18px;
+  }
+  .fact {
+    height: 32px;
+    font-size: 13px;
+  }
+  .due {
+    font-size: 13.5px;
+  }
+  .head {
+    height: 40px;
+  }
+  .headToggle {
+    height: 38px;
+    font-size: 14px;
+  }
+  .headTools button {
+    width: 36px;
+    height: 36px;
+  }
+  .railItem,
+  .railHead {
+    height: 38px;
+  }
+  .cardTitle {
+    font-size: 14.5px;
+  }
+}
+@media (max-width: 600px) {
+  .sheet {
+    border-radius: 16px 16px 0 0;
+  }
+  .bar {
+    gap: 0;
+    height: 48px;
+    padding: 0 4px 0 14px;
+  }
+  .bar > button:not(.titleButton) {
+    width: 42px;
+    height: 42px;
+  }
+  .bar > button:not(.titleButton) svg {
+    width: 19px;
+    height: 19px;
+  }
+  .titleButton {
+    height: 40px;
+  }
+  .titleButton > span {
+    font-size: 18px;
+  }
+  .bar .search {
+    flex: 1;
+    height: 38px;
+    margin: 0 6px 0 -4px;
+  }
+  .bar .search input {
+    font-size: 16px;
+  }
+  .bar .search button {
+    width: 34px;
+    height: 34px;
+  }
+  .tabs {
+    padding: 0 8px 6px;
+  }
+  .tabs [role='tab'] {
+    height: 34px;
+    padding: 0 12px;
+    font-size: 14px;
+  }
+  .tabs > button {
+    width: 34px;
+    height: 34px;
+  }
+  .addRow {
+    --add-h: 44px;
+    --add-p: 0 4px 0 12px;
+    --add-r: 11px;
+    --add-f: 16px;
+    --add-b: 36px;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 6px;
+    padding: 0 12px 6px;
+  }
+  .addRow > form {
+    flex: none;
+  }
+  .addHere {
+    --add-h: 44px;
+    --add-f: 16px;
+    --add-b: 36px;
+  }
+  .chips {
+    flex-wrap: nowrap;
+    margin: 0 -12px;
+    padding: 0 12px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .chips::-webkit-scrollbar {
+    display: none;
+  }
+  .chips button {
+    height: 32px;
+    font-size: 13.5px;
+  }
+  .scroll {
+    padding: 0 8px 16px;
+  }
+  /* The checklist opens from its count; everything else is in the menu */
+  .fold,
+  .due:empty {
+    display: none;
+  }
+  .due {
+    min-width: 0;
+  }
+  .row {
+    gap: 11px;
+  }
+  .more {
+    width: 34px;
+  }
+  .section {
+    margin-bottom: 4px;
+  }
+  .head,
+  .headToggle {
+    height: 34px;
+  }
+  .headTools button {
+    height: 34px;
+  }
+  .board {
+    gap: 10px;
+    padding: 0 12px 12px;
+    scroll-padding: 0 12px;
+    scroll-snap-type: x mandatory;
+  }
+  .lane {
+    flex: 0 0 86%;
+    max-width: none;
+    scroll-snap-align: start;
+  }
+  .laneFolded {
+    flex-basis: 48px;
+    scroll-snap-align: start;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page {
+    animation: none;
+  }
+  .chevron,
+  .fold svg,
+  .railHead svg {
+    transition: none;
+  }
+}

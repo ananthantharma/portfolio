@@ -1,9 +1,9 @@
 import {api} from './api';
-import {extraLinksOf, nextOccurrence, statusOf, Task, vendorIdOf} from './types';
+import {extraLinksOf, formatDue, nextOccurrence, parseQuickLine, statusOf, Task, vendorIdOf} from './types';
 
 /** Complete consistently from the list or the editor; recurrence runs only after a successful save. */
 export async function saveTaskChanges(task: Task, patch: Record<string, unknown>) {
-  const saved = await api.update(task._id, patch);
+  const saved = await api.change(task, patch);
   let warning: string | null = null;
   // The next occurrence of a repeating task, so undoing the completion can take it back out
   let created: Task | null = null;
@@ -30,4 +30,29 @@ export async function saveTaskChanges(task: Task, patch: Record<string, unknown>
     }
   }
   return {task: saved, warning, created};
+}
+
+/** Takes a completion back: the task is as it was, and the repeat it created goes. */
+export async function undoCompletion(task: Task, nextId?: string | null) {
+  await api.change(task, {isCompleted: false, status: statusOf(task)});
+  if (nextId) await api.remove(nextId).catch(() => undefined);
+}
+
+/**
+ * Makes a task from one typed line ("Call Sam friday !high #print"). `fields`: what the place it was
+ * typed in gives it. Returns what was understood, so a date or priority in the line is never a surprise.
+ */
+export async function addFromLine(line: string, fields: Partial<Task>, where: string, hasExtras = false) {
+  const {category, dueDate, estimatedTime, priority, tags, title} = parseQuickLine(line, hasExtras);
+  await api.create({
+    ...fields,
+    dueDate: dueDate || fields.dueDate || null,
+    priority: priority === 'None' ? fields.priority || 'None' : priority,
+    status: fields.status || 'todo',
+    title: title || line,
+    ...(tags.length ? {tags} : {}),
+    ...(category ? {category} : {}),
+    ...(estimatedTime ? {estimatedTime} : {}),
+  });
+  return [`Added to ${where}`, dueDate ? `due ${formatDue(dueDate)}` : '', priority === 'None' ? '' : `${priority} priority`, ...tags.map(tag => `#${tag}`)].filter(Boolean).join(' · ');
 }

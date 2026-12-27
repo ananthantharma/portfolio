@@ -9,11 +9,12 @@ import type {INoteCategory} from '@/models/NoteCategory';
 import type {INotePage} from '@/models/NotePage';
 
 import styles from './NotesSearch.module.css';
+import type {RecentPage} from './recents';
 import {IconType} from './shell/Menu';
 import {timeAgo} from './shell/time';
 import {matchesTool, ToolId, TOOLS} from './shell/tools';
 import ui from './shell/ui.module.css';
-import {idOf, NotesActions, RecentPage} from './useNotes';
+import {idOf, NotesActions} from './useNotes';
 
 interface Row {
   Icon: IconType;

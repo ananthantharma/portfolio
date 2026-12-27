@@ -1,12 +1,11 @@
 'use client';
 /* eslint-disable react-memo/require-memo, react-memo/require-usememo -- one of each on the page */
-import {Check, CircleAlert, CircleDashed} from 'lucide-react';
+import {CircleAlert} from 'lucide-react';
 import React, {useEffect, useRef, useState} from 'react';
 
-import {timeAgo} from '../shell/time';
 import ui from '../shell/ui.module.css';
 import styles from './note.module.css';
-import type {ClashChoice, NoteSnapshot, SaveState} from './noteStore';
+import type {ClashChoice, NoteSnapshot} from './noteStore';
 
 /** The note's name, typed right where it stands. Enter goes on to the text, Esc takes the change back. */
 export const NoteTitle = React.memo(function NoteTitle({isFresh, onDone, onRename, title}: {isFresh: boolean; onDone: () => void; onRename: (title: string) => void; title: string}) {
@@ -51,27 +50,6 @@ export const NoteTitle = React.memo(function NoteTitle({isFresh, onDone, onRenam
       type="text"
       value={draft ?? title}
     />
-  );
-});
-
-const LOOKS: Record<SaveState, {as: string; Icon: typeof Check; text: string}> = {
-  clash: {as: 'conflict', Icon: CircleAlert, text: 'Not saved'},
-  failed: {as: 'error', Icon: CircleAlert, text: 'Not saved'},
-  saved: {as: 'saved', Icon: Check, text: 'Saved'},
-  saving: {as: 'saving', Icon: CircleDashed, text: 'Saving'},
-  waiting: {as: 'unsaved', Icon: CircleDashed, text: 'Editing'},
-};
-
-/** "Saved", "Editing", "Not saved": always in the same spot, so it can be read without looking for it. */
-export const SaveStatus = React.memo(function SaveStatus({state, updatedAt}: {state: SaveState; updatedAt?: Date | string}) {
-  const {as, Icon, text} = LOOKS[state];
-  const when = timeAgo(updatedAt);
-  const tip = state === 'saved' ? `${when ? `Edited ${when}. ` : ''}Changes save by themselves.` : state === 'waiting' ? 'Saves when you pause. Ctrl+S saves now.' : undefined;
-  return (
-    <span aria-live="polite" className={styles.state} data-save-state={as} data-tip={tip}>
-      <Icon />
-      <span>{text}</span>
-    </span>
   );
 });
 

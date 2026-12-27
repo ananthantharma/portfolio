@@ -1,153 +1,104 @@
-/* eslint-disable react-memo/require-memo, react-memo/require-usememo */
 'use client';
+/* eslint-disable react-memo/require-memo, react-memo/require-usememo -- one note in a window of its own */
+import {ExternalLink} from 'lucide-react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 
-import {Check, ExternalLink, FileText, Loader2, X} from 'lucide-react';
-import React, {useEffect, useState} from 'react';
+import noteStyles from '@/components/Notes/editor/note.module.css';
+import {NoteTitle, SaveProblem} from '@/components/Notes/editor/NoteHeader';
+import NoteTabs, {hasTabRow} from '@/components/Notes/editor/NoteTabs';
+import {sendNote, useNoteStore} from '@/components/Notes/editor/useNoteStore';
+import RichTextEditor, {RichTextEditorProps, RichTextHandle} from '@/components/Notes/RichTextEditor';
+import {notify} from '@/components/Notes/shell/feedback';
+import SaveStatus from '@/components/Notes/shell/SaveStatus';
+import ui from '@/components/Notes/shell/ui.module.css';
+import Window, {CloseButton, MaxButton} from '@/components/Notes/shell/Window';
+import type {INotePage} from '@/models/NotePage';
 
-import RichTextEditor from '@/components/Notes/RichTextEditor';
+import {PageBones} from './bones';
+import {notesApi} from './notesApi';
+import styles from './TaskPage.module.css';
 
-import {NotePage, notesApi} from './notesApi';
+const NO_TASKS: never[] = [];
+const nothing = () => undefined;
 
-interface NoteQuickEditModalProps {
-  pageId: string;
-  onClose: () => void;
-}
+function QuickNote({buttons, page}: {buttons: React.ReactNode; page: INotePage}) {
+  const pageId = String(page._id);
+  const text = useRef<RichTextHandle>(null);
+  const {snapshot, store} = useNoteStore(page, text, nothing);
+  const [title, setTitle] = useState(page.title || '');
+  const [activeKey, setActiveKey] = useState(snapshot.tabs[0].key);
+  const tab = snapshot.tabs.find(item => item.key === activeKey) || snapshot.tabs[0];
 
-export default function NoteQuickEditModal({pageId, onClose}: NoteQuickEditModalProps) {
-  const [page, setPage] = useState<NotePage | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [title, setTitle] = useState('');
-  const [content, setContent] = useState('');
-  const [dirty, setDirty] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    notesApi
-      .getPage(pageId)
-      .then(data => {
-        if (cancelled) return;
-        setPage(data);
-        setTitle(data.title || '');
-        const tabs =
-          data.tabs && data.tabs.length ? [...data.tabs].sort((a, b) => (a.order || 0) - (b.order || 0)) : null;
-        setContent(tabs ? tabs[0].content || '' : data.content || '');
-      })
-      .catch(err => !cancelled && setLoadError(err instanceof Error ? err.message : 'Could not load note.'))
-      .finally(() => !cancelled && setLoading(false));
-    return () => {
-      cancelled = true;
-    };
-  }, [pageId]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
-  const save = async () => {
-    if (!page) return;
-    setSaving(true);
-    setSaveError(null);
-    try {
-      const sortedTabs =
-        page.tabs && page.tabs.length ? [...page.tabs].sort((a, b) => (a.order || 0) - (b.order || 0)) : null;
-      const patch: Record<string, unknown> = {title};
-      if (sortedTabs) {
-        sortedTabs[0] = {...sortedTabs[0], content};
-        patch.tabs = sortedTabs;
-      } else {
-        patch.tabs = [{title: title || 'Note', content, order: 0}];
-      }
-      const updated = await notesApi.updatePage(pageId, patch);
-      setPage(updated);
-      setDirty(false);
-    } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Could not save note.');
-    } finally {
-      setSaving(false);
-    }
+  const rename = async (next: string) => {
+    setTitle(next);
+    const {status} = await sendNote(pageId, {title: next}).catch(() => ({status: 0}));
+    if (status === 200) return;
+    setTitle(title);
+    notify('The new name wasn’t saved. Try again.', {tone: 'error'});
   };
+  const onChange = useCallback<RichTextEditorProps['onChange']>((html, _delta, _source, _editor, key) => store.write(key, html), [store]);
 
   return (
-    <div
-      className="fixed inset-0 z-[230] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]"
-      onMouseDown={e => e.target === e.currentTarget && onClose()}>
-      <div className="flex h-[85vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700">
-        {/* Header */}
-        <div className="flex shrink-0 items-center gap-2.5 border-b border-slate-100 bg-gradient-to-r from-indigo-50 to-sky-50 px-5 py-3.5 dark:border-slate-700 dark:from-indigo-500/10 dark:to-sky-500/10">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-sky-500 text-white shadow-sm">
-            <FileText className="h-4 w-4" />
-          </span>
-          <input
-            className="min-w-0 flex-1 bg-transparent text-[14px] font-bold text-slate-800 outline-none placeholder:text-slate-300 dark:text-white"
-            onChange={e => {
-              setTitle(e.target.value);
-              setDirty(true);
-            }}
-            placeholder="Note title"
-            value={title}
-          />
-          <a
-            className="flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-[11.5px] font-semibold text-indigo-500 hover:bg-white/60 dark:hover:bg-slate-700"
-            href={`/notes?pageId=${pageId}`}
-            rel="noopener noreferrer"
-            target="_blank">
-            Open full page <ExternalLink className="h-3 w-3" />
-          </a>
-          <button
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-white/60 hover:text-slate-600 dark:hover:bg-slate-700"
-            onClick={onClose}>
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        {loadError && (
-          <div className="mx-5 mt-3 rounded-xl bg-rose-50 px-3.5 py-2.5 text-[12px] font-medium text-rose-700">
-            {loadError}
-          </div>
-        )}
-
-        {/* Editor */}
-        <div className="relative flex-1 overflow-hidden px-5 py-3">
-          {loading ? (
-            <div className="flex h-full items-center justify-center text-slate-400">
-              <Loader2 className="h-5 w-5 animate-spin" />
-            </div>
-          ) : (
-            !loadError && (
-              <RichTextEditor
-                onChange={value => {
-                  setContent(value);
-                  setDirty(true);
-                }}
-                placeholder="Start typing your note here…"
-                value={content}
-              />
-            )
-          )}
-        </div>
-
-        {/* Footer */}
-        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-slate-100 px-5 py-3.5 dark:border-slate-700">
-          {saveError && <p className="mr-auto text-[12px] font-medium text-rose-600">{saveError}</p>}
-          <button
-            className="rounded-xl px-4 py-2 text-[12.5px] font-semibold text-slate-500 transition-colors hover:bg-slate-100 dark:hover:bg-slate-700"
-            onClick={onClose}>
-            Close
-          </button>
-          <button
-            className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 px-5 py-2 text-[12.5px] font-bold text-white shadow-md transition-all hover:shadow-lg disabled:opacity-40"
-            disabled={!dirty || saving || loading}
-            onClick={save}>
-            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-            Save
-          </button>
-        </div>
+    <article aria-label={title || 'Note'} className={noteStyles.note}>
+      <header className={noteStyles.head}>
+        <NoteTitle isFresh={false} onDone={() => text.current?.focus('start')} onRename={next => void rename(next)} title={title} />
+        <SaveStatus state={snapshot.state} />
+        {buttons}
+      </header>
+      {hasTabRow(snapshot.tabs, title) && <NoteTabs activeKey={tab.key} onOpen={setActiveKey} store={store} tabs={snapshot.tabs} tasks={NO_TASKS} />}
+      <SaveProblem onRetry={() => void store.save()} onSettle={store.settle} snapshot={snapshot} tabTitle={tab.title} />
+      <div>
+        <RichTextEditor docKey={tab.key} onChange={onChange} onTyping={store.typing} ref={text} title={title} value={tab.content} />
       </div>
-    </div>
+    </article>
+  );
+}
+
+/** A task's linked note in a window over the tasks. It saves by itself, like it does among your notes. */
+export default function NoteQuickEditModal({onClose, pageId}: {onClose: () => void; pageId: string}) {
+  const [page, setPage] = useState<INotePage | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const load = useCallback(() => {
+    setProblem(null);
+    notesApi
+      .getPage(pageId)
+      .then(data => setPage(data as unknown as INotePage))
+      .catch(cause => setProblem(cause instanceof Error ? cause.message : 'The note didn’t load.'));
+  }, [pageId]);
+  useEffect(load, [load]);
+
+  return (
+    <Window height="86vh" label="Note" maxKey="NOTE_WINDOW_MAX" onClose={onClose} width="min(1000px, 82vw)">
+      {({close, isMax, toggleMax}) => {
+        const buttons = (
+          <div className={noteStyles.tools}>
+            <a aria-label="Open the full page" className={ui.iconBtn} data-tip="Open the full page" href={`/notes?pageId=${pageId}`} rel="noopener noreferrer" target="_blank">
+              <ExternalLink />
+            </a>
+            <MaxButton isMax={isMax} onToggle={toggleMax} />
+            <CloseButton onClose={close} />
+          </div>
+        );
+        if (page) return <QuickNote buttons={buttons} page={page} />;
+        return (
+          <article className={noteStyles.note}>
+            <header className={noteStyles.head}>
+              <span style={{flex: 1}} />
+              {buttons}
+            </header>
+            {problem ? (
+              <div className={styles.problem} role="alert">
+                <p>{problem}</p>
+                <button className={`${ui.btn} ${ui.outline}`} onClick={load} type="button">
+                  Try again
+                </button>
+              </div>
+            ) : (
+              <PageBones />
+            )}
+          </article>
+        );
+      }}
+    </Window>
   );
 }

@@ -134,6 +134,14 @@
   outline: none;
   box-shadow: 0 0 0 3px rgba(44, 95, 67, 0.14);
 }
+select.field {
+  padding-right: 28px;
+  overflow: hidden;
+  background: var(--n-surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235e6961' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 8px center / 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  appearance: none;
+}
 textarea.field {
   height: auto;
   padding: 8px 10px;

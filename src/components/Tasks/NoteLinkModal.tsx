@@ -1,171 +1,135 @@
-/* eslint-disable react-memo/require-memo, react-memo/require-usememo */
 'use client';
+/* eslint-disable react-memo/require-memo, react-memo/require-usememo -- a short list in a window of its own */
+import {FilePlus2, FileText, Search} from 'lucide-react';
+import React, {useEffect, useId, useRef, useState} from 'react';
 
-import {FileText, Loader2, Plus, Search, X} from 'lucide-react';
-import React, {useEffect, useState} from 'react';
+import {readRecents} from '../Notes/recents';
+import ui from '../Notes/shell/ui.module.css';
+import Window from '../Notes/shell/Window';
+import styles from './NoteLinkModal.module.css';
+import {notesApi} from './notesApi';
 
-import {NotePage, notesApi} from './notesApi';
-
-interface NoteLinkModalProps {
-  taskTitle: string;
-  initialMode?: 'search' | 'create';
-  onClose: () => void;
-  onLinked: (page: {_id: string; title: string}) => void;
+interface Found {
+  id: string;
+  title: string;
+  where?: string;
 }
 
-export default function NoteLinkModal({taskTitle, initialMode = 'search', onClose, onLinked}: NoteLinkModalProps) {
-  const [mode, setMode] = useState<'search' | 'create'>(initialMode);
-  const [query, setQuery] = useState('');
-  const [results, setResults] = useState<NotePage[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [newTitle, setNewTitle] = useState(taskTitle);
-  const [creating, setCreating] = useState(false);
+/** Finds a note by its name, or starts one, for a task. Before you type it shows the notes you opened last. */
+export default function NoteLinkModal({initialMode = 'search', onClose, onLinked, taskTitle}: {initialMode?: 'create' | 'search'; onClose: () => void; onLinked: (page: {_id: string; title: string}) => void; taskTitle: string}) {
+  const [query, setQuery] = useState(initialMode === 'create' ? taskTitle : '');
+  const [found, setFound] = useState<{notes: Found[]; words: string} | null>(null);
+  const [recents] = useState<Found[]>(() => readRecents().map(({categoryName, id, sectionName, title}) => ({id, title, where: sectionName || categoryName})));
+  // The row for a new note comes last
+  const [active, setActive] = useState(initialMode === 'create' ? Infinity : 0);
+  const [isCreating, setIsCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  const words = query.trim();
+  const isTyped = words.length > 1;
+  const isWaiting = isTyped && found?.words !== words;
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
-  useEffect(() => {
-    const q = query.trim();
-    if (q.length < 2) {
-      setResults([]);
-      setSearching(false);
-      return;
-    }
-    setSearching(true);
+    if (!isTyped) return;
+    let isGone = false;
     const timer = setTimeout(() => {
       notesApi
-        .searchByTitle(q)
-        .then(setResults)
-        .catch(() => setResults([]))
-        .finally(() => setSearching(false));
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [query]);
+        .searchByTitle(words)
+        .then(pages => {
+          if (isGone) return;
+          setError(null);
+          setFound({notes: pages.map(p => ({id: p._id, title: p.title || 'Untitled', where: p.sectionId && typeof p.sectionId === 'object' ? p.sectionId.name : undefined})), words});
+        })
+        .catch(() => {
+          if (isGone) return;
+          setError('Search isn’t answering. Check your connection and try again.');
+          setFound({notes: [], words});
+        });
+    }, 200);
+    return () => {
+      isGone = true;
+      clearTimeout(timer);
+    };
+  }, [isTyped, words]);
 
-  const createAndLink = async () => {
-    const title = newTitle.trim() || 'Untitled';
-    setCreating(true);
+  const notes = isTyped ? found?.notes || [] : recents.filter(note => note.title.toLowerCase().includes(words.toLowerCase()));
+  const at = Math.min(active, notes.length);
+  const newName = words || taskTitle.trim() || 'Untitled';
+
+  const create = async () => {
+    if (isCreating) return;
+    setIsCreating(true);
     setError(null);
     try {
-      const page = await notesApi.createPage(title);
+      const page = await notesApi.createPage(newName);
       onLinked({_id: page._id, title: page.title});
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not create note.');
-    } finally {
-      setCreating(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The note couldn’t be made. Try again.');
+      setIsCreating(false);
     }
   };
+  const choose = (i: number) => (notes[i] ? onLinked({_id: notes[i].id, title: notes[i].title}) : void create());
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const next = (at + (e.key === 'ArrowDown' ? 1 : -1) + notes.length + 1) % (notes.length + 1);
+      setActive(next);
+      list.current?.querySelector(`[data-index="${next}"]`)?.scrollIntoView({block: 'nearest'});
+    } else if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+    // The results may still be on their way: don't start a note by accident
+    else if (!isWaiting || active === Infinity) choose(at);
+    e.preventDefault();
+  };
+  const row = (i: number) => ({'aria-selected': i === at, className: styles.row, 'data-index': i, id: `${listId}-${i}`, onClick: () => choose(i), onPointerMove: () => i !== at && setActive(i), role: 'option', tabIndex: -1, type: 'button' as const});
 
   return (
-    <div
-      className="fixed inset-0 z-[230] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]"
-      onMouseDown={e => e.target === e.currentTarget && onClose()}>
-      <div className="flex w-full max-w-md flex-col overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700">
-        {/* Header */}
-        <div className="flex shrink-0 items-center justify-between border-b border-slate-100 bg-gradient-to-r from-indigo-50 to-sky-50 px-5 py-4 dark:border-slate-700 dark:from-indigo-500/10 dark:to-sky-500/10">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-sky-500 text-white shadow-sm">
-              <FileText className="h-4 w-4" />
-            </span>
-            <h2 className="text-[15px] font-bold text-slate-800 dark:text-white">Link a note</h2>
-          </div>
-          <button
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-white/60 hover:text-slate-600 dark:hover:bg-slate-700"
-            onClick={onClose}>
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        {/* Mode tabs */}
-        <div className="flex shrink-0 gap-1 border-b border-slate-100 px-5 pt-3 dark:border-slate-700">
-          {(
-            [
-              {key: 'search', label: 'Link existing'},
-              {key: 'create', label: 'Create new'},
-            ] as const
-          ).map(t => (
-            <button
-              className={`rounded-t-lg px-3 py-2 text-[12.5px] font-semibold transition-colors ${
-                mode === t.key
-                  ? 'border-b-2 border-indigo-500 text-indigo-600 dark:text-indigo-300'
-                  : 'text-slate-400 hover:text-slate-600'
-              }`}
-              key={t.key}
-              onClick={() => setMode(t.key)}>
-              {t.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="max-h-[60vh] overflow-y-auto p-5">
-          {mode === 'search' ? (
-            <div>
-              <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus-within:border-indigo-400 dark:border-slate-600 dark:bg-slate-700/40">
-                <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                <input
-                  autoFocus
-                  className="w-full bg-transparent text-[13px] text-slate-700 outline-none placeholder:text-slate-300 dark:text-white"
-                  onChange={e => setQuery(e.target.value)}
-                  placeholder="Search note titles…"
-                  value={query}
-                />
-                {searching && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-slate-400" />}
-              </div>
-
-              <div className="mt-3 space-y-1">
-                {query.trim().length < 2 && (
-                  <p className="px-1 py-3 text-center text-[12px] text-slate-400">
-                    Type at least 2 characters to search.
-                  </p>
-                )}
-                {query.trim().length >= 2 && !searching && results.length === 0 && (
-                  <p className="px-1 py-3 text-center text-[12px] text-slate-400">No notes match “{query.trim()}”.</p>
-                )}
-                {results.map(page => {
-                  const section = page.sectionId && typeof page.sectionId === 'object' ? page.sectionId.name : null;
-                  return (
-                    <button
-                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-indigo-50 dark:hover:bg-indigo-500/10"
-                      key={page._id}
-                      onClick={() => onLinked({_id: page._id, title: page.title})}>
-                      <FileText className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
-                      <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-slate-700 dark:text-white">
-                        {page.title}
-                      </span>
-                      {section && <span className="shrink-0 text-[11px] text-slate-400">{section}</span>}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ) : (
-            <div>
-              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Note title</label>
-              <input
-                autoFocus
-                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-[13px] font-medium text-slate-700 outline-none focus:border-indigo-400 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
-                onChange={e => setNewTitle(e.target.value)}
-                onKeyDown={e => e.key === 'Enter' && createAndLink()}
-                placeholder="Note title"
-                value={newTitle}
-              />
-              <p className="mt-2 text-[11.5px] text-slate-400">Filed into your “Tasks” notebook.</p>
-              {error && <p className="mt-2 text-[12px] font-medium text-rose-600">{error}</p>}
-              <button
-                className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 px-4 py-2.5 text-[12.5px] font-bold text-white shadow-md transition-all hover:shadow-lg disabled:opacity-40"
-                disabled={creating}
-                onClick={createAndLink}>
-                {creating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
-                Create & link
-              </button>
-            </div>
-          )}
-        </div>
+    <Window Icon={FileText} height="440px" isBusy={isCreating} label="Link a note" onClose={onClose} title="Link a note" width="460px">
+      <div className={styles.search}>
+        <Search />
+        <input
+          aria-activedescendant={`${listId}-${at}`}
+          aria-autocomplete="list"
+          aria-controls={listId}
+          aria-expanded
+          aria-label="Find a note, or name a new one"
+          autoComplete="off"
+          autoFocus
+          className={ui.field}
+          onChange={e => {
+            setQuery(e.target.value);
+            setActive(0);
+          }}
+          onFocus={e => e.target.select()}
+          onKeyDown={onKeyDown}
+          placeholder="Find a note, or name a new one"
+          role="combobox"
+          type="text"
+          value={query}
+        />
       </div>
-    </div>
+      <div className={styles.list} id={listId} ref={list} role="listbox">
+        {!isTyped && notes.length > 0 && <h3>Opened recently</h3>}
+        {notes.map((note, i) => (
+          <button key={note.id} {...row(i)}>
+            <FileText />
+            <span>{note.title}</span>
+            {note.where && <small>{note.where}</small>}
+          </button>
+        ))}
+        {!notes.length && <p>{isWaiting ? 'Searching…' : isTyped && !error ? `No note is called “${words}”.` : 'Type part of a note’s name.'}</p>}
+      </div>
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
+      <div className={styles.new}>
+        <button {...row(notes.length)} disabled={isCreating}>
+          <FilePlus2 />
+          <span>{isCreating ? 'Making the note…' : `New note “${newName}”`}</span>
+          <small>in Tasks</small>
+        </button>
+      </div>
+    </Window>
   );
 }

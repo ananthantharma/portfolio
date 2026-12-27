@@ -51,6 +51,7 @@ const toDay = (date?: string) => {
 export function TaskEditor({
   defaults,
   draftKey,
+  hasHeading = true,
   note,
   onClose,
   onCreated,
@@ -59,6 +60,8 @@ export function TaskEditor({
 }: {
   defaults?: Partial<Task>;
   draftKey?: string;
+  /** Off where the window around the form has a heading of its own */
+  hasHeading?: boolean;
   note?: NoteContext;
   onClose: () => void;
   onCreated?: (task: Task) => void;
@@ -184,19 +187,21 @@ export function TaskEditor({
   };
   const statusText = progress || (isPending ? 'Saving…' : isDirty ? 'Unsaved changes' : isSaved ? 'All changes saved' : task ? 'Up to date' : 'Not created yet');
   const editButton = (label: string, list: 'staff' | 'category' | 'group') => (
-    <button aria-label={label} className={styles.edit} onClick={() => setListEditor(list)} title={label} type="button">
+    <button aria-label={label} className={styles.edit} data-tip={label} onClick={() => setListEditor(list)} type="button">
       <Pencil size={13} />
     </button>
   );
 
   return (
     <div className={styles.form} data-task-editor data-variant={variant}>
-      <div className={styles.heading}>
-        <span>{task ? 'Task details' : 'New task'}</span>
-        <button aria-label="Close task details" className={`${ui.iconBtn}`} onClick={onClose} title="Close" type="button">
-          <X />
-        </button>
-      </div>
+      {hasHeading && (
+        <div className={styles.heading}>
+          <span>{task ? 'Task details' : 'New task'}</span>
+          <button aria-label="Close task details" className={ui.iconBtn} data-tip="Close" onClick={onClose} type="button">
+            <X />
+          </button>
+        </div>
+      )}
       <form
         onKeyDown={e => {
           // Ctrl/⌘+Enter saves from anywhere in the form
@@ -212,12 +217,12 @@ export function TaskEditor({
               <label className={styles.srOnly} htmlFor={`${prefix}-title`}>
                 Task name
               </label>
-              <textarea autoFocus={!task} className={styles.title} id={`${prefix}-title`} onChange={e => change({title: e.target.value})} placeholder="What needs to happen?" required rows={2} value={value.title || ''} />
+              <AutoGrowText autoFocus={!task} className={styles.title} id={`${prefix}-title`} onChange={e => change({title: oneLine(e.target.value)})} placeholder="What needs to happen?" required value={value.title || ''} />
             </>
           )}
 
           <div className={styles.props}>
-            <div className={styles.prop}>
+            <div className={styles.prop} data-prop="status">
               <span id={`${prefix}-status`}>Status</span>
               <div aria-labelledby={`${prefix}-status`} className={styles.seg} role="radiogroup">
                 {STATUS_OPTIONS.map(option => (
@@ -227,7 +232,7 @@ export function TaskEditor({
                 ))}
               </div>
             </div>
-            <div className={styles.prop}>
+            <div className={styles.prop} data-prop="priority">
               <span id={`${prefix}-priority`}>Priority</span>
               <div aria-labelledby={`${prefix}-priority`} className={styles.pills} role="radiogroup">
                 {(['None', 'Low', 'Medium', 'High'] as const).map(level => (
@@ -238,7 +243,7 @@ export function TaskEditor({
                 ))}
               </div>
             </div>
-            <div className={styles.prop}>
+            <div className={styles.prop} data-prop="due">
               <label htmlFor={`${prefix}-due`}>Due</label>
               <div className={styles.due}>
                 <input id={`${prefix}-due`} onChange={e => change({dueDate: e.target.value ? new Date(`${e.target.value}T17:00:00`).toISOString() : ''})} type="date" value={dueDay} />
@@ -256,7 +261,7 @@ export function TaskEditor({
                 </div>
               </div>
             </div>
-            <div className={styles.prop}>
+            <div className={styles.prop} data-prop="category">
               <label htmlFor={`${prefix}-bucket`}>Category</label>
               <div className={styles.inline}>
                 <select id={`${prefix}-bucket`} onChange={e => (e.target.value === '__edit' ? setListEditor('category') : change({bucket: e.target.value as TaskBucket}))} value={bucketOf(value)}>
@@ -271,8 +276,8 @@ export function TaskEditor({
                 {editButton('Edit the categories', 'category')}
               </div>
             </div>
-            <div className={styles.prop}>
-              <label htmlFor={`${prefix}-links`}>Vendor, project or person</label>
+            <div className={styles.prop} data-prop="links">
+              <label htmlFor={`${prefix}-links`}>Linked to</label>
               <LinkPicker
                 extras={extraLinksOf(value)}
                 id={`${prefix}-links`}
@@ -281,7 +286,7 @@ export function TaskEditor({
               />
             </div>
             {!vendorIdOf(value) && (
-              <div className={styles.prop}>
+              <div className={styles.prop} data-prop="group">
                 <label htmlFor={`${prefix}-group`}>My group</label>
                 <div className={styles.inline}>
                   <select id={`${prefix}-group`} onChange={e => (e.target.value === '__edit' ? setListEditor('group') : change({taskGroupId: e.target.value || null}))} value={value.taskGroupId || ''}>
@@ -298,7 +303,7 @@ export function TaskEditor({
                 </div>
               </div>
             )}
-            <div className={styles.prop}>
+            <div className={styles.prop} data-prop="assignee">
               <label htmlFor={`${prefix}-assignee`}>Assigned to</label>
               <div className={styles.inline}>
                 <PersonPicker id={`${prefix}-assignee`} onChange={person => change({assignedTo: person})} onEditList={() => setListEditor('staff')} value={value.assignedTo} />
@@ -314,7 +319,7 @@ export function TaskEditor({
                       <FileText size={14} />
                       <span>{linkedTitle || 'Open note'}</span>
                     </button>
-                    <button aria-label="Unlink note" className={styles.edit} onClick={() => change({sourcePageId: null})} title="Unlink note" type="button">
+                    <button aria-label="Unlink note" className={styles.edit} data-tip="Unlink note" onClick={() => change({sourcePageId: null})} type="button">
                       <X size={14} />
                     </button>
                   </>
@@ -348,7 +353,7 @@ export function TaskEditor({
             </div>
           </div>
 
-          <div className={styles.section}>
+          <div className={styles.section} data-prop="steps">
             <div className={styles.steps}>
               <span>Checklist</span>
               {steps.length > 0 && (

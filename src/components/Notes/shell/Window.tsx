@@ -1,0 +1,206 @@
+'use client';
+/* eslint-disable react-memo/require-memo, react-memo/require-usememo -- a frame; what is in it decides when to draw */
+import {Maximize2, Minimize2, X} from 'lucide-react';
+import React, {createContext, useCallback, useContext, useEffect, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
+
+import {Feedback} from './feedback';
+import type {IconType} from './Menu';
+import Tooltips from './Tooltips';
+import ui from './ui.module.css';
+import styles from './Window.module.css';
+
+/** The windows that are open, the top one last. Keys belong to the top one. */
+const stack: symbol[] = [];
+const TopContext = createContext<() => boolean>(() => !stack.length);
+/** Whether nothing lies over the window (or page) this is part of: only then do its shortcuts work. */
+export const useIsOnTop = () => useContext(TopContext);
+
+const FIELDS = 'input, textarea, select, [contenteditable="true"]';
+const REACHABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+const hasText = (field: Element) => ('value' in field ? !!(field as HTMLInputElement).value : !!field.textContent?.trim());
+
+function readMax(key?: string) {
+  try {
+    return !!key && localStorage.getItem(key) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export interface FrameControls {
+  close: () => void;
+  isMax: boolean;
+  toggleMax: () => void;
+}
+
+/** Moving a window by its heading. The heading always stays within reach. */
+function useMoving(box: React.RefObject<HTMLElement>, isMax: boolean) {
+  const at = useRef({x: 0, y: 0});
+  const from = useRef<{home: {left: number; top: number}; width: number; x: number; y: number} | null>(null);
+  const stop = () => {
+    from.current = null;
+  };
+  return {
+    onPointerCancel: stop,
+    onPointerDown(e: React.PointerEvent) {
+      if (isMax || e.button !== 0 || !box.current || (e.target instanceof Element && e.target.closest('button, a, input'))) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      const {left, top, width} = box.current.getBoundingClientRect();
+      from.current = {home: {left: left - at.current.x, top: top - at.current.y}, width, x: e.clientX - at.current.x, y: e.clientY - at.current.y};
+    },
+    onPointerMove(e: React.PointerEvent) {
+      const start = from.current;
+      if (!start || !box.current) return;
+      const within = (value: number, least: number, most: number) => Math.min(most, Math.max(least, value));
+      at.current = {
+        x: within(e.clientX - start.x, 120 - start.width - start.home.left, window.innerWidth - 120 - start.home.left),
+        y: within(e.clientY - start.y, -start.home.top, window.innerHeight - 48 - start.home.top),
+      };
+      box.current.style.translate = `${at.current.x}px ${at.current.y}px`;
+    },
+    onPointerUp: stop,
+  };
+}
+
+interface Props {
+  /** Buttons beside the title */
+  actions?: React.ReactNode;
+  children: React.ReactNode | ((frame: FrameControls) => React.ReactNode);
+  className?: string;
+  /** Any CSS length; left out, the window is as high as what is in it */
+  height?: string;
+  Icon?: IconType;
+  /** Lies beside the page instead of in front of it: move it by its heading, and go on using the page */
+  isFree?: boolean;
+  /** While something is running, Esc and a click beside the window don't close it */
+  isBusy?: boolean;
+  label: string;
+  /** Offers full size, and remembers it under this name */
+  maxKey?: string;
+  onClose: () => void;
+  subtitle?: React.ReactNode;
+  /** Left out: what is in the window draws its own heading */
+  title?: React.ReactNode;
+  width?: string;
+}
+
+/**
+ * The frame of every pop-up window: a heading with its buttons, and the content. Esc closes the
+ * top one (in a field with text in it, Esc first leaves the field). It fills the screen on a phone.
+ */
+export default function Window({actions, children, className = '', height, Icon, isBusy = false, isFree = false, label, maxKey, onClose, subtitle, title, width = '560px'}: Props) {
+  const box = useRef<HTMLDivElement>(null);
+  const [me] = useState(() => Symbol(label));
+  const [isMax, setIsMax] = useState(() => readMax(maxKey));
+  const isOnTop = useCallback(() => (isFree ? !stack.length : stack[stack.length - 1] === me), [isFree, me]);
+  const latest = useRef({isBusy, onClose});
+  latest.current = {isBusy, onClose};
+  const close = useCallback(() => {
+    if (!latest.current.isBusy) latest.current.onClose();
+  }, []);
+
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    const el = box.current;
+    if (!isFree) stack.push(me);
+    if (!el?.contains(opener)) el?.focus({preventScroll: true});
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || !isOnTop()) return;
+      const from = e.target instanceof Element ? e.target : null;
+      if (isFree && !el?.contains(from)) return;
+      // A question in front of this window has its own Esc
+      if (from?.closest('dialog')) return;
+      const field = from?.closest<HTMLElement>(FIELDS);
+      if (field && hasText(field)) return el?.focus({preventScroll: true});
+      close();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      if (!isFree) stack.splice(stack.indexOf(me), 1);
+      // The keyboard goes back to where it was, unless something else took it
+      if (opener?.isConnected && (document.activeElement === document.body || el?.contains(document.activeElement))) opener.focus({preventScroll: true});
+    };
+  }, [close, isFree, isOnTop, me]);
+
+  const toggleMax = useCallback(() => {
+    setIsMax(now => {
+      try {
+        if (maxKey) localStorage.setItem(maxKey, String(!now));
+      } catch {
+        // storage unavailable
+      }
+      return !now;
+    });
+  }, [maxKey]);
+
+  const moving = useMoving(box, isMax);
+  // Tab stays inside the window
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== 'Tab' || e.defaultPrevented || !(e.target instanceof Node) || !box.current?.contains(e.target)) return;
+    const all = Array.from(box.current.querySelectorAll<HTMLElement>(REACHABLE)).filter(el => el.getClientRects().length);
+    const edge = e.shiftKey ? all[0] : all[all.length - 1];
+    if (!edge || (document.activeElement !== edge && document.activeElement !== box.current)) return;
+    if (document.activeElement === box.current && !e.shiftKey) return;
+    e.preventDefault();
+    (e.shiftKey ? all[all.length - 1] : all[0]).focus();
+  };
+
+  return createPortal(
+    <TopContext.Provider value={isOnTop}>
+      <div
+        className={styles.shade}
+        data-free={isFree}
+        onMouseDown={e => {
+          if (e.target === e.currentTarget) close();
+        }}>
+        <div
+          aria-label={label}
+          aria-modal={!isFree}
+          className={`${styles.window} ${className}`}
+          data-fit={!height}
+          data-max={isMax}
+          onKeyDown={isFree ? undefined : onKeyDown}
+          ref={box}
+          role="dialog"
+          style={{['--w' as string]: width, ['--h' as string]: height || 'auto'}}
+          tabIndex={-1}>
+          {title !== undefined && (
+            <header className={styles.head} onDoubleClick={isFree && maxKey ? e => !(e.target as Element).closest('button') && toggleMax() : undefined} {...(isFree ? moving : {})}>
+              {Icon && <Icon className={styles.icon} />}
+              <div>
+                <h2>{title}</h2>
+                {subtitle && <p>{subtitle}</p>}
+              </div>
+              {actions}
+              {maxKey && <MaxButton isMax={isMax} onToggle={toggleMax} />}
+              <CloseButton onClose={close} />
+            </header>
+          )}
+          {typeof children === 'function' ? children({close, isMax, toggleMax}) : children}
+        </div>
+      </div>
+      <Tooltips />
+      <Feedback />
+    </TopContext.Provider>,
+    document.body,
+  );
+}
+
+export function MaxButton({isMax, onToggle}: {isMax: boolean; onToggle: () => void}) {
+  const label = isMax ? 'Smaller window' : 'Full size';
+  return (
+    <button aria-label={label} className={`${ui.iconBtn} ${styles.max}`} data-tip={label} onClick={onToggle} type="button">
+      {isMax ? <Minimize2 /> : <Maximize2 />}
+    </button>
+  );
+}
+
+export function CloseButton({onClose}: {onClose: () => void}) {
+  return (
+    <button aria-label="Close" className={ui.iconBtn} data-tip="Close" data-tip-keys="Esc" onClick={onClose} type="button">
+      <X />
+    </button>
+  );
+}

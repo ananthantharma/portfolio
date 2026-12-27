@@ -38,6 +38,15 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   return body.data as T;
 }
 
+/** The text on a task's page. Saving answers with the HTTP status (`leaving`: also while the page closes, if it is short enough). */
+export const pageApi = {
+  load: (id: string) => request<{content: string}>(`/api/todos/${id}/page`).then(page => page.content || ''),
+  save: (id: string, content: string, leaving = false) => {
+    const body = JSON.stringify({content});
+    return fetch(`/api/todos/${id}/page`, {body, headers: {'Content-Type': 'application/json'}, keepalive: leaving && new Blob([body]).size < 60_000, method: 'PUT'}).then(res => res.status);
+  },
+};
+
 export const api = {
   list: () => request<Task[]>('/api/todos'),
   /** The task list plus how many completed tasks older than the window were left out. */
@@ -57,6 +66,18 @@ export const api = {
     publish({type: 'upsert', task});
     return task;
   }),
+  /** Saves a change and shows it at once, before the server answers; if saving fails, the task goes back. */
+  change: async (task: Task, patch: Record<string, unknown>) => {
+    const now = new Date().toISOString();
+    const isDone = patch.status ? patch.status === 'done' : null;
+    publish({type: 'upsert', task: {...task, updatedAt: now, ...(isDone === null ? {} : {completedAt: isDone ? now : null}), ...patch} as Task});
+    try {
+      return await api.update(task._id, patch);
+    } catch (error) {
+      publish({type: 'upsert', task});
+      throw error;
+    }
+  },
   remove: (id: string) => enqueue(id, async () => {
     const result = await request<unknown>(`/api/todos/${id}`, {method: 'DELETE'});
     publish({type: 'remove', id});

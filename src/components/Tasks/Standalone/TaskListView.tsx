@@ -26,9 +26,10 @@ import {
 } from 'lucide-react';
 import React, {useState} from 'react';
 
+import {FileUnderButton} from '../FileUnder';
 import {AttachmentChip} from '../TaskAttachments';
 import TaskChecklist from '../TaskChecklist';
-import {CopySubjectButton, initialsOf, LinkVendorButton} from '../TaskExtras';
+import {CopySubjectButton, initialsOf} from '../TaskExtras';
 import {ColorButton, tintStyle} from '../TaskRow';
 import {
   bucketOf,
@@ -484,7 +485,7 @@ export default function TaskListView({
               )}
               {showLink ? (
                 <span className="max-w-[200px]">
-                  <LinkVendorButton
+                  <FileUnderButton
                     className={`flex max-w-full items-center gap-1 truncate rounded-full border px-2 py-[1px] text-[11px] font-medium transition ${
                       linkMeta
                         ? 'border-slate-200 bg-white/80 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800/80'
@@ -501,12 +502,12 @@ export default function TaskListView({
                         <Plus className="h-2.5 w-2.5" /> Link
                       </>
                     )}
-                  </LinkVendorButton>
+                  </FileUnderButton>
                 </span>
               ) : (
                 !vendorIdOf(t) && (
                   <span className="opacity-0 transition group-hover:opacity-100">
-                    <LinkVendorButton task={t} />
+                    <FileUnderButton task={t} />
                   </span>
                 )
               )}
@@ -533,7 +534,7 @@ export default function TaskListView({
                   </span>
                 </button>
               )}
-              {(t.estimatedTime || t.actualMinutes) && (
+              {!!(t.estimatedTime || t.actualMinutes) && (
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium tabular-nums text-slate-400 dark:text-slate-500">
                   <Clock className="h-3 w-3" />
                   {t.estimatedTime ? formatMinutes(t.estimatedTime) : ''}

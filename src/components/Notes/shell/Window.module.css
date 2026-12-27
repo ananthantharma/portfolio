@@ -1,0 +1,128 @@
+/* The frame of a pop-up window */
+.shade {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  display: grid;
+  padding: 16px;
+  background: var(--n-backdrop);
+  animation: fade 0.16s ease-out;
+  place-items: center;
+}
+.window {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(var(--w), 100%);
+  height: min(var(--h), 100%);
+  max-height: calc(100dvh - 32px);
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--n-surface);
+  box-shadow: var(--n-shadow-dialog);
+  color: var(--n-text);
+  font-size: 13px;
+  line-height: 1.45;
+  outline: none;
+  animation: window 0.2s var(--n-ease);
+}
+.window[data-fit='true'] {
+  height: auto;
+}
+.window[data-max='true'] {
+  width: 100%;
+  height: calc(100dvh - 32px);
+  translate: none !important;
+}
+/* Beside the page: no shade, and the page behind it still takes clicks */
+.shade[data-free='true'] {
+  background: none;
+  pointer-events: none;
+  animation: none;
+}
+.shade[data-free='true'] > .window {
+  pointer-events: auto;
+}
+.shade[data-free='true'] .head {
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+.shade[data-free='true'] .window[data-max='true'] .head {
+  cursor: default;
+}
+.head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  min-height: 52px;
+  padding: 8px 10px 8px 18px;
+  border-bottom: 1px solid var(--n-line);
+}
+.head > div {
+  flex: 1;
+  min-width: 0;
+}
+.head h2 {
+  color: var(--n-ink);
+  font-size: 15px;
+  font-weight: 620;
+  letter-spacing: -0.012em;
+  line-height: 1.3;
+}
+.head p {
+  color: var(--n-muted);
+  font-size: 12.5px;
+  text-wrap: pretty;
+}
+.icon {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
+  color: var(--n-accent);
+}
+@keyframes window {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (max-width: 600px) {
+  .shade {
+    padding: 0;
+  }
+  .window,
+  .window[data-max='true'],
+  .window[data-fit='true'] {
+    width: 100%;
+    height: 100dvh;
+    max-height: none;
+    padding-top: env(safe-area-inset-top);
+    border-radius: 0;
+    translate: none !important;
+  }
+  .max {
+    display: none;
+  }
+  .head {
+    padding: 6px 6px 6px 16px;
+  }
+  .head button {
+    width: 40px;
+    height: 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shade,
+  .window {
+    animation: none;
+  }
+}

@@ -3,9 +3,8 @@
 
 // Shared bits for every task card: neon glow toggles, the vendor pill, and the vendor picker.
 
-import {Building2, Check, Copy, Droplet, Flame, FolderKanban, Leaf, Plus, Tag, UserRound, X} from 'lucide-react';
+import {Building2, Check, Copy, Droplet, Flame, FolderKanban, Leaf, UserRound} from 'lucide-react';
 import React, {useContext, useEffect, useMemo, useState} from 'react';
-import {createPortal} from 'react-dom';
 
 import {api, notifyTasksChanged} from './api';
 import styles from './TaskExtras.module.css';
@@ -82,7 +81,7 @@ export function GlowToggles({task, size = 13}: {task: Task; size?: number}) {
   );
 }
 
-async function copyToClipboard(text: string) {
+export async function copyToClipboard(text: string) {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
@@ -473,170 +472,5 @@ export function VendorSelect({
         ),
       )}
     </select>
-  );
-}
-
-/** Dashed "+ Group" pill on unlinked tasks: put it under a project, a vendor, or one of your own groups. */
-/** Opens the picker for what a task belongs to. `children`/`className` replace the default "+ Group" pill. */
-export function LinkVendorButton({task, children, className}: {task: Task; children?: React.ReactNode; className?: string}) {
-  const vendors = useVendorOptions();
-  const taskGroups = useTaskGroups();
-  const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [pos, setPos] = useState<{top: number; left: number} | null>(null);
-  const buttonRef = React.useRef<HTMLButtonElement>(null);
-  const panelRef = React.useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (!panelRef.current?.contains(t) && !buttonRef.current?.contains(t)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-
-  const q = query.trim().toLowerCase();
-  const matches = (vendors || []).filter(v => !q || v.name.toLowerCase().includes(q));
-  const groups: [string, VendorOption[]][] = [
-    ['Projects', matches.filter(v => v.kind === 'project')],
-    ['Vendors', matches.filter(v => v.kind === 'vendor')],
-    ['People', matches.filter(v => v.kind === 'person')],
-  ];
-
-  const groupMatches = (taskGroups || []).filter(g => !q || g.name.toLowerCase().includes(q));
-  const exactGroup = (taskGroups || []).some(g => g.name.toLowerCase() === q);
-  const currentGroup = (taskGroups || []).find(g => g._id === task.taskGroupId);
-  const currentLink = vendorOf(task);
-
-  const save = async (patch: Record<string, unknown>) => {
-    setSaving(true);
-    setError(null);
-    try {
-      await api.update(task._id, patch);
-      setOpen(false);
-      setQuery('');
-    } catch {
-      setError('Not saved. Try again.');
-    } finally {
-      setSaving(false);
-    }
-  };
-  const pick = (v: VendorOption) => save({vendorSectionId: v._id, taskGroupId: null});
-  const pickGroup = (id: string | null) => save({taskGroupId: id});
-  const createGroup = async () => {
-    setSaving(true);
-    setError(null);
-    try {
-      const group = await taskGroupsApi.create(query.trim());
-      await api.update(task._id, {taskGroupId: group._id});
-      setOpen(false);
-      setQuery('');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not create the group.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <>
-      <button
-        className={className ?? styles.linkPill}
-        onClick={e => {
-          e.stopPropagation();
-          const r = buttonRef.current?.getBoundingClientRect();
-          if (r) setPos({top: Math.min(r.bottom + 4, window.innerHeight - 330), left: Math.max(8, Math.min(r.left, window.innerWidth - 268))});
-          setOpen(v => !v);
-        }}
-        ref={buttonRef}
-        title={currentLink ? `Linked to ${currentLink.name}. Click to change.` : 'Put this task under a project, a vendor, a person, or your own group'}
-        type="button">
-        {children ?? '+ Group'}
-      </button>
-      {open &&
-        pos &&
-        createPortal(
-          <div className={styles.linkPanel} onClick={e => e.stopPropagation()} ref={panelRef} style={{top: pos.top, left: pos.left}}>
-            <input
-              aria-label="Find or create a group"
-              autoFocus
-              onChange={e => setQuery(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === 'Enter' && q && !exactGroup && !saving) void createGroup();
-              }}
-              placeholder="Find a project, vendor, person or group"
-              value={query}
-            />
-            {error && (
-              <p className={styles.linkError} role="alert">
-                {error}
-              </p>
-            )}
-            <div className={styles.linkList}>
-              {q && !exactGroup && (
-                <button className={styles.linkCreate} disabled={saving} onClick={() => void createGroup()} type="button">
-                  <Plus size={13} /> <span>Create group “{query.trim()}”</span>
-                </button>
-              )}
-              {currentLink && !q && (
-                <button disabled={saving} onClick={() => void save({vendorSectionId: null})} type="button">
-                  <X size={13} /> <span>Unlink from {currentLink.name}</span>
-                </button>
-              )}
-              {currentGroup && !q && (
-                <button disabled={saving} onClick={() => void pickGroup(null)} type="button">
-                  <X size={13} /> <span>Take out of {currentGroup.name}</span>
-                </button>
-              )}
-              {groupMatches.length > 0 && (
-                <>
-                  <div className={styles.linkGroup}>My groups</div>
-                  {groupMatches.map(g => (
-                    <button
-                      aria-pressed={g._id === task.taskGroupId}
-                      className={styles.linkMine}
-                      disabled={saving}
-                      key={g._id}
-                      onClick={() => void pickGroup(g._id)}
-                      type="button">
-                      <Tag size={13} /> <span>{g.name}</span>
-                    </button>
-                  ))}
-                </>
-              )}
-              {vendors === null && <p className={styles.linkEmpty}>Loading…</p>}
-              {vendors !== null && !matches.length && !groupMatches.length && !q && (
-                <p className={styles.linkEmpty}>Type a name to create your first group.</p>
-              )}
-              {groups.map(([label, list]) =>
-                list.length ? (
-                  <React.Fragment key={label}>
-                    <div className={styles.linkGroup}>{label}</div>
-                    {list.map(v => {
-                      const Icon = linkIcon(v.kind);
-                      return (
-                        <button disabled={saving} key={v._id} onClick={() => pick(v)} type="button">
-                          <Icon size={13} /> <span>{v.name}</span>
-                          <small>{v.notebook}</small>
-                        </button>
-                      );
-                    })}
-                  </React.Fragment>
-                ) : null,
-              )}
-            </div>
-          </div>,
-          document.body,
-        )}
-    </>
   );
 }

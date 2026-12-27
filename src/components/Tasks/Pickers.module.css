@@ -1,0 +1,320 @@
+/* Type-to-find fields: what a task is linked to, and who it's assigned to */
+.box {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 4px;
+  min-height: 30px;
+  padding: 2px 28px 2px 3px;
+  border: 1px solid var(--n-line);
+  border-radius: 8px;
+  background: var(--n-surface);
+  cursor: text;
+  transition:
+    border-color 0.14s var(--n-ease),
+    box-shadow 0.14s var(--n-ease);
+}
+.field:hover {
+  border-color: var(--n-line-strong);
+}
+.field:focus-within {
+  border-color: var(--n-accent);
+  box-shadow: 0 0 0 3px rgba(44, 95, 67, 0.14);
+}
+.field > .hint {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  margin-left: 6px;
+  color: var(--n-faint);
+}
+.input {
+  flex: 1 1 64px;
+  width: 0;
+  min-width: 64px;
+  height: 24px;
+  padding: 0 5px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--n-ink);
+  font-size: 13px;
+  outline: none;
+}
+.input:focus {
+  box-shadow: none;
+}
+.input::placeholder {
+  color: var(--n-faint);
+  opacity: 1;
+}
+/* Someone is chosen: the name stands where the typing would */
+.input[data-idle='true'] {
+  flex: 0 0 1px;
+  min-width: 0;
+  padding: 0;
+  opacity: 0;
+}
+
+/* The buttons stay in the corner, however many lines the links take */
+.ends {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: flex;
+}
+.ends button {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--n-faint);
+  place-items: center;
+}
+.ends button:hover {
+  background: var(--n-hover);
+  color: var(--n-ink);
+}
+.ends svg {
+  width: 14px;
+  height: 14px;
+}
+.arrow svg {
+  transition: rotate 0.16s var(--n-ease);
+}
+.arrow[data-open='true'] svg {
+  rotate: 180deg;
+}
+
+/* ── What is chosen ───────────────────────────────────────────────────────── */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  height: 24px;
+  padding: 0 2px 0 7px;
+  border-radius: 6px;
+  background: var(--n-hover);
+  color: var(--n-text);
+  font-size: 12.5px;
+}
+.chip[data-main='true'] {
+  background: var(--n-active);
+  color: var(--n-active-ink);
+  font-weight: 550;
+}
+.chip > svg {
+  flex-shrink: 0;
+  width: 13px;
+  height: 13px;
+}
+.chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chip > em {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  font-style: normal;
+  font-weight: 500;
+  opacity: 0.85;
+}
+.chip button {
+  display: grid;
+  flex-shrink: 0;
+  width: 19px;
+  height: 20px;
+  border-radius: 5px;
+  color: inherit;
+  place-items: center;
+}
+.chip button:hover {
+  background: var(--n-press);
+  color: var(--n-ink);
+}
+.chip button svg {
+  width: 12px;
+  height: 12px;
+}
+.kind[data-kind='project'] {
+  color: #6a51ad;
+}
+.kind[data-kind='vendor'] {
+  color: #2f6db0;
+}
+.kind[data-kind='person'] {
+  color: #1f7d70;
+}
+.person {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: calc(100% - 24px);
+  padding-left: 2px;
+  color: var(--n-ink);
+}
+.person > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.face {
+  display: grid;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #cfe0d3;
+  color: var(--n-active-ink);
+  font-size: 9.5px;
+  font-style: normal;
+  font-weight: 650;
+  place-items: center;
+}
+
+/* ── The open list ────────────────────────────────────────────────────────── */
+.list {
+  position: fixed;
+  z-index: var(--z-menu);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 11px;
+  background: var(--n-surface);
+  box-shadow: var(--n-shadow-pop);
+  color: var(--n-text);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.options {
+  flex: 1;
+  min-height: 0;
+  padding: 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.options h4 {
+  padding: 8px 8px 4px;
+  color: var(--n-muted);
+  font-size: 12px;
+  font-weight: 550;
+}
+.options h4:first-child {
+  padding-top: 4px;
+}
+.options > p {
+  padding: 8px;
+  color: var(--n-muted);
+}
+.option,
+.foot button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  color: var(--n-text);
+  text-align: left;
+}
+.option[aria-selected='true'] {
+  background: var(--n-hover);
+  color: var(--n-ink);
+}
+.option > svg,
+.foot svg {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+}
+.option > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.option small {
+  flex-shrink: 0;
+  max-width: 42%;
+  overflow: hidden;
+  color: var(--n-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.option > .check {
+  color: var(--n-accent);
+}
+.foot {
+  padding: 5px;
+  border-top: 1px solid var(--n-line);
+}
+.foot button {
+  color: var(--n-accent);
+  font-weight: 500;
+}
+.foot button:hover {
+  background: var(--n-hover);
+}
+
+@media (pointer: coarse) {
+  .field {
+    min-height: 42px;
+    padding: 4px 38px 4px 5px;
+  }
+  .input {
+    height: 32px;
+    font-size: 16px;
+  }
+  .ends {
+    top: 4px;
+    right: 3px;
+  }
+  .ends button {
+    width: 32px;
+    height: 34px;
+  }
+  .chip {
+    height: 32px;
+    padding-left: 9px;
+    font-size: 14.5px;
+  }
+  .chip button {
+    width: 32px;
+    height: 32px;
+  }
+  .chip button svg {
+    width: 14px;
+    height: 14px;
+  }
+  .person {
+    font-size: 15px;
+  }
+  .face {
+    width: 24px;
+    height: 24px;
+    font-size: 10.5px;
+  }
+  .list {
+    font-size: 15px;
+  }
+  .option,
+  .foot button {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arrow svg {
+    transition: none;
+  }
+}

@@ -359,33 +359,44 @@ export function parseQuickAdd(input: string): ParsedQuickAdd {
 }
 
 /**
- * The sidebar's quick add: understands "!high / !med / !low", "#tags", and a date at the very end
- * ("… tomorrow", "… fri", "… next week", "… in 3 days"). Words inside the title are left alone.
+ * One typed line: understands "!high / !med / !low", "#tags", and a date at the very end ("… tomorrow",
+ * "… fri", "… next week", "… in 3 days"). Words inside the title are left alone. `hasExtras`: also
+ * "@category" and "~30m", as in the Tasks view (beside a note, "@name" is just part of the title).
  */
-export function parseQuickLine(input: string): {title: string; priority: Task['priority']; dueDate: string | null; tags: string[]} {
-  let priority: Task['priority'] = 'None';
-  const tags: string[] = [];
+export function parseQuickLine(input: string, hasExtras = false): ParsedQuickAdd {
+  const out: ParsedQuickAdd = {category: null, dueDate: null, estimatedTime: null, priority: 'None', tags: [], title: ''};
   let text = ` ${input}`
     .replace(/\s!(high|hi|h|medium|med|m|low|lo|l)\b/i, (_, p: string) => {
-      priority = /^h/i.test(p) ? 'High' : /^m/i.test(p) ? 'Medium' : 'Low';
+      out.priority = /^h/i.test(p) ? 'High' : /^m/i.test(p) ? 'Medium' : 'Low';
       return ' ';
     })
     .replace(/\s#([\w-]+)/g, (_, tag: string) => {
-      tags.push(tag);
+      out.tags.push(tag);
       return ' ';
-    })
-    .trim();
+    });
+  if (hasExtras) {
+    text = text
+      .replace(/\s@([\w-]+)/, (_, name: string) => {
+        out.category = name;
+        return ' ';
+      })
+      .replace(/\s~(?:(\d+)h)?(?:(\d+)m)?\b/i, (all, hours: string, minutes: string) => {
+        out.estimatedTime = Number(hours || 0) * 60 + Number(minutes || 0) || null;
+        return out.estimatedTime ? ' ' : all;
+      });
+  }
+  text = text.trim();
   // The date is looked for last, so it counts before "!high #tag" as well as after it
-  let dueDate: string | null = null;
   const tail = text.match(/(?:\s(?:due|by|on)){0,2}\s(today|tomorrow|tmr|next week|in \d+\s*d(?:ays?)?|in \d+\s*w(?:eeks?)?|sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?)$/i);
   if (tail && tail.index) {
     const parsed = parseQuickAdd(`x ${tail[1]}`);
     if (parsed.dueDate) {
-      dueDate = parsed.dueDate;
+      out.dueDate = parsed.dueDate;
       text = text.slice(0, tail.index);
     }
   }
-  return {title: text.replace(/\s+/g, ' ').trim(), priority, dueDate, tags};
+  out.title = text.replace(/\s+/g, ' ').trim();
+  return out;
 }
 
 // ── Recurrence ────────────────────────────────────────────────────────────────

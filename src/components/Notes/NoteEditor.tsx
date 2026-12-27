@@ -1,7 +1,7 @@
 'use client';
 /* eslint-disable react-memo/require-memo -- the open note; one at a time */
 import {AlertTriangle, Flag, History, MoreHorizontal, Plus} from 'lucide-react';
-import React, {useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
 import type {INotePage} from '@/models/NotePage';
 
@@ -9,13 +9,15 @@ import type {TaskVendor} from '../Tasks/types';
 import styles from './editor/note.module.css';
 import NoteAi from './editor/NoteAi';
 import NoteFiles, {NoteFilesHandle} from './editor/NoteFiles';
-import {NoteTitle, SaveProblem, SaveStatus} from './editor/NoteHeader';
-import {ClashChoice, NoteTab, openNoteStore, SaveBody} from './editor/noteStore';
+import {NoteTitle, SaveProblem} from './editor/NoteHeader';
+import type {ClashChoice, NoteTab} from './editor/noteStore';
 import NoteTabs, {hasTabRow} from './editor/NoteTabs';
 import NoteTasks, {noteIdOf} from './editor/NoteTasks';
+import {useNoteStore} from './editor/useNoteStore';
 import {useOpenTasks} from './openTasks';
 import RichTextEditor, {RichTextEditorProps, RichTextHandle} from './RichTextEditor';
 import type {MenuEntry} from './shell/Menu';
+import SaveStatus from './shell/SaveStatus';
 import ui from './shell/ui.module.css';
 import {useMedia} from './useMedia';
 import type {NotesActions, PageEntry} from './useNotes';
@@ -49,30 +51,13 @@ const readLastTab = (pageId: string) => {
 };
 const findTab = (tabs: NoteTab[], idOrName?: string) => (idOrName ? tabs.find(tab => tab.id === idOrName) || tabs.find(tab => tab.title === idOrName) : undefined);
 
-async function sendNote(pageId: string, body: SaveBody, leaving: boolean) {
-  const res = await fetch(`/api/notes/pages/${pageId}`, {body: JSON.stringify(body), headers: {'Content-Type': 'application/json'}, keepalive: leaving, method: 'PATCH'});
-  const answer = await res.json().catch(() => null);
-  return {data: answer?.data as INotePage | undefined, status: res.status};
-}
-
 /** The open note: its name, tabs and tools, and the text itself. It saves by itself. */
 export default function NoteEditor({actions, around, initialTabId, isAdmin, isFresh, notebookId, onMovePage, page, project, projectKind}: NoteEditorProps) {
   const pageId = String(page._id);
-  const [store] = useState(() => openNoteStore(page, {onSaved: actions.noteSaved, send: (body, leaving) => sendNote(pageId, body, leaving)}));
-  const snapshot = useSyncExternalStore(store.subscribe, store.read, store.read);
-  const {tabs} = snapshot;
   const text = useRef<RichTextHandle>(null);
   const files = useRef<NoteFilesHandle>(null);
-
-  useEffect(() => {
-    store.collect = () => text.current?.flush();
-    store.open();
-    return () => {
-      // The editor hands over its last words while it closes, just before this
-      store.collect = null;
-      void store.close();
-    };
-  }, [store]);
+  const {snapshot, store} = useNoteStore(page, text, actions.noteSaved);
+  const {tabs} = snapshot;
 
   // The note came in again (changed on another device, or read afresh), or only its details changed
   const known = useRef(page.tabs);

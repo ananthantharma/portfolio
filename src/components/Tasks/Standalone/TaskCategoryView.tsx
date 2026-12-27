@@ -39,9 +39,10 @@ import {
 } from 'lucide-react';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 
+import {FileUnderButton} from '../FileUnder';
 import {AttachmentChip} from '../TaskAttachments';
 import TaskChecklist from '../TaskChecklist';
-import {CopySubjectButton, initialsOf, LinkVendorButton} from '../TaskExtras';
+import {CopySubjectButton, initialsOf} from '../TaskExtras';
 import {ColorButton, tintStyle} from '../TaskRow';
 import {
   bucketOf,
@@ -616,18 +617,18 @@ export default function TaskCategoryView({
                 </span>
               )}
               {showLink && linkMeta && (
-                <LinkVendorButton
+                <FileUnderButton
                   className="inline-flex max-w-[150px] items-center gap-1 truncate rounded-full border border-slate-200 bg-white/80 px-1.5 py-[1px] text-[10.5px] font-medium hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800/80"
                   task={t}>
                   <linkMeta.Icon className="h-2.5 w-2.5 shrink-0" style={{color: (TONES[linkMeta.kind] || TONES.none).accent}} />
                   <span className="truncate" style={{color: dark ? '#cbd5e1' : (TONES[linkMeta.kind] || TONES.none).ink}}>
                     {linkMeta.label}
                   </span>
-                </LinkVendorButton>
+                </FileUnderButton>
               )}
               {!showLink && !vendorIdOf(t) && (
                 <span className="hidden group-hover/row:inline-flex">
-                  <LinkVendorButton task={t} />
+                  <FileUnderButton task={t} />
                 </span>
               )}
               {groupBy !== 'person' && t.assignedTo?.name && (
@@ -652,7 +653,7 @@ export default function TaskCategoryView({
                   {sd}/{st}
                 </button>
               )}
-              {(t.estimatedTime || t.actualMinutes) && (
+              {!!(t.estimatedTime || t.actualMinutes) && (
                 <span className="inline-flex items-center gap-0.5 text-[10.5px] font-medium tabular-nums text-slate-400 dark:text-slate-500">
                   <Clock className="h-2.5 w-2.5" />
                   {t.estimatedTime ? formatMinutes(t.estimatedTime) : ''}

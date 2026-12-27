@@ -1,88 +1,73 @@
-/* eslint-disable react-memo/require-memo, react-memo/require-usememo */
 'use client';
-
-import {Check, ClipboardCopy, Loader2, Mail, Maximize2, Minimize2, Plus, Send, Sparkles, Trash2, Users, X} from 'lucide-react';
-import React, {useEffect, useRef, useState} from 'react';
-import {createPortal} from 'react-dom';
+/* eslint-disable react-memo/require-memo, react-memo/require-usememo -- one form in a window of its own */
+import {Check, Copy, Mail, Send, Sparkles} from 'lucide-react';
+import React, {useEffect, useState} from 'react';
 
 import {api} from '../Tasks/api';
-import {StaffListEditor} from '../Tasks/StaffListEditor';
-import {assignable, AssigneePill, taskGroupsApi, useStaffList, useTaskGroups} from '../Tasks/TaskExtras';
+import {PersonPicker} from '../Tasks/Pickers';
+import {StaffListWindow} from '../Tasks/StaffListEditor';
+import {assignable, AssigneePill, copyToClipboard, taskGroupsApi, useStaffList, useTaskGroups} from '../Tasks/TaskExtras';
 import {defaultBucket, Task} from '../Tasks/types';
+import styles from './AssignWorkWindow.module.css';
+import {askFirst} from './shell/feedback';
+import ui from './shell/ui.module.css';
+import Window from './shell/Window';
 
-type Draft = {
-  email: {subject: string; body: string};
+interface Draft {
+  email: {body: string; subject: string};
   searchSubject: string;
-  task: {title: string; notes: string; priority: Task['priority']; dueDate: string | null; subtasks: string[]};
-};
+  task: {dueDate: string | null; notes: string; priority: Task['priority']; subtasks: string[]; title: string};
+}
 
 const LAST_STAFF_KEY = 'ASSIGN_WORK_LAST_STAFF';
 const FOLLOW_UP_GROUP = 'Follow Up';
 const isFollowUpGroup = (name: string) => name.toLowerCase().replace(/[\s_-]/g, '') === 'followup';
+const messageOf = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 
-/** Follow-up date when the ask has no deadline: three working days from today, 5 pm. */
-function defaultFollowUp(): Date {
+/** When to follow up if the ask has no deadline: three working days from today, 5 pm. */
+function defaultFollowUp() {
   const d = new Date();
-  let added = 0;
-  while (added < 3) {
+  for (let added = 0; added < 3; ) {
     d.setDate(d.getDate() + 1);
-    if (d.getDay() !== 0 && d.getDay() !== 6) added++;
+    if (d.getDay() % 6) added++;
   }
   d.setHours(17, 0, 0, 0);
   return d;
 }
+const dueOf = (d: Draft) => (d.task.dueDate ? new Date(`${d.task.dueDate}T17:00:00`) : defaultFollowUp());
 
-async function copy(text: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    const area = document.createElement('textarea');
-    area.value = text;
-    area.style.position = 'fixed';
-    area.style.opacity = '0';
-    document.body.appendChild(area);
-    area.select();
-    document.execCommand('copy');
-    area.remove();
-  }
-}
-
-/** Floating in-page window: paste an ask, pick a staff member, get a short email and a follow-up task. */
+/** Paste an ask and pick who should do it: the AI writes a short email, and a follow-up task if you want one. */
 export default function AssignWorkWindow({onClose}: {onClose: () => void}) {
   const allStaff = useStaffList();
-  // Hidden people stay out of the picker
+  // People you hid stay out of the picker
   const staff = allStaff && assignable(allStaff);
   const taskGroups = useTaskGroups();
   const [staffId, setStaffId] = useState('');
-  const [managing, setManaging] = useState(false);
+  const [isListOpen, setIsListOpen] = useState(false);
   const [text, setText] = useState('');
   const [note, setNote] = useState('');
-  const [status, setStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
+  const [isDrafting, setIsDrafting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [task, setTask] = useState<Task | null>(null);
   const [taskError, setTaskError] = useState<string | null>(null);
-  const [tracking, setTracking] = useState(false);
+  const [isTracking, setIsTracking] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
-  const [maximized, setMaximized] = useState(false);
-  const [offset, setOffset] = useState({x: 0, y: 0});
-  const dragRef = useRef<{startX: number; startY: number; baseX: number; baseY: number} | null>(null);
 
-  const person = (staff || []).find(p => p._id === staffId) || null;
+  const person = staff?.find(p => p._id === staffId) || null;
+  const first = person?.name.split(' ')[0];
 
-  // Remember the last person you assigned to
+  // Starts with whoever you assigned to last
   useEffect(() => {
     if (!staff || staffId) return;
-    let last = '';
     try {
-      last = localStorage.getItem(LAST_STAFF_KEY) || '';
+      const last = localStorage.getItem(LAST_STAFF_KEY);
+      if (last && staff.some(p => p._id === last)) setStaffId(last);
     } catch {
       // storage unavailable
     }
-    if (last && staff.some(p => p._id === last)) setStaffId(last);
-    else if (!staff.length) setManaging(true);
   }, [staff, staffId]);
   const pickStaff = (id: string) => {
     setStaffId(id);
@@ -92,334 +77,248 @@ export default function AssignWorkWindow({onClose}: {onClose: () => void}) {
       // storage unavailable
     }
   };
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && status !== 'loading') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, status]);
-
   useEffect(() => {
     if (!copied) return;
-    const t = setTimeout(() => setCopied(null), 1400);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setCopied(null), 1400);
+    return () => clearTimeout(timer);
   }, [copied]);
 
-  const startDrag = (e: React.PointerEvent) => {
-    if (maximized || (e.target as HTMLElement).closest('button')) return;
-    dragRef.current = {startX: e.clientX, startY: e.clientY, baseX: offset.x, baseY: offset.y};
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  /** The follow-up task, in your "Follow Up" group (made the first time if it isn't there). */
+  const taskFields = async (d: Draft, knownGroupId: string | null) => {
+    const groupId =
+      knownGroupId ||
+      taskGroups?.find(g => isFollowUpGroup(g.name))?._id ||
+      (await taskGroupsApi.create(FOLLOW_UP_GROUP).then(
+        g => g._id,
+        () => null,
+      ));
+    return {
+      aiGenerated: true,
+      assignedTo: person ? {email: person.email || '', name: person.name, staffId: person._id} : null,
+      bucket: defaultBucket(),
+      dueDate: dueOf(d).toISOString(),
+      emailSubject: d.searchSubject,
+      notes: d.task.notes,
+      priority: d.task.priority || 'None',
+      subtasks: d.task.subtasks.map(title => ({isCompleted: false, title})),
+      taskGroupId: groupId,
+      title: d.task.title,
+    };
   };
-  const onDrag = (e: React.PointerEvent) => {
-    const d = dragRef.current;
-    if (!d) return;
-    setOffset({x: d.baseX + e.clientX - d.startX, y: d.baseY + e.clientY - d.startY});
-  };
-
   const run = async () => {
-    if (!person || !text.trim() || status === 'loading') return;
-    setStatus('loading');
+    if (!person || !text.trim() || isDrafting) return;
+    setIsDrafting(true);
     setError(null);
     setTaskError(null);
     try {
       const res = await fetch('/api/gemini/assign-work', {
-        method: 'POST',
+        body: JSON.stringify({note, staff: {name: person.name, role: person.role}, text}),
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({text, note, staff: {name: person.name, role: person.role}}),
+        method: 'POST',
       });
-      const json = await res.json().catch(() => null);
-      if (!res.ok || !json?.success) throw new Error(json?.error || `The AI service returned ${res.status}.`);
-      const d = json.data as Draft;
-      setDraft(d);
-      setSubject(d.email.subject);
-      setBody(d.email.body);
-      setStatus('done');
-      // Already tracking this ask? Keep the task in step with the new draft.
+      const answer = await res.json().catch(() => null);
+      if (!res.ok || !answer?.success) throw new Error(answer?.error || `The AI didn’t answer (${res.status}). Try again.`);
+      const made = answer.data as Draft;
+      setDraft(made);
+      setSubject(made.email.subject);
+      setBody(made.email.body);
+      // Tracked already? The task goes along with the new draft
       if (task) {
         try {
-          setTask(await api.update(task._id, await taskPayload(d, task.taskGroupId || null)));
-        } catch (err) {
-          setTaskError(err instanceof Error ? err.message : 'The follow-up task could not be updated.');
+          setTask(await api.update(task._id, await taskFields(made, task.taskGroupId || null)));
+        } catch (cause) {
+          setTaskError(messageOf(cause, 'The follow-up task wasn’t updated.'));
         }
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Couldn’t draft the email.');
-      setStatus('error');
+    } catch (cause) {
+      setError(messageOf(cause, 'The email wasn’t written. Try again.'));
+    } finally {
+      setIsDrafting(false);
     }
   };
-
-  const dueOf = (d: Draft) => (d.task.dueDate ? new Date(`${d.task.dueDate}T17:00:00`) : defaultFollowUp());
-
-  /** The follow-up task, filed in your "Follow Up" group (created the first time if it doesn't exist yet). */
-  const taskPayload = async (d: Draft, knownGroupId: string | null) => {
-    let groupId = knownGroupId || (taskGroups || []).find(g => isFollowUpGroup(g.name))?._id || null;
-    if (!groupId) {
-      try {
-        groupId = (await taskGroupsApi.create(FOLLOW_UP_GROUP))._id;
-      } catch {
-        groupId = null;
-      }
-    }
-    return {
-      title: d.task.title,
-      notes: d.task.notes,
-      priority: d.task.priority || 'None',
-      dueDate: dueOf(d).toISOString(),
-      bucket: defaultBucket(),
-      taskGroupId: groupId,
-      emailSubject: d.searchSubject,
-      assignedTo: person ? {staffId: person._id, name: person.name, email: person.email || ''} : null,
-      subtasks: d.task.subtasks.map(s => ({title: s, isCompleted: false})),
-      aiGenerated: true,
-    };
-  };
-
-  // Only saved as a task when you press "Track it"
+  // Only saved as a task when you ask for it
   const track = async () => {
-    if (!draft || !person || task || tracking) return;
-    setTracking(true);
+    if (!draft || !person || task || isTracking) return;
+    setIsTracking(true);
     setTaskError(null);
     try {
-      setTask(await api.create({...(await taskPayload(draft, null)), status: 'todo', isCompleted: false}));
-    } catch (err) {
-      setTaskError(err instanceof Error ? err.message : 'The follow-up task could not be saved.');
+      setTask(await api.create({...(await taskFields(draft, null)), isCompleted: false, status: 'todo'}));
+    } catch (cause) {
+      setTaskError(messageOf(cause, 'The follow-up task wasn’t saved.'));
     } finally {
-      setTracking(false);
+      setIsTracking(false);
     }
   };
-
-  const removeTask = async () => {
-    if (!task || !window.confirm('Stop tracking this? The follow-up task will be deleted.')) return;
+  const untrack = async () => {
+    if (!task || !(await askFirst({body: 'The follow-up task will be deleted.', confirmLabel: 'Stop tracking', danger: true, title: 'Stop tracking this?'}))) return;
     try {
       await api.remove(task._id);
       setTask(null);
-    } catch (err) {
-      setTaskError(err instanceof Error ? err.message : 'Could not delete the task.');
+    } catch (cause) {
+      setTaskError(messageOf(cause, 'The task wasn’t deleted.'));
     }
   };
 
-  const doCopy = async (key: string, value: string) => {
-    await copy(value);
+  const copy = async (key: string, value: string) => {
+    await copyToClipboard(value);
     setCopied(key);
   };
+  const copyButton = (key: string, label: string, value: string) => (
+    <button className={ui.btn} onClick={() => void copy(key, value)} type="button">
+      {copied === key ? <Check /> : <Copy />}
+      {label}
+    </button>
+  );
   const mailto = person?.email ? `mailto:${encodeURIComponent(person.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}` : null;
   const due = task?.dueDate ? new Date(task.dueDate) : draft ? dueOf(draft) : null;
 
-  const frame = maximized
-    ? 'inset-3'
-    : 'left-1/2 top-1/2 h-[min(720px,calc(100vh-32px))] w-[min(1080px,calc(100vw-32px))]';
-  const frameStyle = maximized ? undefined : {transform: `translate(calc(-50% + ${offset.x}px), calc(-50% + ${offset.y}px))`};
-
-  return createPortal(
-    <div aria-label="Assign work" className={`fixed z-[240] flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl ${frame}`} role="dialog" style={frameStyle}>
-      {/* Title bar: drag to move */}
-      <div
-        className={`flex shrink-0 select-none items-center gap-2.5 border-b border-slate-100 bg-slate-50/80 px-4 py-2.5 ${maximized ? '' : 'cursor-move'}`}
-        onDoubleClick={() => setMaximized(v => !v)}
-        onPointerDown={startDrag}
-        onPointerMove={onDrag}
-        onPointerUp={() => (dragRef.current = null)}>
-        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-teal-600 text-white">
-          <Send className="h-3.5 w-3.5" />
-        </span>
-        <div className="min-w-0">
-          <h2 className="text-[13.5px] font-bold text-slate-800">Assign work</h2>
-          <p className="truncate text-[10.5px] text-slate-400">Paste an ask, pick who should do it. Gemini drafts a short email and adds a follow-up task.</p>
-        </div>
-        <div className="ml-auto flex items-center gap-1">
-          <button aria-label={maximized ? 'Restore window size' : 'Full screen'} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-200/60 hover:text-slate-700" onClick={() => setMaximized(v => !v)} title={maximized ? 'Restore' : 'Full screen'} type="button">
-            {maximized ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-          </button>
-          <button aria-label="Close" className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-200/60 hover:text-slate-700 disabled:opacity-40" disabled={status === 'loading'} onClick={onClose} title="Close (Esc)" type="button">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(340px,42%)_1fr]">
-        {/* Inputs */}
-        <div className="flex min-h-0 flex-col border-b border-slate-100 lg:border-b-0 lg:border-r">
-          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
-            <div>
-              <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-widest text-slate-400" htmlFor="assign-staff">
-                Assign to
-              </label>
-              <div className="flex gap-2">
-                <select
-                  className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] text-slate-700 outline-none focus:border-teal-400"
-                  id="assign-staff"
-                  onChange={e => pickStaff(e.target.value)}
-                  value={staffId}>
-                  <option value="">{staff === null ? 'Loading…' : staff.length ? 'Choose a person…' : 'Add someone first →'}</option>
-                  {(staff || []).map(p => (
-                    <option key={p._id} value={p._id}>
-                      {p.name}
-                      {p.role ? ` · ${p.role}` : ''}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  aria-expanded={managing}
-                  className={`flex items-center gap-1.5 rounded-xl border px-3 text-[12px] font-semibold ${managing ? 'border-teal-300 bg-teal-50 text-teal-700' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}
-                  onClick={() => setManaging(v => !v)}
-                  title="Add, edit or remove people"
-                  type="button">
-                  <Users className="h-3.5 w-3.5" /> Staff
-                </button>
+  return (
+    <>
+      <Window
+        Icon={Send}
+        className={styles.frame}
+        height="min(680px, calc(100vh - 32px))"
+        isBusy={isDrafting}
+        isFree
+        label="Assign work"
+        maxKey="ASSIGN_WORK_MAX"
+        onClose={onClose}
+        subtitle="Paste an ask and pick who should do it. Gemini writes a short email and a follow-up task."
+        title="Assign work"
+        width="min(980px, calc(100vw - 32px))">
+        <div className={styles.body}>
+          <form
+            className={styles.ask}
+            onSubmit={e => {
+              e.preventDefault();
+              void run();
+            }}>
+            <div className={styles.fields}>
+              <div>
+                <label htmlFor="assign-staff">Assign to</label>
+                <PersonPicker id="assign-staff" onChange={picked => pickStaff(picked?.staffId || '')} onEditList={() => setIsListOpen(true)} value={person && {email: person.email || '', name: person.name, staffId: person._id}} />
+              </div>
+              <div className={styles.grow}>
+                <label htmlFor="assign-text">Email chain or ask</label>
+                <textarea className={ui.field} id="assign-text" onChange={e => setText(e.target.value)} placeholder="Paste the email chain, or say what needs doing" value={text} />
+              </div>
+              <div>
+                <label htmlFor="assign-note">Anything to add? (optional)</label>
+                <input className={ui.field} id="assign-note" maxLength={1000} onChange={e => setNote(e.target.value)} placeholder="e.g. Needed by Friday, loop in procurement" type="text" value={note} />
               </div>
             </div>
-            {managing && (
-              <div className="rounded-xl border border-teal-100 bg-teal-50/40 p-3">
-                <StaffListEditor
-                  onPicked={id => {
-                    pickStaff(id);
-                    setManaging(false);
-                  }}
-                />
-              </div>
+            <div className={styles.go}>
+              <button className={`${ui.btn} ${ui.primary}`} disabled={!person || !text.trim() || isDrafting} type="submit">
+                <Sparkles />
+                {isDrafting ? 'Writing…' : draft ? 'Write it again' : first ? `Draft email to ${first}` : 'Draft email'}
+              </button>
+            </div>
+          </form>
+
+          <section aria-label="Draft" className={styles.answer}>
+            {error && (
+              <p className={styles.error} role="alert">
+                {error}
+              </p>
             )}
-            <div className="flex min-h-[180px] flex-1 flex-col">
-              <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-widest text-slate-400" htmlFor="assign-text">
-                Email chain or ask
-              </label>
-              <textarea
-                className="min-h-[160px] flex-1 resize-none rounded-xl border border-slate-200 bg-slate-50/50 p-3 text-[12.5px] leading-relaxed text-slate-700 outline-none placeholder:text-slate-300 focus:border-teal-400 focus:bg-white"
-                id="assign-text"
-                onChange={e => setText(e.target.value)}
-                placeholder="Paste the email chain, or describe what needs doing…"
-                value={text}
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-widest text-slate-400" htmlFor="assign-note">
-                Anything to add? <span className="font-medium normal-case tracking-normal text-slate-300">(optional)</span>
-              </label>
-              <input
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-[12.5px] text-slate-700 outline-none placeholder:text-slate-300 focus:border-teal-400"
-                id="assign-note"
-                maxLength={1000}
-                onChange={e => setNote(e.target.value)}
-                placeholder="e.g. Needed by Friday, loop in procurement"
-                value={note}
-              />
-            </div>
-          </div>
-          <div className="flex shrink-0 items-center gap-2 border-t border-slate-100 px-4 py-3">
-            <button
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-[12.5px] font-bold text-white shadow-sm hover:bg-teal-500 disabled:cursor-not-allowed disabled:opacity-40"
-              disabled={!person || !text.trim() || status === 'loading'}
-              onClick={() => void run()}
-              type="button">
-              {status === 'loading' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-              {status === 'loading' ? 'Drafting…' : draft ? 'Re-draft' : person ? `Draft email to ${person.name.split(' ')[0]}` : 'Draft email'}
-            </button>
-          </div>
-        </div>
-
-        {/* Result */}
-        <div className="min-h-0 overflow-y-auto bg-slate-50/50 p-4">
-          {status === 'idle' && !draft && (
-            <div className="flex h-full min-h-[240px] flex-col items-center justify-center text-center text-slate-400">
-              <Mail className="mb-3 h-9 w-9 text-slate-300" />
-              <p className="text-[13.5px] font-semibold text-slate-500">Your email appears here</p>
-              <p className="mt-1 max-w-xs text-[12px]">Then choose whether to track it as a follow-up task in your Follow Up group.</p>
-            </div>
-          )}
-          {status === 'loading' && (
-            <div className="flex items-center gap-3 rounded-xl border border-slate-100 bg-white p-4 text-[12.5px] text-slate-500">
-              <Loader2 className="h-5 w-5 animate-spin text-teal-500" /> Reading the ask and drafting a short email…
-            </div>
-          )}
-          {status === 'error' && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-[12.5px] text-rose-700">
-              <p className="font-semibold">Couldn’t draft the email</p>
-              <p className="mt-0.5">{error}</p>
-            </div>
-          )}
-          {draft && status !== 'loading' && (
-            <div className="flex flex-col gap-3">
-              <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-                <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-2.5">
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Email</span>
+            {isDrafting ? (
+              <div className={styles.reading} role="status">
+                <p>Reading the ask and writing a short email…</p>
+                <i />
+                <i />
+                <i />
+              </div>
+            ) : !draft ? (
+              !error && (
+                <div className={styles.empty}>
+                  <Mail />
+                  <b>Your email appears here</b>
+                  <p>You can change it, copy it or open it in your email app, and track it as a follow-up task.</p>
+                </div>
+              )
+            ) : (
+              <>
+                <div className={styles.email}>
                   {person && (
-                    <span className="text-[12px] text-slate-500">
-                      to <span className="font-semibold text-slate-700">{person.name}</span>
-                      {person.email && <span className="text-slate-400"> &lt;{person.email}&gt;</span>}
-                    </span>
+                    <div>
+                      <span>To</span>
+                      <p>
+                        {person.name} {person.email && <small>{person.email}</small>}
+                      </p>
+                    </div>
                   )}
-                  <div className="ml-auto flex items-center gap-1.5">
-                    <button className="flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50" onClick={() => void doCopy('email', `Subject: ${subject}\n\n${body}`)} type="button">
-                      {copied === 'email' ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <ClipboardCopy className="h-3.5 w-3.5" />} Copy email
+                  <div>
+                    <span>Subject</span>
+                    <input aria-label="Email subject" onChange={e => setSubject(e.target.value)} type="text" value={subject} />
+                    <button aria-label="Copy subject" className={ui.iconBtn} data-tip="Copy subject" onClick={() => void copy('subject', subject)} type="button">
+                      {copied === 'subject' ? <Check /> : <Copy />}
                     </button>
+                  </div>
+                  <textarea aria-label="Email body" onChange={e => setBody(e.target.value)} value={body} />
+                  <footer>
+                    {copyButton('email', 'Copy email', `Subject: ${subject}\n\n${body}`)}
+                    {copyButton('body', 'Copy body only', body)}
                     {mailto && (
-                      <a className="flex items-center gap-1 rounded-lg bg-teal-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-teal-500" href={mailto}>
-                        <Mail className="h-3.5 w-3.5" /> Open in email app
+                      <a className={`${ui.btn} ${ui.outline}`} href={mailto}>
+                        <Mail />
+                        Open in email app
                       </a>
                     )}
-                  </div>
+                  </footer>
                 </div>
-                <div className="flex items-center gap-2 border-b border-slate-100 px-4 py-2">
-                  <span className="text-[11px] font-semibold text-slate-400">Subject</span>
-                  <input aria-label="Email subject" className="min-w-0 flex-1 border-0 bg-transparent p-0 text-[13px] font-semibold text-slate-800 outline-none" onChange={e => setSubject(e.target.value)} value={subject} />
-                  <button aria-label="Copy subject" className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={() => void doCopy('subject', subject)} title="Copy subject" type="button">
-                    {copied === 'subject' ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <ClipboardCopy className="h-3.5 w-3.5" />}
-                  </button>
-                </div>
-                <textarea aria-label="Email body" className="block min-h-[200px] w-full resize-y border-0 bg-white px-4 py-3 text-[13px] leading-relaxed text-slate-700 outline-none" onChange={e => setBody(e.target.value)} value={body} />
-                <div className="flex justify-end border-t border-slate-100 px-4 py-2">
-                  <button className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-100" onClick={() => void doCopy('body', body)} type="button">
-                    {copied === 'body' ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <ClipboardCopy className="h-3.5 w-3.5" />} Copy body only
-                  </button>
-                </div>
-              </div>
 
-              <div className={`rounded-xl border bg-white p-4 shadow-sm ${task ? 'border-teal-200' : 'border-dashed border-slate-300'}`}>
-                <div className="mb-2 flex items-center gap-2">
-                  <span className={`flex h-5 w-5 items-center justify-center rounded-full ${task ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
-                    {task ? <Check className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
-                  </span>
-                  <span className={`text-[10px] font-bold uppercase tracking-widest ${task ? 'text-teal-700' : 'text-slate-500'}`}>
-                    {task ? 'Tracking in your Follow Up group' : 'Track this as a follow-up task?'}
-                  </span>
-                  {task ? (
-                    <button className="ml-auto flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold text-slate-400 hover:bg-rose-50 hover:text-rose-600" onClick={() => void removeTask()} title="Delete the follow-up task" type="button">
-                      <Trash2 className="h-3.5 w-3.5" /> Stop tracking
-                    </button>
-                  ) : (
-                    <button
-                      className="ml-auto flex items-center gap-1.5 rounded-lg bg-teal-600 px-3 py-1.5 text-[12px] font-semibold text-white shadow-sm hover:bg-teal-500 disabled:opacity-50"
-                      disabled={tracking || !person}
-                      onClick={() => void track()}
-                      type="button">
-                      {tracking ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} Track it
-                    </button>
+                <div className={styles.track} data-on={!!task}>
+                  <header>
+                    <div>
+                      <b>{task ? 'Tracked in your Follow Up group' : 'Track this as a follow-up task?'}</b>
+                      {!task && <small>Nothing is saved until you do.</small>}
+                    </div>
+                    {task ? (
+                      <button className={ui.btn} onClick={() => void untrack()} type="button">
+                        Stop tracking
+                      </button>
+                    ) : (
+                      <button className={`${ui.btn} ${ui.primary}`} disabled={isTracking || !person} onClick={() => void track()} type="button">
+                        <Check />
+                        Track it
+                      </button>
+                    )}
+                  </header>
+                  {taskError && (
+                    <p className={styles.error} role="alert" style={{marginTop: 10}}>
+                      {taskError}
+                    </p>
                   )}
+                  <section>
+                    <h3>{task?.title || draft.task.title}</h3>
+                    <div>
+                      <AssigneePill assignee={task?.assignedTo || (person ? {email: person.email || '', name: person.name, staffId: person._id} : null)} />
+                      {due && <span>Follow up by {due.toLocaleDateString(undefined, {day: 'numeric', month: 'short', weekday: 'short'})}</span>}
+                    </div>
+                    {(task?.notes || draft.task.notes) && <p>{task?.notes || draft.task.notes}</p>}
+                    {draft.task.subtasks.length > 0 && (
+                      <ul>
+                        {draft.task.subtasks.map(step => (
+                          <li key={step}>{step}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
                 </div>
-                {!task && <p className="mb-2 text-[11.5px] text-slate-400">Nothing is saved until you press Track it.</p>}
-                {taskError && <p className="mb-2 text-[12px] font-medium text-rose-600">{taskError}</p>}
-                <p className="text-[13.5px] font-semibold text-slate-800">{task?.title || draft.task.title}</p>
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-[11.5px] text-slate-500">
-                  <AssigneePill assignee={task?.assignedTo || (person ? {name: person.name, email: person.email} : null)} />
-                  {due && <span>Follow up by {due.toLocaleDateString(undefined, {weekday: 'short', month: 'short', day: 'numeric'})}</span>}
-                </div>
-                {(task?.notes || draft.task.notes) && <p className="mt-2 text-[12px] leading-relaxed text-slate-600">{task?.notes || draft.task.notes}</p>}
-                {draft.task.subtasks.length > 0 && (
-                  <ul className="mt-2 flex flex-col gap-1">
-                    {draft.task.subtasks.map(s => (
-                      <li className="flex items-center gap-2 text-[12px] text-slate-600" key={s}>
-                        <span className="h-3 w-3 shrink-0 rounded border border-slate-300" /> {s}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </div>
-          )}
+              </>
+            )}
+          </section>
         </div>
-      </div>
-    </div>,
-    document.body,
+      </Window>
+      {isListOpen && (
+        <StaffListWindow
+          onClose={() => setIsListOpen(false)}
+          onPicked={id => {
+            pickStaff(id);
+            setIsListOpen(false);
+          }}
+        />
+      )}
+    </>
   );
 }

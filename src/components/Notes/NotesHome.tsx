@@ -10,12 +10,13 @@ import type {INoteCategory} from '@/models/NoteCategory';
 
 import {DueDot, useNoteStats, useOpenTasks} from './openTasks';
 import styles from './pages.module.css';
+import type {RecentPage} from './recents';
 import {notify} from './shell/feedback';
 import {Tile} from './shell/ItemIcon';
 import {dueText, timeAgo} from './shell/time';
 import type {ToolId} from './shell/tools';
 import ui from './shell/ui.module.css';
-import type {NotesActions, RecentPage} from './useNotes';
+import type {NotesActions} from './useNotes';
 
 const TaskPageWindow = dynamic(() => import('../Tasks/TaskPage'), {ssr: false});
 

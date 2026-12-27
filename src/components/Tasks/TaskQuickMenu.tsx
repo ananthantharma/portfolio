@@ -1,18 +1,19 @@
 'use client';
 /* eslint-disable react-memo/require-memo, react-memo/require-usememo -- one menu at a time */
-import {Archive, ArchiveRestore, CalendarDays, Check, ChevronRight, CircleDashed, Flag, Layers, Trash2, UserRound, X} from 'lucide-react';
+import {Archive, ArchiveRestore, CalendarDays, Check, ChevronRight, CircleDashed, Flag, FolderKanban, Layers, Trash2, UserRound, X} from 'lucide-react';
 import React, {useState} from 'react';
 
 import {askFirst, notify} from '../Notes/shell/feedback';
 import {Anchor, Popover} from '../Notes/shell/Menu';
 import ui from '../Notes/shell/ui.module.css';
 import {api} from './api';
+import {FileUnder} from './FileUnder';
 import {saveTaskChanges} from './taskActions';
-import {assignable, initialsOf, useStaffList, useTaskCategories} from './TaskExtras';
+import {assignable, initialsOf, useStaffList, useTaskCategories, useTaskGroups, useVendorOptions} from './TaskExtras';
 import styles from './TaskQuickMenu.module.css';
-import {bucketOf, colorOf, colorPatch, Status, statusOf, Task, TASK_BUCKETS, TASK_COLOR_KEYS, TASK_COLORS} from './types';
+import {bucketOf, colorOf, colorPatch, Status, statusOf, Task, TASK_BUCKETS, TASK_COLOR_KEYS, TASK_COLORS, vendorIdOf, vendorOf} from './types';
 
-type Part = 'category' | 'priority' | 'status' | 'due' | 'assign';
+type Part = 'category' | 'priority' | 'status' | 'due' | 'assign' | 'group';
 
 const PRIORITIES: {color: string; key: Task['priority']; label: string}[] = [
   {color: '#cf3a2c', key: 'High', label: 'High'},
@@ -42,11 +43,13 @@ const DUES: {days: () => number; label: string; notice: string}[] = [
 ];
 
 /**
- * Everything you'd change about a task without opening it: colour, category, priority, status, due
- * date, who it's assigned to, archive and delete. Hangs from the "…" button or the pointer.
+ * Everything you'd change about a task without opening it: colour, status, priority, due date, what it
+ * belongs to, who it's assigned to, archive and delete. Hangs from the "…" button or the pointer.
  */
 export default function TaskQuickMenu({anchor, onClose, onNotice = notify, task}: {anchor: Anchor; onClose: () => void; onNotice?: (text: string) => void; task: Task}) {
   const allStaff = useStaffList();
+  const links = useVendorOptions();
+  const groups = useTaskGroups();
   useTaskCategories();
   const staff = allStaff && assignable(allStaff);
   const [part, setPart] = useState<Part | null>(null);
@@ -65,7 +68,7 @@ export default function TaskQuickMenu({anchor, onClose, onNotice = notify, task}
       setIsSaving(false);
     }
   };
-  const update = (patch: Record<string, unknown>, notice: string) => void apply(() => api.update(task._id, patch), notice);
+  const update = (patch: Record<string, unknown>, notice: string) => void apply(() => api.change(task, patch), notice);
   const remove = async () => {
     onClose();
     if (!(await askFirst({body: 'This can’t be undone.', confirmLabel: 'Delete', danger: true, title: `Delete “${task.title}”?`}))) return;
@@ -79,6 +82,8 @@ export default function TaskQuickMenu({anchor, onClose, onNotice = notify, task}
   const status = statusOf(task);
   const color = colorOf(task);
   const assigned = task.assignedTo?.name || '';
+  const linkId = vendorIdOf(task);
+  const place = linkId ? links?.find(l => l._id === linkId)?.name || vendorOf(task)?.name || 'Linked' : groups?.find(g => g._id === task.taskGroupId)?.name || 'None';
 
   const item = (key: Part, Icon: typeof Flag, label: string, value: React.ReactNode, options: React.ReactNode) => (
     <>
@@ -88,7 +93,11 @@ export default function TaskQuickMenu({anchor, onClose, onNotice = notify, task}
         <small>{value}</small>
         <ChevronRight className={styles.chevron} />
       </button>
-      {part === key && <div className={styles.options}>{options}</div>}
+      {part === key && (
+        <div className={styles.options} data-part={key}>
+          {options}
+        </div>
+      )}
     </>
   );
   const option = (key: string, isOn: boolean, label: React.ReactNode, onPick: () => void) => (
@@ -172,6 +181,19 @@ export default function TaskQuickMenu({anchor, onClose, onNotice = notify, task}
             </label>
             {task.dueDate && option('none', false, 'No due date', () => update({dueDate: null}, 'Due date cleared'))}
           </>,
+        )}
+        {item(
+          'group',
+          FolderKanban,
+          'Belongs to',
+          place,
+          <FileUnder
+            onDone={notice => {
+              if (notice) onNotice(notice);
+              onClose();
+            }}
+            task={task}
+          />,
         )}
         {item(
           'category',

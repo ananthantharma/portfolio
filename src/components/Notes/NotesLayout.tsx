@@ -18,9 +18,9 @@ import SectionPageList, {capital, nounOf} from './SectionPageList';
 import {Feedback} from './shell/feedback';
 import styles from './shell/frame.module.css';
 import ItemEditor from './shell/ItemEditor';
-import ListResizer from './shell/ListResizer';
 import {Anchor, MenuEntry, useMenu} from './shell/Menu';
 import PhoneBar from './shell/PhoneBar';
+import Resizer from './shell/Resizer';
 import Sidebar from './shell/Sidebar';
 import {NoteBones} from './shell/Skeleton';
 import {readPinnedTools, savePinnedTools, ToolId} from './shell/tools';
@@ -29,7 +29,7 @@ import Tooltips from './shell/Tooltips';
 import ToolWindows, {ToolWindowsHandle} from './shell/ToolWindows';
 import TopBar, {Crumb} from './shell/TopBar';
 import ui from './shell/ui.module.css';
-import {useFrame} from './shell/useFrame';
+import {LIST_WIDTH, useFrame} from './shell/useFrame';
 import {PageEntry, useNotes} from './useNotes';
 
 // The editor and the vendor, project and person pages are big: each downloads when first needed
@@ -377,10 +377,12 @@ const NotesLayout = React.memo(function NotesLayout({isAdmin, preload, user}: {i
               {isListShown && (
                 <div className={styles.list} data-drawer={frame.isListDrawer}>
                   {tree(frame.isListDrawer ? closeLayers : undefined)}
-                  {!frame.isListDrawer && <ListResizer frame={root} onChange={frame.setListWidth} width={frame.listWidth} />}
+                  {!frame.isListDrawer && (
+                    <Resizer edge="right" label="Width of the pages list" max={LIST_WIDTH.max} min={LIST_WIDTH.min} name="--list" onChange={frame.setListWidth} target={root} width={frame.listWidth} />
+                  )}
                 </div>
               )}
-              <main className={styles.sheet} data-covered={!!browse}>
+              <main className={styles.sheet} data-bare={view === 'tasks' && !isAdvanced} data-covered={!!browse}>
                 <div className={`${styles.fill} ${styles.scroll}`} data-away={view !== 'notes'} key={pageId ? 'note' : placeToHash(place)}>
                   {content()}
                 </div>
@@ -401,7 +403,7 @@ const NotesLayout = React.memo(function NotesLayout({isAdmin, preload, user}: {i
               </main>
               {areTasksShown && (
                 <aside aria-label="Tasks" className={styles.tasks} data-drawer={frame.isTasksDrawer}>
-                  <TaskWorkspace compact note={taskNote} onCollapse={frame.toggleTasks} onExpand={() => setIsTasksWindowOpen(true)} />
+                  <TaskWorkspace note={taskNote} onCollapse={frame.toggleTasks} onExpand={() => setIsTasksWindowOpen(true)} />
                 </aside>
               )}
               {isPhone && browse && (

@@ -101,6 +101,13 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+/* Picking what it belongs to: only the names scroll, not the field to find one */
+.options[data-part='group'] {
+  --under-h: min(200px, 34dvh);
+  max-height: none;
+  margin-left: 18px;
+  overflow: visible;
+}
 .option {
   min-height: 28px;
 }

@@ -11,6 +11,7 @@ import type {INotePage} from '@/models/NotePage';
 import type {INoteSection} from '@/models/NoteSection';
 
 import {refreshVendorOptions, reloadStaffList} from '../Tasks/TaskExtras';
+import {readRecents, RecentPage, saveRecents} from './recents';
 import {askFirst, notify} from './shell/feedback';
 import type {ItemLook, NotebookKind} from './shell/ItemEditor';
 
@@ -27,15 +28,6 @@ export interface Lists {
 }
 export type ListKey = 'categories' | `pages:${string}` | `root:${string}` | `sections:${string}`;
 export type View = 'notes' | 'tasks';
-export interface RecentPage {
-  categoryId: string;
-  categoryName: string;
-  id: string;
-  sectionId: string;
-  sectionName: string;
-  timestamp: number;
-  title: string;
-}
 interface At {
   /** A page made a moment ago: its title is ready to be typed */
   freshId?: string | null;
@@ -55,8 +47,6 @@ const TASKS_HASH = '#/tasks';
 const FRESH_FOR = 60_000;
 const KEPT_NOTES = 12;
 const PLACE_KEYS = {categoryId: 'NOTES_SELECTED_CATEGORY', pageId: 'NOTES_SELECTED_PAGE', sectionId: 'NOTES_SELECTED_SECTION'} as const;
-const RECENT_KEY = 'NOTES_RECENT_PAGES';
-const RECENT_MAX = 8;
 
 const URL_OF = {
   categories: () => '/api/notes/categories?counts=0',
@@ -106,15 +96,6 @@ function rememberPlace(place: Place) {
   }
   // Lets the server send the right notes along with the page next time (ids only)
   document.cookie = `${PLACE_COOKIE}=${packPlace(place)}; path=/notes; max-age=31536000; samesite=lax${window.location.protocol === 'https:' ? '; secure' : ''}`;
-}
-
-function readRecents(): RecentPage[] {
-  try {
-    const saved = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
-    return Array.isArray(saved) ? saved.filter(item => item && isNoteId(item.id)) : [];
-  } catch {
-    return [];
-  }
 }
 
 /** Where to start: the address, a link to a note, or where they were last time in this browser. */
@@ -869,13 +850,3 @@ export function useNotes(preload?: NotesPreload) {
 }
 export type Notes = ReturnType<typeof useNotes>;
 export type NotesActions = Notes['actions'];
-
-function saveRecents(items: RecentPage[]) {
-  const next = items.slice(0, RECENT_MAX);
-  try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify(next));
-  } catch {
-    // storage unavailable
-  }
-  return next;
-}
