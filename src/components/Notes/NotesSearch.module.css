@@ -65,6 +65,9 @@
   color: var(--n-faint);
   opacity: 1;
 }
+.head .close {
+  display: none;
+}
 .summary {
   display: flex;
   flex-shrink: 0;
@@ -167,8 +170,17 @@
     min-height: 46px;
     font-size: 15px;
   }
+}
+/* No Esc key on a touch screen */
+@media (max-width: 600px), (pointer: coarse) {
   .head kbd {
     display: none;
+  }
+  .head .close {
+    display: inline-flex;
+    width: 44px;
+    height: 44px;
+    margin-right: -10px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -220,6 +220,13 @@
   }
 }
 
+@media (pointer: coarse) {
+  .head > button {
+    width: 44px;
+    height: 44px;
+    margin: -6px -6px -6px 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .launcher,
   .launcher::backdrop {

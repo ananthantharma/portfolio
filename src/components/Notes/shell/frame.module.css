@@ -248,6 +248,10 @@
   align-items: center;
   min-width: 0;
 }
+/* "Notes" is too short to give anything away */
+.crumbs li:first-child {
+  flex-shrink: 0;
+}
 /* The note's own name gives way last */
 .crumbs li:last-child {
   flex-shrink: 0.4;

@@ -301,6 +301,11 @@ textarea.field {
 .menu {
   padding: 5px;
 }
+.menu[data-fits] {
+  width: max-content;
+  min-width: 216px;
+  max-width: min(304px, calc(100vw - 16px));
+}
 .menu button {
   display: flex;
   align-items: center;
@@ -339,8 +344,12 @@ textarea.field {
   min-width: 0;
 }
 .menu button > small {
+  max-width: 50%;
+  overflow: hidden;
   color: var(--n-faint);
   font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .menu button:hover,
 .menu button:focus {
@@ -439,6 +448,10 @@ textarea.field {
   }
   .menu {
     padding: 8px;
+  }
+  .pop[data-sheet='true'] .menu {
+    width: auto;
+    max-width: none;
   }
   .menu button {
     min-height: 44px;

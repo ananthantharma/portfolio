@@ -470,6 +470,10 @@ button.row:focus-visible {
   .open small {
     flex: none;
   }
+  /* The title has the line, rather than half a word of the text beside it */
+  .item .where {
+    display: none;
+  }
 }
 
 @media (max-width: 600px) {

@@ -504,7 +504,7 @@ export default function ContractRedlineStudio() {
   const clauses = result?.redraft?.clauses || [];
 
   return (
-    <div className="h-full flex flex-col bg-slate-50/60">
+    <div className="h-full flex flex-col overflow-y-auto lg:overflow-visible bg-slate-50/60">
       {/* Header */}
       <div className="flex items-center justify-between gap-3 px-5 py-2.5 border-b border-slate-200 bg-white flex-shrink-0">
         <div className="flex items-center gap-3 min-w-0">
@@ -559,7 +559,7 @@ export default function ContractRedlineStudio() {
       </div>
 
       {/* Two panes: inputs on the left, results use the rest of the screen */}
-      <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
+      <div className="flex-1 lg:min-h-0 flex flex-col lg:flex-row">
         <aside className="lg:w-[400px] xl:w-[440px] 2xl:w-[500px] flex-shrink-0 flex flex-col border-b lg:border-b-0 lg:border-r border-slate-200 bg-white lg:min-h-0">
           <div className="flex-1 lg:overflow-y-auto p-4 flex flex-col gap-4">
             {/* A — screenshot */}

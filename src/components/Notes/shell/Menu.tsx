@@ -183,7 +183,7 @@ export function Menu({
   isQuiet = false,
   label,
   onClose,
-  width = 216,
+  width,
 }: {
   align?: 'start' | 'end';
   anchor: Anchor;
@@ -194,6 +194,7 @@ export function Menu({
   isQuiet?: boolean;
   label: string;
   onClose: () => void;
+  /** Without it the menu is as wide as its longest choice, within reason */
   width?: number;
 }) {
   const list = useRef<HTMLDivElement>(null);
@@ -229,7 +230,7 @@ export function Menu({
 
   return (
     <Popover align={align} anchor={anchor} label={label} onClose={onClose} role="menu" sheet={!isQuiet} width={width}>
-      <div className={ui.menu} onKeyDown={onKeyDown} onMouseDown={isQuiet ? stay : undefined} ref={list}>
+      <div className={ui.menu} data-fits={width === undefined || undefined} onKeyDown={onKeyDown} onMouseDown={isQuiet ? stay : undefined} ref={list}>
         {entries.map((entry, i) => {
           if (!entry) return null;
           if (entry.kind === 'separator') return <hr key={`s${i}`} />;

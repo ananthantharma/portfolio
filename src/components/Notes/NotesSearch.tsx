@@ -1,6 +1,6 @@
 'use client';
 /* eslint-disable react-memo/require-memo, react-memo/require-usememo -- one short list, drawn only while open */
-import {ArrowUturnLeftIcon, BookOpenIcon, ClockIcon, DocumentPlusIcon, DocumentTextIcon, FolderIcon, HomeIcon, MagnifyingGlassIcon, PlusIcon, SparklesIcon} from '@heroicons/react/24/outline';
+import {ArrowUturnLeftIcon, BookOpenIcon, ClockIcon, DocumentPlusIcon, DocumentTextIcon, FolderIcon, HomeIcon, MagnifyingGlassIcon, PlusIcon, SparklesIcon, XMarkIcon} from '@heroicons/react/24/outline';
 import React, {useEffect, useId, useMemo, useRef, useState} from 'react';
 
 import {NOWHERE} from '@/lib/notes/place';
@@ -238,6 +238,9 @@ export default function NotesSearch({
           value={query}
         />
         <kbd className={ui.kbd}>Esc</kbd>
+        <button aria-label="Close" className={`${ui.iconBtn} ${styles.close}`} onClick={onClose} type="button">
+          <XMarkIcon />
+        </button>
       </div>
       {summary && (
         <div aria-live="polite" className={styles.summary}>
