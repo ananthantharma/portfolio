@@ -7,6 +7,8 @@ import {createPortal} from 'react-dom';
 import styles from './PictureViewer.module.css';
 
 export interface ShownPicture {
+  /** Where it opens in a tab of its own; the picture itself, if left out */
+  href?: string;
   name: string;
   /** More about it: its size, where it is from */
   note?: string;
@@ -63,7 +65,7 @@ export default function PictureViewer({actions, at, onAt, onClose, pictures}: Pr
         </p>
         {actions}
         {picture.src && (
-          <a aria-label="Open in a new tab" href={picture.src} rel="noopener noreferrer" target="_blank" title="Open in a new tab">
+          <a aria-label="Open in a new tab" href={picture.href || picture.src} rel="noopener noreferrer" target="_blank" title="Open in a new tab">
             <ExternalLink />
           </a>
         )}

@@ -259,7 +259,8 @@ export default function PersonPage(props: PersonPageProps) {
   );
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
-      if (isTyping(e.target) || tab !== 'overview') return;
+      // A paste into a window in front is meant for that window
+      if (e.defaultPrevented || isTyping(e.target) || tab !== 'overview' || document.querySelector('[aria-modal="true"], dialog[open]')) return;
       const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'));
       const file = item?.getAsFile();
       if (!file) return;

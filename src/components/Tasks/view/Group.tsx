@@ -35,9 +35,10 @@ const Tool = ({children, label, onClick, tip}: {children: React.ReactNode; label
 function OpenPage({lane, names}: {lane: Lane; names: TasksView['names']}) {
   const openPage = useContext(OpenVendorContext);
   const id = lane.key.slice(2);
-  if (!openPage || !lane.key.startsWith('v:') || !names.links.has(id)) return null;
+  const link = lane.key.startsWith('v:') ? names.links.get(id) : undefined;
+  if (!openPage || !link) return null;
   return (
-    <Tool label={`Open ${lane.label}`} onClick={() => openPage(id)}>
+    <Tool label={`Open ${lane.label}`} onClick={() => openPage(id, link.notebookId)}>
       <SquareArrowOutUpRight />
     </Tool>
   );

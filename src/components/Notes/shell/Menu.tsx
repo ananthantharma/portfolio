@@ -251,7 +251,8 @@ export function Menu({
  * a right-click or the keyboard, and render `menu` once.
  */
 export function useMenu() {
-  const [state, setState] = useState<{align?: 'start' | 'end'; anchor: Anchor; entries: MenuEntry[]; focusFirst: boolean; label: string} | null>(null);
+  const [state, setState] = useState<{align?: 'start' | 'end'; anchor: Anchor; at: number; entries: MenuEntry[]; focusFirst: boolean; label: string} | null>(null);
+  const count = useRef(0);
   const close = useCallback(() => setState(null), []);
   const open = useCallback((e: React.MouseEvent | React.KeyboardEvent, entries: MenuEntry[], label: string, align: 'start' | 'end' = 'start') => {
     e.preventDefault();
@@ -261,8 +262,15 @@ export function useMenu() {
     const byPointer = e.type === 'contextmenu' && 'clientX' in e && (e.clientX !== 0 || e.clientY !== 0) && e.button === 2;
     const anchor: Anchor = byPointer ? {x: (e as React.MouseEvent).clientX, y: (e as React.MouseEvent).clientY} : target;
     const byKeyboard = e.type.startsWith('key') || (e.type === 'click' && (e as React.MouseEvent).detail === 0) || (e.type === 'contextmenu' && !byPointer);
-    setState(prev => (prev && prev.anchor === target ? null : {align, anchor, entries, focusFirst: byKeyboard, label}));
+    count.current += 1;
+    const at = count.current;
+    setState(prev => (prev && prev.anchor === target ? null : {align, anchor, at, entries, focusFirst: byKeyboard, label}));
   }, []);
-  const menu = state ? <Menu {...state} onClose={close} /> : null;
-  return {anchor: state?.anchor ?? null, close, menu, open};
+  /** A second menu in the place of the first: call it from one of its choices. */
+  const next = useCallback((anchor: Anchor, entries: MenuEntry[], label: string, align: 'start' | 'end' = 'start') => {
+    count.current += 1;
+    setState({align, anchor, at: count.current, entries, focusFirst: true, label});
+  }, []);
+  const menu = state ? <Menu {...state} key={state.at} onClose={close} /> : null;
+  return {anchor: state?.anchor ?? null, close, menu, next, open};
 }

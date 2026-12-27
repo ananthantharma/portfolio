@@ -25,6 +25,23 @@ function toFront(el: HTMLElement) {
   loose.forEach((each, i) => (each.style.zIndex = `calc(var(--z-dialog) - ${loose.length - i})`));
 }
 
+/**
+ * For what is in a window: every paste while it is the one in front, wherever the keyboard is. (When
+ * what had the keyboard goes away, a paste reaches the page itself; it is still meant for this window.)
+ */
+export function usePasteAnywhere(onPaste: (e: Pasted) => void) {
+  const isOnTop = useIsOnTop();
+  const latest = useRef(onPaste);
+  latest.current = onPaste;
+  useEffect(() => {
+    const listen = (e: ClipboardEvent) => {
+      if (!e.defaultPrevented && isOnTop()) latest.current(e);
+    };
+    document.addEventListener('paste', listen);
+    return () => document.removeEventListener('paste', listen);
+  }, [isOnTop]);
+}
+
 const FIELDS = 'input, textarea, select, [contenteditable="true"]';
 const REACHABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
 const hasText = (field: Element) => ('value' in field ? !!(field as HTMLInputElement).value : !!field.textContent?.trim());

@@ -49,7 +49,7 @@ import {
 import {driveViewPath} from '@/lib/driveFiles';
 import {downloadFromDrive} from '@/lib/driveTransfer';
 
-import {Cover, GREEN, Lightbox, SiteIcon, TagEditor} from '../bookmarkParts';
+import {Cover, Lightbox, SiteIcon, TagEditor} from '../Bookmarks/parts';
 import styles from './VendorPage.module.css';
 
 interface Props {
@@ -162,7 +162,7 @@ export default function SavedBoard({sectionId, name, kind, onCount}: Props) {
   // Paste anywhere on the page (not while typing, and not when a window is open on top)
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
-      if (isTyping(e.target) || edit || lightbox || document.querySelector('[aria-modal="true"]')) return;
+      if (e.defaultPrevented || isTyping(e.target) || edit || lightbox || document.querySelector('[aria-modal="true"], dialog[open]')) return;
       const got = readTransfer(e.clipboardData);
       if (!got.urls.length && !got.images.length && !got.files.length) return;
       e.preventDefault();
@@ -476,7 +476,7 @@ export default function SavedBoard({sectionId, name, kind, onCount}: Props) {
       {dragging && (
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[14px] bg-[#f3f7ef]/85 backdrop-blur-[1px]">
           <div className="text-center">
-            <Upload className="mx-auto h-7 w-7" style={{color: GREEN}} />
+            <Upload className="mx-auto h-7 w-7" style={{color: 'var(--n-accent)'}} />
             <p className="mt-1.5 text-[14px] font-bold text-zinc-800">Drop to save to {name}</p>
           </div>
         </div>
@@ -526,7 +526,7 @@ export default function SavedBoard({sectionId, name, kind, onCount}: Props) {
               <button className="h-9 rounded-lg px-3 text-[13px] font-medium text-zinc-500 hover:bg-zinc-100" onClick={() => setEdit(null)} type="button">
                 Cancel
               </button>
-              <button className="h-9 rounded-lg px-4 text-[13px] font-semibold text-white" onClick={() => void saveEdit()} style={{background: GREEN}} type="button">
+              <button className="h-9 rounded-lg px-4 text-[13px] font-semibold text-white" onClick={() => void saveEdit()} style={{background: 'var(--n-accent)'}} type="button">
                 Save
               </button>
             </div>

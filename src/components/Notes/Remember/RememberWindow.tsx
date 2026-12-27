@@ -12,6 +12,8 @@ import type {Task} from '../../Tasks/types';
 import {notify} from '../shell/feedback';
 import {useMenu} from '../shell/Menu';
 import ui from '../shell/ui.module.css';
+import {putBack, useRemoval} from '../shell/useRemoval';
+import {useStable} from '../shell/useStable';
 import Window, {type Pasted} from '../shell/Window';
 import {useMedia} from '../useMedia';
 import Composer, {type ComposerHandle, type Draft} from './Composer';
@@ -23,8 +25,6 @@ const CaptureModal = dynamic(() => import('../../Tasks/CaptureModal'), {ssr: fal
 const PictureViewer = dynamic(() => import('../shell/PictureViewer'), {ssr: false});
 const TaskPageWindow = dynamic(() => import('../../Tasks/TaskPage'), {ssr: false});
 
-/** As long as "Deleted, Undo" is shown. */
-const UNDO_MS = 7000;
 const REFRESH_MS = 30_000;
 const MANY = 8;
 const words = (cause: unknown) => (cause instanceof Error ? cause.message : 'Something went wrong. Try again.');
@@ -55,24 +55,24 @@ export default function RememberWindow({isOpen, onClose}: {isOpen: boolean; onCl
   // ─── The list ──────────────────────────────────────────────────────────────
   // Counts what was changed here, so a list that was asked for before a change can't undo it
   const changes = useRef(0);
-  const doomed = useRef(new Map<string, {at: number; item: Parked; timer: ReturnType<typeof setTimeout>}>());
   const put = useCallback((change: (now: Parked[]) => Parked[]) => {
     changes.current += 1;
     setItems(now => change(now || []));
   }, []);
+  const {isGone, remove: removeSoon} = useRemoval<Parked>({onBack: gone => put(now => putBack(now, gone)), send: ([id], isLeaving) => removeParked(id, isLeaving)});
   const load = useCallback(async () => {
     try {
       for (let at = -1; at !== changes.current; ) {
         at = changes.current;
         const data = await listParked();
         if (at !== changes.current) continue;
-        setItems(now => [...(now || []).filter(item => item.isSaving), ...data.filter(item => !doomed.current.has(item.id))]);
+        setItems(now => [...(now || []).filter(item => item.isSaving), ...data.filter(item => !isGone(item.id))]);
       }
       setIsDown(null);
     } catch (cause) {
       setIsDown(words(cause));
     }
-  }, []);
+  }, [isGone]);
   useEffect(() => {
     if (!isOpen) return;
     void load();
@@ -88,47 +88,10 @@ export default function RememberWindow({isOpen, onClose}: {isOpen: boolean; onCl
     };
   }, [isOpen, load]);
 
-  // ─── Deleting: for real once "Undo" is gone, or when the page is left ──────
-  const finish = useCallback(
-    (id: string, isLeaving = false) => {
-      const gone = doomed.current.get(id);
-      if (!gone) return;
-      clearTimeout(gone.timer);
-      removeParked(id, isLeaving)
-        .then(() => doomed.current.delete(id))
-        .catch(cause => {
-          doomed.current.delete(id);
-          put(now => [...now.slice(0, gone.at), gone.item, ...now.slice(gone.at)]);
-          notify(`It wasn’t deleted. ${words(cause)}`, {tone: 'error'});
-        });
-    },
-    [put],
-  );
-  useEffect(() => {
-    const waiting = doomed.current;
-    const leave = () => waiting.forEach((_, id) => finish(id, true));
-    window.addEventListener('pagehide', leave);
-    return () => {
-      window.removeEventListener('pagehide', leave);
-      leave();
-    };
-  }, [finish]);
   const remove = (item: Parked) => {
     const at = (items || []).findIndex(each => each.id === item.id);
     put(now => now.filter(each => each.id !== item.id));
-    doomed.current.set(item.id, {at, item, timer: setTimeout(() => finish(item.id), UNDO_MS)});
-    notify('Deleted', {
-      action: {
-        label: 'Undo',
-        run: () => {
-          const gone = doomed.current.get(item.id);
-          if (!gone) return;
-          clearTimeout(gone.timer);
-          doomed.current.delete(item.id);
-          put(now => [...now.slice(0, at), item, ...now.slice(at)]);
-        },
-      },
-    });
+    removeSoon([{at, item}], [item.id]);
   };
 
   // ─── Parking and changing ──────────────────────────────────────────────────
@@ -202,8 +165,7 @@ export default function RememberWindow({isOpen, onClose}: {isOpen: boolean; onCl
     notify(`Made a task: ${made.title}`, {action: open});
   };
 
-  // The rows get the same functions every time, so typing in one doesn't draw the others again
-  const handlers: RowActions = {
+  const on = useStable<RowActions>({
     addFiles: giveFiles,
     change: (item, text) => {
       setEditing(null);
@@ -226,13 +188,7 @@ export default function RememberWindow({isOpen, onClose}: {isOpen: boolean; onCl
     remove,
     removeFile: (item, file) => void save(item, {...item, files: item.files.filter(each => each.id !== file.id)}, () => removeFile(item.id, file.id).then(() => undefined)),
     show: (item, at) => setShown({at, id: item.id}),
-  };
-  const latest = useRef(handlers);
-  latest.current = handlers;
-  const on = useMemo(() => {
-    const names = Object.keys(latest.current) as (keyof RowActions)[];
-    return Object.fromEntries(names.map(name => [name, (...args: unknown[]) => (latest.current[name] as (...all: unknown[]) => void)(...args)])) as unknown as RowActions;
-  }, []);
+  });
 
   const days = useMemo(() => {
     const asked = query.trim().toLowerCase();

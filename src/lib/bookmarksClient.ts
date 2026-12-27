@@ -75,7 +75,8 @@ export const bmApi = {
   remove: (id: string) => call(`/api/bookmarks/${id}`, {method: 'DELETE'}),
   bulkUpdate: (ids: string[], set: {category?: string; sectionId?: string | null; favorite?: boolean; addTags?: string[]}) =>
     call('/api/bookmarks', {method: 'PATCH', body: JSON.stringify({action: 'bulkUpdate', ids, set})}),
-  bulkDelete: (ids: string[]) => call('/api/bookmarks', {method: 'PATCH', body: JSON.stringify({action: 'bulkDelete', ids})}),
+  /** `isLeaving`: the page is closing, the request goes on without it. */
+  bulkDelete: (ids: string[], isLeaving = false) => call('/api/bookmarks', {method: 'PATCH', keepalive: isLeaving, body: JSON.stringify({action: 'bulkDelete', ids})}),
   renameCategory: (from: string, to: string) => call('/api/bookmarks', {method: 'PATCH', body: JSON.stringify({action: 'renameCategory', from, to})}),
   preview: (url: string) =>
     call<{url: string; title?: string; description?: string; image?: string; siteName?: string}>(`/api/bookmarks/preview?url=${encodeURIComponent(url)}`).catch(() => ({url}) as {url: string; title?: string; description?: string; image?: string; siteName?: string}),

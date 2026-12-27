@@ -137,10 +137,10 @@ export function sortTasks(tasks: Task[], sort: SortKey, scope: Scope) {
 // ─── Groups ──────────────────────────────────────────────────────────────────
 
 /** Names of everything a task can belong to. */
-export type Names = {groups: Map<string, string>; links: Map<string, {kind: VendorOption['kind']; name: string}>};
+export type Names = {groups: Map<string, string>; links: Map<string, {kind: VendorOption['kind']; name: string; notebookId?: string}>};
 export const namesFrom = (links: VendorOption[] | null, groups: TaskGroupOption[] | null): Names => ({
   groups: new Map((groups || []).map(g => [g._id, g.name])),
-  links: new Map((links || []).map(v => [v._id, {kind: v.kind, name: v.name}])),
+  links: new Map((links || []).map(v => [v._id, {kind: v.kind, name: v.name, notebookId: v.categoryId}])),
 });
 
 /** What a task belongs to: "v:…" a project, vendor or person; "g:…" one of your groups; or "none". */
