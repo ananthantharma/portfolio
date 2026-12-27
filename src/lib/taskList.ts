@@ -31,9 +31,11 @@ export async function listTasks(userEmail: string, includeOlderDone = false) {
       .populate({
         path: 'sourcePageId',
         select: 'title sectionId',
+        match: {userEmail},
         populate: {
           path: 'sectionId',
           select: 'categoryId',
+          match: {userEmail},
         },
       })
       .populate(VENDOR_POPULATE(userEmail))

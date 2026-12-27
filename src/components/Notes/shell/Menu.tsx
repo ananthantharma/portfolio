@@ -5,6 +5,7 @@ import React, {useCallback, useEffect, useLayoutEffect, useRef, useState} from '
 import {createPortal} from 'react-dom';
 
 import {useLayer} from './backCloses';
+import {isTyping} from './keys';
 import ui from './ui.module.css';
 
 export type IconType = React.ComponentType<{className?: string}>;
@@ -276,6 +277,8 @@ export function useMenu() {
   const count = useRef(0);
   const close = useCallback(() => setState(null), []);
   const open = useCallback((e: React.MouseEvent | React.KeyboardEvent, entries: MenuEntry[], label: string, align: 'start' | 'end' = 'start') => {
+    // In a field, a right-click is for the browser's own menu: spelling, paste
+    if (e.type === 'contextmenu' && isTyping(e.target)) return;
     e.preventDefault();
     e.stopPropagation();
     const target = e.currentTarget as HTMLElement;

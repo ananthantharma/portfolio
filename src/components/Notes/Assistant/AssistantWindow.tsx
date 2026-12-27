@@ -70,7 +70,7 @@ export default function AssistantWindow({geminiApiKey, isOpen, onClose, openaiAp
     return () => window.removeEventListener('beforeunload', ask);
   }, [isAtRisk]);
 
-  const {remove: removeSoon} = useRemoval<{key: string; wasOpen: boolean}>({
+  const {remove: removeSoon} = useRemoval<{key: string; wasOpen: boolean}>('chats', {
     onBack: ([{item}]) => {
       chats.putBack(item.key);
       const {chats: all, current} = chats.get();

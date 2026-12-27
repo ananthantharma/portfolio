@@ -134,7 +134,7 @@ export function useCaptures() {
     return () => void watchers.delete(look);
   }, []);
 
-  const {remove: takeAway} = useRemoval<string>({
+  const {remove: takeAway} = useRemoval<string>('captures', {
     onBack: back => hide(back.map(({item}) => item), false),
     send: async (ids, isLeaving) => {
       const at = ids[0].indexOf(':');

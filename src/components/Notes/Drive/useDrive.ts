@@ -63,13 +63,16 @@ export function useDrive(isOpen: boolean, isConnected: boolean) {
   const seen = useRef(new Map<string, Listing>());
   const start = useRef<Place[] | null>(null);
   const here = useRef<Place>(ROOT);
+  /** The folder the window opens in, for as long as it is being looked for */
+  const opening = useRef<Promise<Place> | null>(null);
   // Only the last thing asked for may change what is shown
   const turn = useRef(0);
   // An answer that was on its way can't bring back what was deleted meanwhile
   const gone = useRef(new Set<string>());
 
-  const read = useCallback(async (where: Place[] | null) => {
+  const read = useCallback(async (where: Place[] | null): Promise<Place> => {
     const mine = ++turn.current;
+    if (where) opening.current = null;
     const isMine = () => mine === turn.current;
     const at = (places: Place[]) => {
       here.current = places[places.length - 1];
@@ -86,21 +89,29 @@ export function useDrive(isOpen: boolean, isConnected: boolean) {
       const made = {files: (data.files || []).filter(f => !gone.current.has(f.id)), next: data.nextPageToken || null};
       seen.current.set(places[places.length - 1].id, made);
       if (!where && data.folder) start.current = places;
-      if (!isMine()) return;
-      if (!where) at(places);
-      setListing(made);
-      if (data.startMissing) setNote(`There is no “${START}” folder at the top of My Drive, so this is My Drive.`);
+      if (isMine()) {
+        if (!where) at(places);
+        setListing(made);
+        if (data.startMissing) setNote(`There is no “${START}” folder at the top of My Drive, so this is My Drive.`);
+      }
+      return places[places.length - 1];
     } catch (cause) {
       // The folder it starts in may be gone; look for it again the next time
       if (where && where === start.current) start.current = null;
       if (isMine()) setError(words(cause));
+      return where ? where[where.length - 1] : ROOT;
     } finally {
-      if (isMine()) setIsBusy(false);
+      if (isMine()) {
+        opening.current = null;
+        setIsBusy(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    if (isOpen && isConnected) void read(start.current);
+    if (!isOpen || !isConnected) return;
+    const looking = read(start.current);
+    if (!start.current) opening.current = looking;
   }, [isConnected, isOpen, read]);
 
   /** Changes what is known of a folder, whether it is the one shown or not. */
@@ -198,8 +209,8 @@ export function useDrive(isOpen: boolean, isConnected: boolean) {
     [run],
   );
   const upload = useCallback(
-    (files: File[]) => {
-      const folder = here.current;
+    async (files: File[]) => {
+      const folder = (await opening.current) || here.current;
       const jobs = files.map(file => ({done: 0, file, folder, id: nextUpload++}));
       setUploads(all => [...all, ...jobs]);
       queue(jobs);

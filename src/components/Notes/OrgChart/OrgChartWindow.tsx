@@ -3,10 +3,9 @@
 import {Sparkles, X} from 'lucide-react';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 
-import {isTyping} from '@/lib/bookmarksClient';
-
 import AskText from '../shell/AskText';
 import {askFirst} from '../shell/feedback';
+import {isTyping} from '../shell/keys';
 import lib from '../shell/library.module.css';
 import {type MenuEntry, useMenu} from '../shell/Menu';
 import ui from '../shell/ui.module.css';

@@ -1,8 +1,7 @@
 import type React from 'react';
 
-import {isTyping} from '@/lib/bookmarksClient';
-
 import type {Task} from '../../Tasks/types';
+import {isTyping} from '../shell/keys';
 import type {On} from './menus';
 
 /** Every line or card that is shown, in reading order. */

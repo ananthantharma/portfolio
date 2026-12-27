@@ -74,7 +74,9 @@ export function useLayer(back: () => void, isOpen = true) {
     if (!isOpen) return undefined;
     const step = () => latest.current();
     layers.push(step);
-    soon();
+    clearTimeout(timer);
+    // At once: Back may be pressed as soon as it shows
+    queueMicrotask(settle);
     return () => {
       layers.splice(layers.indexOf(step), 1);
       soon();

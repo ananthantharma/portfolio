@@ -93,6 +93,9 @@ export function useForm<T extends object>(start: T) {
   const [first] = useState(start);
   const [values, setValues] = useState(first);
   const set = <K extends keyof T>(key: K, value: T[K]) => setValues(prev => ({...prev, [key]: value}));
-  const isChanged = (Object.keys(first) as (keyof T)[]).some(key => first[key] !== values[key]);
-  return {isChanged, set, values};
+  const hasChanged = (key: keyof T) => first[key] !== values[key];
+  const isChanged = (Object.keys(first) as (keyof T)[]).some(hasChanged);
+  /** Of what is there already, only what was changed here is sent: the rest may have been changed somewhere else since */
+  const changedIn = <F extends Partial<Record<keyof T, unknown>>>(fields: F) => Object.fromEntries(Object.entries(fields).filter(([key]) => hasChanged(key as keyof T))) as Partial<F>;
+  return {changedIn, isChanged, set, values};
 }

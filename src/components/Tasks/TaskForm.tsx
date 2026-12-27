@@ -16,7 +16,7 @@ import TaskAttachments, {attachPendingFiles} from './TaskAttachments';
 import {CopySubjectButton, useTaskCategories, useTaskGroups} from './TaskExtras';
 import styles from './TaskForm.module.css';
 import {useTaskCollection} from './TaskProvider';
-import {bucketOf, extraLinksOf, Task, TaskBucket, vendorIdOf, vendorOf} from './types';
+import {bucketOf, extraLinksOf, Subtask, Task, TaskBucket, vendorIdOf, vendorOf} from './types';
 import {OpenWorkspaceNoteContext} from './WorkspaceNavigation';
 
 /** The note that's open beside the tasks. */
@@ -47,6 +47,14 @@ const toDay = (date?: string) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
+/** Checklist steps from what was typed or pasted: one per line, without its bullet or number. */
+const stepsFrom = (text: string): Subtask[] =>
+  text
+    .split(/\r?\n/)
+    .map(line => line.replace(/^\s*(?:[-*•]|\d+[.)]|\[[ x]?\])\s*/i, '').trim())
+    .filter(Boolean)
+    .map(name => ({isCompleted: false, title: name.slice(0, 200)}));
+
 /** `variant: 'panel'`: the column beside a task's page (the page's header edits the title). */
 export function TaskEditor({
   defaults,
@@ -71,11 +79,10 @@ export function TaskEditor({
   const {busy, drafts, run, setDraft} = useTaskCollection();
   // New tasks started from a vendor page keep their own draft so they don't mix with the sidebar's
   const key = task?._id || draftKey || 'new';
-  const draft = drafts[key] || {};
+  const {nextStep: step = '', ...draft} = drafts[key] || {};
   const value = {...(task ? {} : defaults), ...task, ...draft};
   const [error, setError] = useState<string | null>(null);
   const [isSaved, setIsSaved] = useState(false);
-  const [step, setStep] = useState('');
   const [isLinking, setIsLinking] = useState(false);
   // The Assigned to, Category or My group list, open for editing
   const [listEditor, setListEditor] = useState<'staff' | 'category' | 'group' | null>(null);
@@ -86,9 +93,10 @@ export function TaskEditor({
   const taskGroups = useTaskGroups();
   const prefix = useId();
   const isPending = busy.includes(key);
-  const isDirty = Object.keys(draft).length > 0;
-  const change = (patch: Partial<Task>) => {
-    setDraft(key, {...draft, ...patch});
+  const isDirty = Object.keys(draft).length > 0 || !!step.trim();
+  const change = (patch: Partial<Task>, nextStep = step) => {
+    const now = {...draft, ...patch, ...(nextStep ? {nextStep} : {})};
+    setDraft(key, Object.keys(now).length ? now : null);
     setIsSaved(false);
   };
   const linkedId = typeof value.sourcePageId === 'string' ? value.sourcePageId : value.sourcePageId?._id;
@@ -112,6 +120,8 @@ export function TaskEditor({
         const payload = {
           ...(task ? {} : defaults),
           ...draft,
+          // With the step that was typed but not added yet
+          ...(step.trim() ? {subtasks: [...steps, ...stepsFrom(step)]} : {}),
           ...(draft.tags ? {tags: draft.tags.map(tag => tag.trim()).filter(Boolean)} : {}),
           title,
           ...(draft.sourcePageId !== undefined ? {sourcePageId: linkedId || null} : {}),
@@ -174,16 +184,10 @@ export function TaskEditor({
     }, true);
   };
 
-  const setSteps = (next: typeof steps) => change({subtasks: next});
+  const setSteps = (next: Subtask[]) => change({subtasks: next});
   const addSteps = (text: string) => {
-    // A pasted list becomes one step per line
-    const names = text
-      .split(/\r?\n/)
-      .map(line => line.replace(/^\s*(?:[-*•]|\d+[.)]|\[[ x]?\])\s*/i, '').trim())
-      .filter(Boolean);
-    if (!names.length) return;
-    setSteps([...steps, ...names.map(name => ({isCompleted: false, title: name.slice(0, 200)}))]);
-    setStep('');
+    const more = stepsFrom(text);
+    if (more.length) change({subtasks: [...steps, ...more]}, '');
   };
   const statusText = progress || (isPending ? 'Saving…' : isDirty ? 'Unsaved changes' : isSaved ? 'All changes saved' : task ? 'Up to date' : 'Not created yet');
   const editButton = (label: string, list: 'staff' | 'category' | 'group') => (
@@ -380,7 +384,7 @@ export function TaskEditor({
               <Plus size={15} />
               <input
                 aria-label="New checklist item"
-                onChange={e => setStep(e.target.value)}
+                onChange={e => change({}, e.target.value)}
                 onKeyDown={e => {
                   if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
                     e.preventDefault();

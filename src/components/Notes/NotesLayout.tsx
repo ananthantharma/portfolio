@@ -1,6 +1,6 @@
 'use client';
 /* eslint-disable react-memo/require-memo, react-memo/require-usememo -- the page's one frame; every part of it is memoized */
-import {ClipboardDocumentCheckIcon, DocumentPlusIcon, FolderPlusIcon, LightBulbIcon, PlusIcon} from '@heroicons/react/24/outline';
+import {CheckCircleIcon, DocumentPlusIcon, FolderPlusIcon, LightBulbIcon, PlusIcon} from '@heroicons/react/24/outline';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
 import {NOWHERE, Place, placeFromHash, placeToHash} from '@/lib/notes/place';
@@ -115,6 +115,8 @@ const NotesLayout = React.memo(function NotesLayout({arrived, isAdmin, preload, 
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the names decide, not the objects
   }, [notebook?.name, pageTitle, place, section?.name]);
   const title = view === 'tasks' ? 'Tasks' : pageTitle || section?.name || notebook?.name || 'Notes';
+  /** Phones: an open note has its name on it, so the bar says where it is */
+  const whereabouts = view === 'notes' && pageId ? section?.name || notebook?.name : undefined;
   useEffect(() => {
     document.title = title;
   }, [title]);
@@ -177,7 +179,7 @@ const NotesLayout = React.memo(function NotesLayout({arrived, isAdmin, preload, 
         {kind: 'separator'},
         !!notebook && {label: `${capital(noun.one)} in ${notebook.name}`, Icon: FolderPlusIcon, onSelect: () => setMaking({anchor, what: 'section'})},
         {label: 'Notebook', Icon: PlusIcon, onSelect: () => setMaking({anchor, what: 'notebook'})},
-        {label: 'Task', Icon: ClipboardDocumentCheckIcon, onSelect: () => setIsNewTaskOpen(true)},
+        {label: 'Task', Icon: CheckCircleIcon, onSelect: () => setIsNewTaskOpen(true)},
       ];
       openMenu(event, entries, 'New', 'end');
     },
@@ -389,7 +391,7 @@ const NotesLayout = React.memo(function NotesLayout({arrived, isAdmin, preload, 
               onToggleList={frame.toggleList}
               onToggleTasks={frame.toggleTasks}
               pinned={pinned}
-              title={browse === 'notebooks' ? 'Notebooks' : browse === 'pages' ? notebook?.name || 'Pages' : title}
+              title={browse === 'notebooks' ? 'Notebooks' : browse === 'pages' ? notebook?.name || 'Pages' : whereabouts || title}
               view={view}
             />
             <div className={styles.columns}>

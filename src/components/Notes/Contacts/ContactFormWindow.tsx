@@ -2,6 +2,9 @@
 /* eslint-disable react-memo/require-memo, react-memo/require-usememo -- a window that is drawn only while it is open */
 import React, {useRef} from 'react';
 
+import {readPaste} from '@/lib/pasted';
+
+import {isPicture} from '../ai/picture';
 import Window, {type Pasted} from '../shell/Window';
 import ContactForm, {type FormHandle} from './ContactForm';
 import styles from './Contacts.module.css';
@@ -11,7 +14,7 @@ interface Props {
   companies?: string[];
   onClose: () => void;
   /** Throws with what went wrong; what was typed stays then */
-  onSave: (draft: ContactDraft) => Promise<unknown>;
+  onSave: (fields: Partial<ContactDraft>) => Promise<unknown>;
   start?: Partial<Contact>;
   title: string;
 }
@@ -20,7 +23,7 @@ interface Props {
 export default function ContactFormWindow({companies = [], onClose, onSave, start, title}: Props) {
   const form = useRef<FormHandle>(null);
   const onPaste = (e: Pasted) => {
-    const picture = Array.from(e.clipboardData?.files || []).find(f => f.type.startsWith('image/'));
+    const picture = readPaste(e.clipboardData).files.find(isPicture);
     if (!picture) return;
     e.preventDefault();
     form.current?.takePicture(picture);

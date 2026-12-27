@@ -23,7 +23,7 @@ export function usePrompts() {
     setItems(all => change(all || []));
   }, []);
   const patch = useCallback((id: string, with_: Partial<Prompt>) => put(all => all.map(p => (p._id === id ? {...p, ...with_} : p))), [put]);
-  const {isGone, remove: removeSoon} = useRemoval<Prompt>({
+  const {isGone, remove: removeSoon} = useRemoval<Prompt>('prompts', {
     onBack: gone => put(all => putBack(all, gone)),
     send: (ids, isLeaving) => Promise.all(ids.map(id => promptLibraryApi.remove(id, isLeaving))),
   });

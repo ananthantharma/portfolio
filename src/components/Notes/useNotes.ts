@@ -264,6 +264,7 @@ export function useNotes(preload?: NotesPreload, arrived: Arrived = {}) {
 
   // ─── Where they are ────────────────────────────────────────────────────────
   const [at, setAt] = useState<At>(() => startingPoint(preload));
+  const [firstHash] = useState(() => window.location.hash);
   const atNow = useRef(at);
   const [open, setOpen] = useState<OpenNote | null>(() => (noteHere && at.place.pageId === String(noteHere._id) ? {id: at.place.pageId, note: noteHere} : null));
 
@@ -354,9 +355,20 @@ export function useNotes(preload?: NotesPreload, arrived: Arrived = {}) {
     },
     [go, loadNote],
   );
+  /** The address has changed (Back, a link): go there. */
+  const followAddress = useCallback(() => {
+    const {hash} = window.location;
+    if (hash === TASKS_HASH) moveNow.current({place: atNow.current.place, view: 'tasks'}, true);
+    else {
+      const place = placeFromHash(hash);
+      if (place) moveNow.current({place, view: 'notes'}, true);
+    }
+  }, []);
   useEffect(() => {
     const linked = new URLSearchParams(window.location.search).get('pageId');
-    move(atNow.current, true);
+    // It can change between the first drawing and now, when nobody listens for it yet
+    if (window.location.hash === firstHash) move(atNow.current, true);
+    else followAddress();
     if (preload?.missing) notify('That note isn’t here any more.', {tone: 'error'});
     else if (linked && atNow.current.place.pageId !== linked && isNoteId(linked)) void openById(linked);
     else showNote(atNow.current.place.pageId);
@@ -364,17 +376,9 @@ export function useNotes(preload?: NotesPreload, arrived: Arrived = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
-    const onPop = () => {
-      const {hash} = window.location;
-      if (hash === TASKS_HASH) moveNow.current({place: atNow.current.place, view: 'tasks'}, true);
-      else {
-        const place = placeFromHash(hash);
-        if (place) moveNow.current({place, view: 'notes'}, true);
-      }
-    };
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
-  }, []);
+    window.addEventListener('popstate', followAddress);
+    return () => window.removeEventListener('popstate', followAddress);
+  }, [followAddress]);
 
   // A notebook or section that was deleted somewhere else: step back to what still exists
   useEffect(() => {

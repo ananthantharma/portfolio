@@ -3,12 +3,15 @@
 import {Lightbulb, Search, Trash2, X} from 'lucide-react';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
+import {readPaste} from '@/lib/pasted';
+
 import {api} from '../../Tasks/api';
 import type {CaptureSeed} from '../../Tasks/CaptureModal';
 import {uploadToDrive} from '../../Tasks/TaskAttachments';
 import {copyToClipboard} from '../../Tasks/TaskExtras';
 import type {Task} from '../../Tasks/types';
 import {notify} from '../shell/feedback';
+import {isTyping} from '../shell/keys';
 import lazyPart from '../shell/lazyPart';
 import {useMenu} from '../shell/Menu';
 import ui from '../shell/ui.module.css';
@@ -59,7 +62,7 @@ export default function RememberWindow({isOpen, onClose}: {isOpen: boolean; onCl
     changes.current += 1;
     setItems(now => change(now || []));
   }, []);
-  const {isGone, remove: removeSoon} = useRemoval<Parked>({onBack: gone => put(now => putBack(now, gone)), send: ([id], isLeaving) => removeParked(id, isLeaving)});
+  const {isGone, remove: removeSoon} = useRemoval<Parked>('remember', {onBack: gone => put(now => putBack(now, gone)), send: ([id], isLeaving) => removeParked(id, isLeaving)});
   const load = useCallback(async () => {
     try {
       for (let at = -1; at !== changes.current; ) {
@@ -211,11 +214,10 @@ export default function RememberWindow({isOpen, onClose}: {isOpen: boolean; onCl
   if (!isOpen) return layers;
 
   const onPaste = (e: Pasted) => {
-    const files = Array.from(e.clipboardData?.files || []);
-    const text = e.clipboardData?.getData('text/plain').trim();
-    const isField = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement;
-    // Copied cells come as text and as a picture of them: in a field, the text is meant
-    if (isField && (!files.length || text)) return;
+    const {files, text: pasted} = readPaste(e.clipboardData);
+    const text = pasted.trim();
+    // Words pasted into a field are meant for the field
+    if (isTyping(e.target) && !files.length) return;
     if (files.length) {
       const item = editing && items?.find(each => each.id === editing);
       if (item) giveFiles(item, files);
@@ -268,7 +270,7 @@ export default function RememberWindow({isOpen, onClose}: {isOpen: boolean; onCl
               )}
             </p>
           )}
-          {count >= MANY && (
+          {(count >= MANY || query) && (
             <label className={`${ui.search} ${styles.filter}`}>
               <Search />
               <input aria-label="Filter" onChange={e => setQuery(e.target.value)} placeholder={`Filter ${count} things`} type="search" value={query} />

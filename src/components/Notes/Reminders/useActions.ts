@@ -30,7 +30,7 @@ const AT_ONCE = 5;
  * Everything that can be done with reminders, on a list that is kept somewhere: in the window, or on the
  * page that shows the board. A change shows at once and goes back when the server refuses it.
  */
-export function useActions({items, onReload, put}: {items: Task[]; onReload: () => void; put: Put}) {
+export function useActions({items, name, onReload, put}: {items: Task[]; name: string; onReload: () => void; put: Put}) {
   const now = useRef(items);
   now.current = items;
   const [starred, setStarred] = useKept('todo_starred_ids', NO_STARS);
@@ -44,7 +44,7 @@ export function useActions({items, onReload, put}: {items: Task[]; onReload: () 
   // The answer to an earlier change must not take back a later one that is still being saved
   const onTheWay = useRef(new Map<string, Patch[]>());
   const withLater = useCallback((task: Task) => Object.assign({}, task, ...(onTheWay.current.get(task._id) || [])) as Task, []);
-  const {isGone, remove: removeSoon} = useRemoval<Task>({
+  const {isGone, remove: removeSoon} = useRemoval<Task>(name, {
     onBack: gone => put(all => putBack(all, gone)),
     send: (ids, isLeaving) => Promise.all(ids.map(id => (isLeaving ? fetch(`/api/todos/${id}`, {keepalive: true, method: 'DELETE'}) : api.remove(id)))),
   });

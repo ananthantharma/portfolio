@@ -32,6 +32,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     return NextResponse.json(blob);
   } catch (error) {
     console.error('Vercel Blob Upload Error:', error);
-    return NextResponse.json({error: (error as Error).message}, {status: 500});
+    const isSetUp = !!process.env.BLOB_READ_WRITE_TOKEN;
+    return NextResponse.json({error: isSetUp ? 'Blob storage didn’t take the file. Try again, or keep it somewhere else.' : 'Blob storage isn’t set up for this site. Choose another place for the file.'}, {status: isSetUp ? 502 : 503});
   }
 }

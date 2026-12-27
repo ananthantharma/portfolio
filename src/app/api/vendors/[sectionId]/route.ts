@@ -1,11 +1,12 @@
-import mongoose from 'mongoose';
 import {NextResponse} from 'next/server';
 
+import {statusFor} from '@/lib/apiError';
 import {ActivityEntry, logActivity, profileKind} from '@/lib/projectActivity';
-import {authorizeSection, isHttpUrl, keepId, loadProfile, toDateOrNull} from '@/lib/vendorProfileServer';
+import {Refused, SAVED_LISTS, wholeList, withEntries} from '@/lib/vendorLists';
+import {authorizeSection, isHttpUrl, loadProfile, toDateOrNull} from '@/lib/vendorProfileServer';
 import Staff from '@/models/Staff';
 import VendorFile from '@/models/VendorFile';
-import VendorProfile, {IVendorProfile, PROJECT_HEALTH, VENDOR_DOC_TYPES, VENDOR_STATUSES} from '@/models/VendorProfile';
+import VendorProfile, {IVendorProfile, PROJECT_HEALTH, VENDOR_STATUSES} from '@/models/VendorProfile';
 
 export const dynamic = 'force-dynamic';
 
@@ -97,21 +98,6 @@ export async function PUT(req: Request, {params}: RouteParams) {
     }
 
     if (body.person && typeof body.person === 'object') applyPerson(profile, body.person);
-    if (Array.isArray(body.talkingPoints)) {
-      profile.set(
-        'talkingPoints',
-        body.talkingPoints
-          .filter((point: {text?: unknown}) => typeof point?.text === 'string' && point.text.trim())
-          .slice(0, 100)
-          .map((point: {_id?: string; text: string; done?: boolean; createdAt?: string}) => ({
-            ...keepId(point._id),
-            text: point.text.trim().slice(0, 300),
-            done: !!point.done,
-            createdAt: toDateOrNull(point.createdAt) || new Date(),
-          })),
-      );
-    }
-
     if (body.orgChart && typeof body.orgChart === 'object') {
       const oc = body.orgChart;
       const current = profile.orgChart || {view: 'image'};
@@ -124,55 +110,13 @@ export async function PUT(req: Request, {params}: RouteParams) {
       };
     }
 
-    for (const field of ['keyContacts', 'internalContacts'] as const) {
-      if (!Array.isArray(body[field])) continue;
-      profile.set(
-        field,
-        body[field]
-          .filter((kc: {contactId?: unknown}) => mongoose.isValidObjectId(kc?.contactId))
-          .map((kc: {contactId: string; role?: string; note?: string}) => ({
-            contactId: kc.contactId,
-            role: String(kc.role || '').slice(0, 60),
-            note: String(kc.note || '').slice(0, 2000),
-          })),
-      );
-    }
-
-    if (Array.isArray(body.links)) {
-      profile.set(
-        'links',
-        body.links
-          .filter((link: {title?: string; url?: string}) => link?.title?.trim() && isHttpUrl(link.url))
-          .map((link: {_id?: string; title: string; url: string; pinned?: boolean}) => ({
-            ...keepId(link._id),
-            title: link.title.trim(),
-            url: link.url,
-            pinned: !!link.pinned,
-          })),
-      );
-    }
-
-    if (Array.isArray(body.documents)) {
-      profile.set(
-        'documents',
-        body.documents
-          .filter((doc: {title?: string}) => doc?.title?.trim())
-          .map((doc: Record<string, unknown>) => ({
-            ...keepId(doc._id),
-            title: String(doc.title).trim(),
-            docType: VENDOR_DOC_TYPES.includes(doc.docType as never) ? doc.docType : 'Other',
-            signedDate: toDateOrNull(doc.signedDate),
-            expiryDate: toDateOrNull(doc.expiryDate),
-            fileId: mongoose.isValidObjectId(doc.fileId) ? doc.fileId : null,
-            fileName: String(doc.fileName || ''),
-            contentType: String(doc.contentType || ''),
-            size: Number(doc.size) || 0,
-            url: isHttpUrl(doc.url) ? doc.url : '',
-            notes: String(doc.notes || '').slice(0, 4000),
-            pinned: !!doc.pinned,
-            createdAt: toDateOrNull(doc.createdAt) || new Date(),
-          })),
-      );
+    // An entry of a list is added, changed or taken out by itself, so nothing that was saved elsewhere is
+    // undone. A list sent as a whole replaces the one there is
+    const now = profile.toObject() as unknown as Record<string, Record<string, unknown>[] | undefined>;
+    for (const list of SAVED_LISTS) {
+      const entries = {add: body.add?.[list], change: body.change?.[list], remove: body.remove?.[list]};
+      if (Array.isArray(body[list])) profile.set(list, wholeList(list, body[list]));
+      else if (entries.add || entries.change || entries.remove) profile.set(list, withEntries(list, now[list] || [], entries));
     }
 
     await profile.save();
@@ -219,7 +163,8 @@ export async function PUT(req: Request, {params}: RouteParams) {
 
     return NextResponse.json({success: true, data: await loadProfile(userEmail, params.sectionId)});
   } catch (error) {
+    if (error instanceof Refused) return NextResponse.json({error: error.message}, {status: error.status});
     console.error('Profile PUT error:', error);
-    return NextResponse.json({error: 'Failed to save'}, {status: 400});
+    return NextResponse.json({error: 'It couldn’t be saved. Try again.'}, {status: statusFor(error)});
   }
 }

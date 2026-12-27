@@ -60,7 +60,13 @@ export function useBookmarks(isOpen: boolean, pageName: (id: string) => string, 
   const patch = useCallback((id: string, with_: Partial<Bm>) => put(all => all.map(b => (b._id === id ? {...b, ...with_} : b))), [put]);
   const again = useRef<() => void>(() => undefined);
   const tellOthers = useCallback(() => lists.forEach(reload => reload !== again.current && reload()), []);
-  const {isGone, remove: removeSoon} = useRemoval<Bm>({onBack: gone => put(all => putBack(all, gone)), send: (ids, isLeaving) => bmApi.bulkDelete(ids, isLeaving).then(tellOthers)});
+  const {isGone, remove: removeSoon} = useRemoval<Bm>('bookmarks', {
+    onBack: gone => {
+      put(all => putBack(all, gone.filter(({item}) => !sectionId || item.sectionId === sectionId)));
+      tellOthers();
+    },
+    send: (ids, isLeaving) => bmApi.bulkDelete(ids, isLeaving).then(tellOthers),
+  });
 
   const load = useCallback(async () => {
     try {
@@ -130,8 +136,9 @@ export function useBookmarks(isOpen: boolean, pageName: (id: string) => string, 
       if (!gone.length) return;
       put(all => all.filter(b => !ids.includes(b._id)));
       removeSoon(gone, ids, gone.length > 1 ? `Deleted ${gone.length} bookmarks` : 'Deleted');
+      tellOthers();
     },
-    [put, removeSoon],
+    [put, removeSoon, tellOthers],
   );
   /** Several at once. */
   const changeMany = useCallback(

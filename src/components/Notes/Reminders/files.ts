@@ -1,10 +1,7 @@
-import {isTyping} from '@/lib/bookmarksClient';
-
 import {api, notifyTasksChanged} from '../../Tasks/api';
 import {uploadToDrive} from '../../Tasks/TaskAttachments';
 import type {Attachment, Task} from '../../Tasks/types';
-import type {Pasted} from '../shell/Window';
-import {dayOf, type Storage} from './model';
+import type {Storage} from './model';
 import {wordsOf} from './useActions';
 
 /** Files that are kept with the reminder itself can't be bigger */
@@ -27,15 +24,6 @@ export const newFile = (file: File, where: Storage): NewFile => ({
   id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
   where,
 });
-
-/** A picture straight from the clipboard has no name of its own. */
-const named = (file: File) => {
-  if (!/^image\.\w+$/.test(file.name)) return file;
-  const at = new Date();
-  return new File([file], `Pasted ${dayOf(at)} ${at.toTimeString().slice(0, 8).replace(/:/g, '.')}.${file.name.split('.').pop()}`, {type: file.type});
-};
-/** The files a paste brings. Copied cells bring a picture of themselves along: in a field it is their words that are meant. */
-export const pastedFiles = ({clipboardData, target}: Pasted) => (isTyping(target) && clipboardData?.getData('text/plain').trim() ? [] : Array.from(clipboardData?.files || [], named));
 
 async function toWeb(file: File): Promise<Attachment> {
   const res = await fetch(`/api/upload?filename=${encodeURIComponent(file.name)}`, {body: file, method: 'POST'});

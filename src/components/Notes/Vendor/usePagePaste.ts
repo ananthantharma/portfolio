@@ -1,7 +1,7 @@
 'use client';
 import {useEffect, useRef} from 'react';
 
-import {isTyping} from '@/lib/bookmarksClient';
+import {isTyping} from '../shell/keys';
 
 /** A paste anywhere on the page, unless it is meant for a field or for a window in front of it. */
 export function usePagePaste(onPaste: (e: ClipboardEvent) => void) {

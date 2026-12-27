@@ -35,8 +35,8 @@ interface Props {
   isNew: boolean;
   onClose: () => void;
   onDelete?: () => void;
-  /** Throws with what went wrong; the form stays open then */
-  onSave: (draft: ContactDraft) => Promise<unknown>;
+  /** Of someone who is saved already, only what was changed. Throws with what went wrong; the form stays open then */
+  onSave: (fields: Partial<ContactDraft>) => Promise<unknown>;
   start: ContactDraft;
 }
 
@@ -88,7 +88,11 @@ const ContactForm = forwardRef<FormHandle, Props>(function ContactForm({classNam
     setError(null);
     try {
       const {company: at, email, image, name: called, phone} = draft;
-      await onSave({...draft, company: at.trim(), email: email.trim(), image: image.trim().replace(/^https?:\/\/(www\.)?([^/]+)\/?$/i, '$2'), name: called.trim(), phone: phone.trim()});
+      const ready = {...draft, company: at.trim(), email: email.trim(), image: image.trim().replace(/^https?:\/\/(www\.)?([^/]+)\/?$/i, '$2'), name: called.trim(), phone: phone.trim()};
+      // The rest may have been changed somewhere else since
+      const changed = Object.entries(ready).filter(([key]) => isNew || draft[key as keyof ContactDraft] !== start[key as keyof ContactDraft]);
+      if (!changed.length) return onClose();
+      await onSave(Object.fromEntries(changed));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'It couldn’t be saved. Try again.');
       setIsSaving(false);

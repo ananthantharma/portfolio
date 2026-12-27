@@ -1,8 +1,7 @@
 'use client';
 import {type RefObject, useEffect, useRef} from 'react';
 
-import {isTyping} from '@/lib/bookmarksClient';
-
+import {isTyping} from '../shell/keys';
 import {useIsOnTop} from '../shell/Window';
 
 export interface ListKeys {

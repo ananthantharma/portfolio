@@ -9,6 +9,7 @@ import {Face} from '../Contacts/parts';
 import type {ContactDraft} from '../Contacts/people';
 import {saveContact} from '../Contacts/useContacts';
 import {notify} from '../shell/feedback';
+import {unsavedAt} from '../shell/inPlace';
 import {MenuEntry, useMenu} from '../shell/Menu';
 import Picker, {Choice} from '../shell/Picker';
 import ui from '../shell/ui.module.css';
@@ -47,8 +48,6 @@ const COPY: Record<Side, {empty: (name: string) => string; field: 'internalConta
   },
 };
 
-const sent = (list: VendorKeyContact[]) => list.map(kc => ({contactId: kc.contactId._id, note: kc.note || '', role: kc.role || ''}));
-
 /** "Acme" matches contacts at "Acme Cloud Inc." and the other way round. */
 function worksAt(contact: VendorContact, name: string) {
   const a = contact.company?.trim().toLowerCase();
@@ -63,16 +62,20 @@ interface ListProps {
   name: string;
   onMade: (contact: VendorContact) => void;
   people: VendorKeyContact[];
+  sectionId: string;
   side: Side;
   store: ProfileStore;
 }
 
-function PeopleList({all, canFold, name, onMade, people, side, store}: ListProps) {
+function PeopleList({all, canFold, name, onMade, people, sectionId, side, store}: ListProps) {
   const {empty, field, formTitle, make, near, title} = COPY[side];
   const fold = useFold(`VENDOR_CARD_COLLAPSED_${side}`);
   const [picker, setPicker] = useState<HTMLElement | null>(null);
   const [isMaking, setIsMaking] = useState(false);
-  const [writing, setWriting] = useState<string | null>(null);
+  const noteOn = (id: string) => `${field} ${sectionId} ${id}`;
+  // Notes about several people can be open at once
+  const [writing, setWriting] = useState(() => people.map(kc => kc.contactId._id).filter(id => unsavedAt(noteOn(id))));
+  const write = (id: string, is: boolean) => setWriting(now => [...now.filter(each => each !== id), ...(is ? [id] : [])]);
   const {menu, open} = useMenu();
 
   const {choices, nearby} = useMemo(() => {
@@ -86,15 +89,14 @@ function PeopleList({all, canFold, name, onMade, people, side, store}: ListProps
     return {choices: all && [...group(first, near?.(name)), ...group(left.filter(c => !isNear(c)), first.length ? 'Everyone else' : undefined)], nearby: first.length};
   }, [all, name, near, people, side]);
 
-  const save = (next: ReturnType<typeof sent>) => store.patch({[field]: next});
-  const change = (id: string, changes: {note?: string; role?: string}) => save(sent(people).map(kc => (kc.contactId === id ? {...kc, ...changes} : kc)));
-  const add = (id: string) => save([...sent(people), {contactId: id, note: '', role: ''}]);
+  const change = (id: string, fields: {note?: string; role?: string}) => store.change(field, id, fields);
+  const add = (contact: VendorContact) => store.add(field, {contactId: contact, note: '', role: ''}).catch(notSaved);
   /** Someone new goes to Contacts and to this page. */
-  const create = async (draft: ContactDraft) => {
+  const create = async (draft: Partial<ContactDraft>) => {
     const contact = (await saveContact(null, draft)) as VendorContact;
     onMade(contact);
     setIsMaking(false);
-    await add(contact._id).catch(notSaved);
+    await add(contact);
   };
   // Someone new on your side most likely works where the others do
   const start = useMemo(() => {
@@ -108,7 +110,7 @@ function PeopleList({all, canFold, name, onMade, people, side, store}: ListProps
   const more = (kc: VendorKeyContact): MenuEntry[] => {
     const {_id, email, name: who, phone} = kc.contactId;
     return [
-      {Icon: NotebookPen, label: kc.note ? 'Edit note' : 'Add a note', onSelect: () => setWriting(_id)},
+      {Icon: NotebookPen, label: kc.note ? 'Edit note' : 'Add a note', onSelect: () => write(_id, true)},
       !!email && {Icon: Copy, label: 'Copy email address', onSelect: () => copy(email, 'Email address')},
       !!phone && {Icon: Copy, label: 'Copy phone number', onSelect: () => copy(phone, 'Phone number')},
       {kind: 'separator'},
@@ -137,7 +139,7 @@ function PeopleList({all, canFold, name, onMade, people, side, store}: ListProps
                       <Face contact={{name: who}} size={26} />
                       <div className={styles.title}>
                         <strong>{who}</strong>
-                        <InlineField className={styles.duty} label={`Role of ${who}`} maxLength={200} onSave={role => change(_id, {role}).catch(notSaved)} placeholder={position || 'Add a role'} value={kc.role || ''} />
+                        <InlineField className={styles.duty} label={`Role of ${who}`} maxLength={60} onSave={role => change(_id, {role}).catch(notSaved)} placeholder={position || 'Add a role'} value={kc.role || ''} />
                         {side === 'internal' && department && <small className={styles.wide}>{department}</small>}
                       </div>
                       <div className={styles.reachBy}>
@@ -161,14 +163,15 @@ function PeopleList({all, canFold, name, onMade, people, side, store}: ListProps
                         </button>
                       </div>
                     </div>
-                    {(kc.note || writing === _id) && (
+                    {(kc.note || writing.includes(_id)) && (
                       <div className={styles.under} data-wide="true">
                         <InlineNote
-                          isWriting={writing === _id}
+                          id={noteOn(_id)}
+                          isWriting={writing.includes(_id)}
                           label={`Note about ${who}`}
                           maxLength={2000}
                           onSave={note => change(_id, {note})}
-                          onWriting={is => setWriting(is ? _id : null)}
+                          onWriting={is => write(_id, is)}
                           placeholder={side === 'project' ? `What ${who.split(' ')[0]} does on this project, decisions, follow-ups…` : `Notes about ${who.split(' ')[0]}…`}
                           value={kc.note || ''}
                         />
@@ -208,7 +211,10 @@ function PeopleList({all, canFold, name, onMade, people, side, store}: ListProps
           }
           label="Add from Contacts"
           onClose={() => setPicker(null)}
-          onPick={id => void add(id).catch(notSaved)}
+          onPick={id => {
+            const contact = all?.find(c => c._id === id);
+            if (contact) void add(contact);
+          }}
           placeholder="Search by name, company, or email"
           staysOpen
         />
@@ -227,7 +233,7 @@ function PeopleList({all, canFold, name, onMade, people, side, store}: ListProps
 }
 
 /** Who you work with here. Names, email and phone come from Contacts; the role and the note belong to this page. */
-export default function PageContacts({isVendor, name, profile, store}: {isVendor: boolean; name: string; profile: VendorProfile; store: ProfileStore}) {
+export default function PageContacts({isVendor, name, profile, sectionId, store}: {isVendor: boolean; name: string; profile: VendorProfile; sectionId: string; store: ProfileStore}) {
   const [all, setAll] = useState<VendorContact[] | null>(null);
   useEffect(() => {
     let isGone = false;
@@ -239,7 +245,7 @@ export default function PageContacts({isVendor, name, profile, store}: {isVendor
       isGone = true;
     };
   }, []);
-  const shared = {all, canFold: isVendor, name, onMade: (c: VendorContact) => setAll(now => [...(now || []), c]), store};
+  const shared = {all, canFold: isVendor, name, onMade: (c: VendorContact) => setAll(now => [...(now || []), c]), sectionId, store};
   return isVendor ? (
     <>
       <PeopleList {...shared} people={profile.keyContacts} side="vendor" />

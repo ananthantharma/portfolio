@@ -154,7 +154,11 @@ function Board({frame}: {frame: FrameControls}) {
     notify(`Moved to ${category}`);
     void change(p._id, {category});
   };
-  const toggle = (p: Prompt, what: 'favorite' | 'pinned') => void change(p._id, {[what]: !p[what]});
+  const toggle = (p: Prompt, what: 'favorite' | 'pinned') => {
+    // It moves in the list, and stays the one that is shown
+    setChosenId(p._id);
+    void change(p._id, {[what]: !p[what]});
+  };
   const more = (e: React.MouseEvent, p: Prompt) => {
     const anchor: Anchor = e.type === 'contextmenu' && e.button === 2 ? {x: e.clientX, y: e.clientY} : (e.currentTarget as HTMLElement);
     const key = (hint: string) => (isTouch ? undefined : hint);

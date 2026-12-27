@@ -4,6 +4,7 @@ import {Maximize2, Minimize2, X} from 'lucide-react';
 import React, {createContext, useCallback, useContext, useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 
+import {useMedia} from '../useMedia';
 import {pressEsc, useLayer} from './backCloses';
 import {Feedback} from './feedback';
 import type {IconType} from './Menu';
@@ -181,7 +182,9 @@ export default function Window({actions, children, className = '', height, Icon,
     };
   }, [close, isFree, isOnTop, me, opener]);
 
-  useLayer(() => pressEsc(box.current), !isFree);
+  // On a phone it covers the page, so Back means this window there
+  const isAlone = useMedia('(max-width: 600px)');
+  useLayer(() => pressEsc(box.current), !isFree || isAlone);
 
   const toggleMax = useCallback(() => {
     setIsMax(now => {

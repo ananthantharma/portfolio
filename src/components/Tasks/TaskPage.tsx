@@ -3,17 +3,20 @@
 import {ArrowLeft, CalendarClock, CircleAlert, CircleDashed, Flag, Layers, ListChecks, PanelRight, Tag} from 'lucide-react';
 import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
 
+import {SaveProblem} from '../Notes/editor/NoteHeader';
+import {sayUnsaved} from '../Notes/editor/useNoteStore';
 import RichTextEditor from '../Notes/RichTextEditor';
 import {askFirst, notify} from '../Notes/shell/feedback';
 import type {IconType} from '../Notes/shell/Menu';
 import Resizer from '../Notes/shell/Resizer';
 import SaveStatus from '../Notes/shell/SaveStatus';
 import ui from '../Notes/shell/ui.module.css';
+import {lookAfter} from '../Notes/shell/unsaved';
 import Window, {CloseButton, MaxButton} from '../Notes/shell/Window';
 import {api, pageApi} from './api';
 import AutoGrowText, {oneLine} from './AutoGrowText';
 import {PageBones} from './bones';
-import {createPageSaver, pageError, PageSaver} from './pageSaver';
+import {createPageSaver, PageChoice, pageError, PageSaver} from './pageSaver';
 import {saveTaskChanges} from './taskActions';
 import {clearPendingFiles, pendingFiles} from './TaskAttachments';
 import {AssigneePill, linkIcon, useTaskCategories, useTaskGroups, useVendorOptions} from './TaskExtras';
@@ -37,15 +40,18 @@ const hasContent = (html: string) => !!html.replace(/<[^>]*>/g, '').replace(/&nb
 const savers = new Map<string, PageSaver>();
 
 /** The text of a task's page, and its saving. */
-function useTaskPage(taskId: string, hasPage: boolean) {
-  const saver = useMemo(() => savers.get(taskId) || createPageSaver((text, leaving) => pageApi.save(taskId, text, leaving)), [taskId]);
+function useTaskPage(taskId: string, task: Task | undefined) {
+  const saver = useMemo(() => savers.get(taskId) || createPageSaver((text, base, leaving) => pageApi.save(taskId, text, base, leaving)), [taskId]);
   const snapshot = useSyncExternalStore(saver.subscribe, saver.read, saver.read);
   const [content, setContent] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const isMarked = useRef(hasPage);
-  isMarked.current = hasPage;
+  const isMarked = useRef(false);
+  isMarked.current = !!task?.hasPage;
+  const name = useRef(task?.title);
+  name.current = task?.title ?? name.current;
 
   useEffect(() => {
+    lookAfter(savers);
     savers.set(taskId, saver);
     saver.open();
     saver.onSaved = text => {
@@ -56,19 +62,9 @@ function useTaskPage(taskId: string, hasPage: boolean) {
       void api.update(taskId, {hasPage: isFilled}).catch(() => undefined);
     };
     saver.onIdle = () => savers.delete(taskId);
-    const onLeave = () => saver.leave();
-    const warn = (e: BeforeUnloadEvent) => {
-      if (saver.read().state !== 'failed') return;
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('pagehide', onLeave);
-    window.addEventListener('beforeunload', warn);
-    return () => {
-      window.removeEventListener('pagehide', onLeave);
-      window.removeEventListener('beforeunload', warn);
-      saver.close();
-    };
+    saver.onNeeded = () => savers.set(taskId, saver);
+    saver.onStuck = why => sayUnsaved(name.current, why);
+    return () => saver.close();
   }, [saver, taskId]);
 
   const load = useCallback(() => {
@@ -78,7 +74,11 @@ function useTaskPage(taskId: string, hasPage: boolean) {
     setContent(left);
     if (left === null)
       pageApi.load(taskId).then(
-        text => isCurrent && setContent(text),
+        page => {
+          if (!isCurrent) return;
+          saver.loaded(page.content, page.updatedAt);
+          setContent(page.content);
+        },
         e => isCurrent && setProblem(e instanceof Error ? e.message : 'This page couldn’t be opened.'),
       );
     return () => {
@@ -86,8 +86,9 @@ function useTaskPage(taskId: string, hasPage: boolean) {
     };
   }, [saver, taskId]);
   useEffect(load, [load]);
+  const settle = useCallback((choice: PageChoice) => setContent(saver.settle(choice)), [saver]);
 
-  return {content, load, problem, saver, snapshot};
+  return {content, load, problem, saver, settle, snapshot};
 }
 
 /** A small fact under the title. Opens the details at the field it belongs to. */
@@ -119,7 +120,7 @@ export function TaskPageView({actions, backLabel, note, onClose, taskId}: PagePr
   const links = useVendorOptions();
   const groups = useTaskGroups();
   useTaskCategories();
-  const {content, load, problem, saver, snapshot} = useTaskPage(taskId, !!task?.hasPage);
+  const {content, load, problem, saver, settle, snapshot} = useTaskPage(taskId, task);
   /** The title while it is being typed */
   const [title, setTitle] = useState<string | null>(null);
   const isCancelled = useRef(false);
@@ -164,7 +165,8 @@ export function TaskPageView({actions, backLabel, note, onClose, taskId}: PagePr
   const rename = (typed: string) => {
     const next = oneLine(typed).trim();
     setTitle(null);
-    if (next && next !== task.title && !isCancelled.current) void run(task._id, () => api.change(task, {title: next}));
+    // Not through `run`: that skips a change while another one is on its way
+    if (next && next !== task.title && !isCancelled.current) api.change(task, {title: next}).catch(() => notify('The new title wasn’t saved. Try again.', {tone: 'error'}));
     isCancelled.current = false;
   };
 
@@ -247,15 +249,7 @@ export function TaskPageView({actions, backLabel, note, onClose, taskId}: PagePr
 
       <div className={styles.body}>
         <div className={styles.paper}>
-          {snapshot.state === 'failed' && (
-            <div className={styles.notice} role="alert">
-              <CircleAlert />
-              <p>{snapshot.error}</p>
-              <button className={`${ui.btn} ${ui.outline}`} onClick={() => void saver.save()} type="button">
-                Try now
-              </button>
-            </div>
-          )}
+          <SaveProblem bothHint="The other version goes under this one" onRetry={() => void saver.save()} onSettle={settle} snapshot={snapshot} what="This page" />
           {problem ? (
             <div className={styles.problem} role="alert">
               <p>{problem}</p>
@@ -359,7 +353,7 @@ export function NewTaskWindow({defaults, draftKey, note, onClose, onCreated}: Ne
     if (!hasContent(page.current)) return finish(task);
     setIsSaving(true);
     setError(null);
-    const status = await pageApi.save(task._id, page.current).catch(() => 0);
+    const {status} = await pageApi.save(task._id, page.current).catch(() => ({status: 0}));
     if (status === 200) return finish(task);
     setIsSaving(false);
     setError(status ? pageError(status) : 'You seem to be offline.');

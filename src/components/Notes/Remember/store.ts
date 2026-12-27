@@ -9,9 +9,12 @@ export type Parked = RememberDto & {isSaving?: boolean};
 /** One request may hold 4.5 MB. */
 const BATCH = 4 * 1024 * 1024;
 
-/** Files parked from here are shown from this computer: no waiting for them to come back. */
+/** Pictures parked from here are shown from this computer: no waiting for them to come back. */
 const local = new Map<string, string>();
-export const keepLocal = (fileId: string, file: File) => local.set(fileId, URL.createObjectURL(file));
+export const keepLocal = (fileId: string, file: File) => {
+  // Opened from here, any other file would be part of this site: a web page in it could run
+  if (isPicture({mime: file.type})) local.set(fileId, URL.createObjectURL(file));
+};
 export const fileUrl = (item: Parked, file: RememberFileDto) => local.get(file.id) || `/api/remember/${item.id}/files/${file.id}`;
 export const isPicture = (file: {mime: string}) => ['image/gif', 'image/jpeg', 'image/png', 'image/webp'].includes(file.mime);
 export const tooBig = (file: File) => !file.type.startsWith('image/') && file.size > REMEMBER_MAX_FILE;

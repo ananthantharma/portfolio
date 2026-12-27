@@ -1,3 +1,5 @@
+import {patience} from '../shell/unsaved';
+
 export const VENDOR_STATUSES = ['Active', 'Onboarding', 'Under review', 'Inactive'] as const;
 export const PROJECT_STATUSES = ['Planning', 'Active', 'On hold', 'Complete'] as const;
 export const VENDOR_DOC_TYPES = ['MSA', 'DPA', 'SOW', 'NDA', 'Order form', 'Other'] as const;
@@ -230,10 +232,6 @@ export type VendorPatch = Partial<{
   status: VendorStatus;
   website: string;
   orgChart: Partial<VendorOrgChart>;
-  keyContacts: {contactId: string; role: string; note?: string}[];
-  internalContacts: {contactId: string; role: string; note?: string}[];
-  links: VendorLink[];
-  documents: VendorDocument[];
   phase: string;
   health: ProjectHealth;
   startDate: string | null;
@@ -242,8 +240,15 @@ export type VendorPatch = Partial<{
   currentFocus: string;
   brief: {text: string};
   person: Partial<PersonInfo>;
-  talkingPoints: TalkingPoint[];
 }>;
+/** Lists that are saved with the page, one entry at a time */
+export interface SavedLists {
+  documents: VendorDocument;
+  internalContacts: VendorKeyContact;
+  keyContacts: VendorKeyContact;
+  links: VendorLink;
+  talkingPoints: TalkingPoint;
+}
 
 export interface UploadedFile {
   _id: string;
@@ -254,24 +259,31 @@ export interface UploadedFile {
 
 async function readJson<T>(res: Response): Promise<T> {
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.error || 'Something went wrong. Try again.');
-  return json.data as T;
+  if (res.ok) return json.data as T;
+  const error = new Error(json.error || 'Something went wrong. Try again.');
+  // It isn't there any more, or not the way it is shown
+  if (res.status === 404 || res.status === 409) error.name = 'Changed';
+  throw error;
 }
+async function send(path: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(path, init);
+  } catch (cause) {
+    throw new Error(cause instanceof Error && cause.name === 'TimeoutError' ? 'The server didn’t answer. Try again.' : 'You seem to be offline. Try again.');
+  }
+}
+/** `isLeaving`: the browser is being closed, and this still has to get there. */
+const sendJson = (path: string, method: string, value: unknown, isLeaving = false) => {
+  const body = JSON.stringify(value);
+  return send(path, {body, headers: {'Content-Type': 'application/json'}, keepalive: isLeaving, method, signal: isLeaving ? undefined : patience(body)});
+};
 
 export async function fetchVendor(sectionId: string): Promise<VendorProfile> {
-  return readJson(await fetch(`/api/vendors/${sectionId}`, {cache: 'no-store'}));
+  return readJson(await send(`/api/vendors/${sectionId}`, {cache: 'no-store', signal: patience('')}));
 }
 
-/** `isLeaving`: the page is being closed, and this still has to get there. */
-export async function saveVendor(sectionId: string, patch: VendorPatch, isLeaving = false): Promise<VendorProfile> {
-  return readJson(
-    await fetch(`/api/vendors/${sectionId}`, {
-      method: 'PUT',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(patch),
-      keepalive: isLeaving,
-    }),
-  );
+export async function saveVendor(sectionId: string, changes: Record<string, unknown>, isLeaving = false): Promise<VendorProfile> {
+  return readJson(await sendJson(`/api/vendors/${sectionId}`, 'PUT', changes, isLeaving));
 }
 
 export type RecordCollection = 'decisions' | 'attention';
@@ -282,11 +294,7 @@ export async function createRecord(
   coll: RecordCollection,
   item: Record<string, unknown>,
 ): Promise<{profile: VendorProfile; id: string}> {
-  const res = await fetch(`/api/vendors/${sectionId}/${coll}`, {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify(item),
-  });
+  const res = await sendJson(`/api/vendors/${sectionId}/${coll}`, 'POST', item);
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(json.error || 'Could not save. Try again.');
   return {profile: json.data, id: json.id};
@@ -298,17 +306,11 @@ export async function updateRecord(
   id: string,
   changes: Record<string, unknown>,
 ): Promise<VendorProfile> {
-  return readJson(
-    await fetch(`/api/vendors/${sectionId}/${coll}/${id}`, {
-      method: 'PUT',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(changes),
-    }),
-  );
+  return readJson(await sendJson(`/api/vendors/${sectionId}/${coll}/${id}`, 'PUT', changes));
 }
 
 export async function deleteRecord(sectionId: string, coll: RecordCollection, id: string, isLeaving = false): Promise<VendorProfile> {
-  return readJson(await fetch(`/api/vendors/${sectionId}/${coll}/${id}`, {keepalive: isLeaving, method: 'DELETE'}));
+  return readJson(await send(`/api/vendors/${sectionId}/${coll}/${id}`, {keepalive: isLeaving, method: 'DELETE', signal: isLeaving ? undefined : patience('')}));
 }
 
 export async function fetchActivity(

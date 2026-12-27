@@ -64,10 +64,12 @@ export async function listPages(userEmail: string, query: Record<string, unknown
       .populate({
         path: 'sectionId',
         select: 'categoryId name', // Populate categoryId to allow full navigation
+        match: {userEmail},
       })
       .populate({
         path: 'categoryId',
         select: 'name', // For category-level pages
+        match: {userEmail},
       });
 
   let pages: any[] | null = null;
@@ -114,7 +116,7 @@ export const inSection = (userEmail: string, sectionId: string) => ({userEmail, 
 export const inNotebook = (userEmail: string, categoryId: string) => ({userEmail, categoryId, sectionId: null});
 
 /** One whole note, with its section filled in (the editor needs to know where it lives). */
-export const findNote = (userEmail: string, id: string) => NotePage.findOne({_id: id, userEmail}).populate('sectionId');
+export const findNote = (userEmail: string, id: string) => NotePage.findOne({_id: id, userEmail}).populate({path: 'sectionId', match: {userEmail}});
 
 /** Notebooks in their own order. Counting what is flagged in each costs four more queries, so only on request. */
 export async function listNotebooks(userEmail: string) {

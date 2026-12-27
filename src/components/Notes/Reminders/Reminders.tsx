@@ -3,10 +3,9 @@
 import {AlarmClock, LayoutList, MailPlus, Plus, Search, SlidersHorizontal, SquareKanban, Star, X} from 'lucide-react';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 
-import {isTyping} from '@/lib/bookmarksClient';
-
 import type {Task} from '../../Tasks/types';
 import {notify} from '../shell/feedback';
+import {isTyping} from '../shell/keys';
 import lib from '../shell/library.module.css';
 import type {Anchor} from '../shell/Menu';
 import Segments from '../shell/Segments';

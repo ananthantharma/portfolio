@@ -116,12 +116,13 @@ interface Props {
   onPatch: (patch: VendorPatch) => Promise<unknown>;
   onToggleTask: (task: Task) => void;
   profile: VendorProfile;
+  sectionId: string;
   sinceVisit: SinceVisit | null;
   tasks: Task[];
 }
 
 /** The page at a glance: what it is about, what needs doing, and what is kept with it. */
-export default function ProjectOverview({activity, kind, notes, onDismissSince, onGo, onJumpActivity, onOpenNote, onPatch, onToggleTask, profile, sinceVisit, tasks}: Props) {
+export default function ProjectOverview({activity, kind, notes, onDismissSince, onGo, onJumpActivity, onOpenNote, onPatch, onToggleTask, profile, sectionId, sinceVisit, tasks}: Props) {
   const isVendor = kind === 'vendor';
   const documents = profile.documents || [];
   const attention = profile.attention || [];
@@ -159,6 +160,7 @@ export default function ProjectOverview({activity, kind, notes, onDismissSince, 
           addLabel={isVendor ? 'Write a vendor summary' : 'Write the project brief'}
           clampLines={5}
           editLabel={isVendor ? 'Edit summary' : 'Edit brief'}
+          id={`about ${sectionId}`}
           label={isVendor ? 'Vendor summary' : 'Project brief'}
           maxLength={3000}
           onSave={text => onPatch({brief: {text}})}

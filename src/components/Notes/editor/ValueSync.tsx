@@ -21,8 +21,8 @@ import {flushSync} from 'react-dom';
 
 /** Marks the update that puts a stored text into the editor: it isn't an edit. */
 export const LOADING = 'value-sync';
-/** Editors that have their text (the hint "Start typing" waits for this) */
-export const loaded = new WeakSet<LexicalEditor>();
+/** Which text each editor holds (the hint "Start typing" waits until it holds one) */
+export const loaded = new WeakMap<LexicalEditor, string>();
 
 export const htmlOf = (editor: LexicalEditor) => editor.read(() => $generateHtmlFromNodes(editor, null));
 
@@ -130,7 +130,7 @@ export default function ValueSync({docKey, flushRef, onChange, onTyping, value}:
     isPending.current = false;
     const now = {html: value, key: docKey, state: null as EditorState | null};
     held.current = now;
-    loaded.add(editor);
+    loaded.set(editor, docKey);
     // Undo must not bring back the text that was here before
     editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
     // Drawn right after this effect, before the screen shows anything
@@ -167,13 +167,14 @@ export default function ValueSync({docKey, flushRef, onChange, onTyping, value}:
       const root = editor.getRootElement();
       if (root && e.target instanceof Node && !root.contains(e.target)) flush(true);
     };
-    window.addEventListener('beforeunload', onLeave);
-    window.addEventListener('pagehide', onLeave);
+    // First of all: whoever decides whether closing loses something needs the last words too
+    window.addEventListener('beforeunload', onLeave, true);
+    window.addEventListener('pagehide', onLeave, true);
     document.addEventListener('pointerdown', onPointerDown, true);
     return () => {
       offBlur();
-      window.removeEventListener('beforeunload', onLeave);
-      window.removeEventListener('pagehide', onLeave);
+      window.removeEventListener('beforeunload', onLeave, true);
+      window.removeEventListener('pagehide', onLeave, true);
       document.removeEventListener('pointerdown', onPointerDown, true);
       flush();
     };

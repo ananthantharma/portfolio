@@ -23,11 +23,12 @@ import {
 } from 'lucide-react';
 import React, {useContext, useEffect, useMemo, useRef, useState} from 'react';
 
-import {addedAt, type Bm, type BmType, domainOf, filesOf, hasLink, hrefOf, isTyping, linkKey, looksLikeUrl, pageCollection, readTransfer, type Scope, typeOf, UNSORTED} from '@/lib/bookmarksClient';
+import {addedAt, type Bm, type BmType, domainOf, filesOf, hasLink, hrefOf, linkKey, looksLikeUrl, pageCollection, readPasted, readTransfer, type Scope, typeOf, UNSORTED} from '@/lib/bookmarksClient';
 
 import {linkIcon, useVendorOptions, type VendorOption} from '../../Tasks/TaskExtras';
 import {OpenVendorContext} from '../../Tasks/WorkspaceNavigation';
 import AskText from '../shell/AskText';
+import {isTyping} from '../shell/keys';
 import lib from '../shell/library.module.css';
 import {type Anchor, type MenuEntry, Popover, useMenu} from '../shell/Menu';
 import Segments from '../shell/Segments';
@@ -338,7 +339,7 @@ function Board({actions, frame, pages}: {actions: Bookmarks; frame: FrameControl
     return () => window.removeEventListener('keydown', listen);
   }, []);
   const onPaste = (e: Pasted) => {
-    const got = readTransfer(e.clipboardData);
+    const got = readPasted(e.clipboardData);
     const files = [...got.images, ...got.files];
     if (pane && files.length) editor.current?.addFiles(files);
     // In a field, words are meant for the field; a picture can only be meant for the window
@@ -379,6 +380,11 @@ function Board({actions, frame, pages}: {actions: Bookmarks; frame: FrameControl
     />
   );
   const item = pane?.id ? real.find(b => b._id === pane.id) : undefined;
+  // What was being changed was deleted somewhere else
+  const isLost = !!pane?.id && !!items && !item;
+  useEffect(() => {
+    if (isLost) setPane(null);
+  }, [isLost]);
   const isSelecting = chosen.size > 0;
   const count = shown.filter(b => !b.pending).length;
 

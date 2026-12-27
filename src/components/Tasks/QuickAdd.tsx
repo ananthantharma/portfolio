@@ -3,6 +3,8 @@
 import {Plus} from 'lucide-react';
 import React, {useRef, useState} from 'react';
 
+import {readPaste} from '@/lib/pasted';
+
 import ui from '../Notes/shell/ui.module.css';
 import type {CaptureSeed} from './CaptureModal';
 import styles from './QuickAdd.module.css';
@@ -58,8 +60,8 @@ const QuickAdd = React.memo(function QuickAdd({autoFocus, children, field, label
           onLeave();
         }}
         onPaste={e => {
-          const image = Array.from(e.clipboardData.files).find(f => f.type.startsWith('image/'));
-          const pasted = e.clipboardData.getData('text');
+          const {files, text: pasted} = readPaste(e.clipboardData);
+          const image = files.find(f => f.type.startsWith('image/'));
           if (!image && !/\n/.test(pasted.trim()) && pasted.trim().length <= 120) return;
           e.preventDefault();
           onPasted(image ? {file: image} : {text: pasted});

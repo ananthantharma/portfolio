@@ -3,11 +3,12 @@
 import {Copy, CornerDownLeft, Mail, MoreHorizontal, PanelLeft, Pencil, Plus, Sparkles, Trash2} from 'lucide-react';
 import React, {useEffect, useRef, useState} from 'react';
 
-import {isTyping} from '@/lib/bookmarksClient';
+import {readPaste} from '@/lib/pasted';
 
 import type {ModelOption, Provider} from '../ai/ask';
 import AskText from '../shell/AskText';
 import {notify} from '../shell/feedback';
+import {isTyping} from '../shell/keys';
 import lazyPart from '../shell/lazyPart';
 import lib from '../shell/library.module.css';
 import {Popover, useMenu} from '../shell/Menu';
@@ -116,11 +117,8 @@ export default function Board({allowed, chats, drafts, hasRail, isNarrow, onClos
   });
 
   const onPaste = (e: Pasted) => {
-    const files = Array.from(e.clipboardData?.files || []);
-    const text = e.clipboardData?.getData('text/plain') || '';
-    // Copied cells come as text and as a picture of them: the text is meant. A copied file comes with its name.
-    const isOnlyNames = text.split(/\r?\n/).every(line => !line.trim() || files.some(file => line.trim().endsWith(file.name)));
-    if (files.length && isOnlyNames) composer.current?.add(files);
+    const {files, text} = readPaste(e.clipboardData);
+    if (files.length) composer.current?.add(files);
     else if (text.trim() && !isTyping(e.target)) composer.current?.insert(text);
     else return;
     e.preventDefault();

@@ -3,7 +3,7 @@
 import {ClipboardPaste, FileText, Image as ImageIcon, Link2, Unlink, Upload} from 'lucide-react';
 import React, {useMemo, useRef, useState} from 'react';
 
-import {addedAt, type Bm, type BmType, hrefOf, pageCollection, readTransfer, typeOf} from '@/lib/bookmarksClient';
+import {addedAt, type Bm, type BmType, hrefOf, pageCollection, readPasted, readTransfer, typeOf} from '@/lib/bookmarksClient';
 
 import {useVendorOptions, type VendorOption} from '../../Tasks/TaskExtras';
 import list from '../Bookmarks/Bookmarks.module.css';
@@ -43,13 +43,12 @@ function Form({actions, item, onClose, ...more}: EditProps) {
   const editor = useRef<EditorHandle>(null);
   const [start] = useState(() => draftOf(item));
   useBeforeClose(async () => !!(await editor.current?.leave()));
-  const take = (data: DataTransfer | null) => {
-    const {files, images} = readTransfer(data);
+  const take = ({files, images}: Brought) => {
     if (images.length + files.length) editor.current?.addFiles([...images, ...files]);
     return images.length + files.length > 0;
   };
   usePasteAnywhere((e: Pasted) => {
-    if (take(e.clipboardData)) e.preventDefault();
+    if (take(readPasted(e.clipboardData))) e.preventDefault();
   });
   const tags = useMemo(() => [...new Set((actions.items || []).flatMap(b => b.tags || []))], [actions.items]);
   return (
@@ -59,7 +58,7 @@ function Form({actions, item, onClose, ...more}: EditProps) {
         if (e.dataTransfer.types.includes('Files')) e.preventDefault();
       }}
       onDrop={e => {
-        if (take(e.dataTransfer)) e.preventDefault();
+        if (take(readTransfer(e.dataTransfer))) e.preventDefault();
       }}>
       <Editor actions={actions} collections={[]} item={item} onClose={onClose} ref={editor} start={start} tags={tags} {...more} />
     </div>
@@ -103,7 +102,7 @@ export default function PageSaved({actions, kind, name, sectionId}: Props) {
     return true;
   };
   usePagePaste(e => {
-    if (bring(readTransfer(e.clipboardData))) e.preventDefault();
+    if (bring(readPasted(e.clipboardData))) e.preventDefault();
   });
   const pick = (b: Bm | null) => {
     pickFor.current = b;

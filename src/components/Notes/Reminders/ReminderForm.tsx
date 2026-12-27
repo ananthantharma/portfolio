@@ -3,6 +3,8 @@
 import {FileText, Trash2, X} from 'lucide-react';
 import React, {forwardRef, useEffect, useImperativeHandle, useRef, useState} from 'react';
 
+import {readPaste} from '@/lib/pasted';
+
 import AutoGrowText from '../../Tasks/AutoGrowText';
 import type {Attachment, Task} from '../../Tasks/types';
 import {askFirst} from '../shell/feedback';
@@ -12,7 +14,7 @@ import ui from '../shell/ui.module.css';
 import {usePasteAnywhere} from '../shell/Window';
 import {useMedia} from '../useMedia';
 import {type Draft, fieldsOf, patchOf, tidy} from './draft';
-import {create, MOST, type NewFile, newFile, pastedFiles, saveFiles, type Sent, upload} from './files';
+import {create, MOST, type NewFile, newFile, saveFiles, type Sent, upload} from './files';
 import styles from './Form.module.css';
 import FormFiles from './FormFiles';
 import {CATEGORIES, categoryLabel, noteOf, PRIORITIES, type Storage} from './model';
@@ -101,7 +103,7 @@ const ReminderForm = forwardRef<FormHandle, FormProps>(function ReminderForm(pro
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it opens
   }, []);
   usePasteAnywhere(e => {
-    const pasted = pastedFiles(e);
+    const pasted = readPaste(e.clipboardData).files;
     if (!pasted.length) return;
     e.preventDefault();
     addFiles(pasted);

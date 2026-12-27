@@ -87,6 +87,7 @@ async function send(file: File, pageId: string, store: Store, onProgress: (part:
 const NoteFiles = React.memo(
   forwardRef<NoteFilesHandle, {pageId: string}>(function NoteFiles({pageId}, ref) {
     const [files, setFiles] = useState<NoteFile[]>([]);
+    const [isLost, setIsLost] = useState(false);
     const [sending, setSending] = useState<Array<{id: number; name: string; part: number}>>([]);
     const [store, setStore] = useState(readStore);
     const input = useRef<HTMLInputElement>(null);
@@ -94,16 +95,15 @@ const NoteFiles = React.memo(
     const {anchor, menu, open} = useMenu();
     const isOpen = !!anchor;
 
-    useEffect(() => {
-      let isHere = true;
-      fetch(`/api/notes/pages/${pageId}/attachments`)
+    const load = useCallback(async () => {
+      setIsLost(false);
+      const answer = await fetch(`/api/notes/pages/${pageId}/attachments`)
         .then(res => res.json())
-        .then(answer => isHere && answer.success && setFiles(answer.data))
-        .catch(() => undefined);
-      return () => {
-        isHere = false;
-      };
+        .catch(() => null);
+      if (answer?.success) setFiles(now => [...now.filter(file => !answer.data.some((each: NoteFile) => each._id === file._id)), ...answer.data]);
+      else setIsLost(true);
     }, [pageId]);
+    useEffect(() => void load(), [load]);
 
     const add = useCallback(
       (chosen: File[]) => {
@@ -163,6 +163,14 @@ const NoteFiles = React.memo(
             <ChevronDown />
           </button>
         </span>
+        {isLost && (
+          <span className={styles.lost} role="alert">
+            The files couldn’t be loaded.
+            <button className={ui.btn} onClick={() => void load()} type="button">
+              Try again
+            </button>
+          </span>
+        )}
         <span className={styles.fileList}>
           {sending.map(({id, name, part}) => (
             <span className={styles.file} key={`s${id}`}>

@@ -50,6 +50,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
+import {Feedback} from '../../Notes/shell/feedback';
 import {planTask} from '../aiSubtasks';
 import {api} from '../api';
 import type {CaptureSeed} from '../CaptureModal';
@@ -2211,6 +2212,7 @@ function StandaloneTasksInner() {
           />
         )}
       </div>
+      <Feedback />
     </div>
   );
 }

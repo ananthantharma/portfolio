@@ -18,7 +18,7 @@ export function useTakes() {
   const [shownId, setShownId] = useState<string | null>(null);
   const isSaving = useRef(false);
 
-  const {remove} = useRemoval<Take>({
+  const {remove} = useRemoval<Take>('recordings', {
     onBack: gone => {
       setTakes(now => putBack(now, gone));
       setShownId(gone[0].item.id);

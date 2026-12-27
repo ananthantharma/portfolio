@@ -48,7 +48,7 @@ export default function StandaloneBoard({all, onChange, onNavigate, onlyDone, sh
       // What is shown stays; the next change asks again
     }
   };
-  const {actions, fresh, starred, unfolded, waiting} = useActions({items: all, onReload: () => void reload(), put: onChange});
+  const {actions, fresh, starred, unfolded, waiting} = useActions({items: all, name: 'reminders board', onReload: () => void reload(), put: onChange});
   const openNote = (task: Task) => {
     const note = noteOf(task);
     if (note) onNavigate(note, tabOf(task));

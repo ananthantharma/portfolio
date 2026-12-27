@@ -25,7 +25,7 @@ export function useReminders(isOpen: boolean) {
     changes.current += 1;
     if (isOpen) void load();
   };
-  const {fresh, ...rest} = useActions({items: items || NOTHING, onReload, put});
+  const {fresh, ...rest} = useActions({items: items || NOTHING, name: 'reminders', onReload, put});
 
   const running = useRef<Promise<void> | null>(null);
   const load = useCallback(() => {

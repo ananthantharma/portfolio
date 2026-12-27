@@ -1,7 +1,7 @@
 import {NextResponse} from 'next/server';
 
 import dbConnect from '@/lib/dbConnect';
-import {ownsPage} from '@/lib/noteAttachments';
+import {isBlobUrl, ownsPage} from '@/lib/noteAttachments';
 import {requireUser} from '@/lib/requireUser';
 import Attachment from '@/models/Attachment';
 
@@ -27,16 +27,16 @@ export async function POST(req: Request) {
 
     let attachment;
 
-    if (storageType === 'drive') {
-      // DRIVE UPLOAD (Metadata Only)
+    if (storageType === 'drive' || storageType === 'blob') {
+      // The file is in Google Drive or Blob storage already: only where it is gets recorded
       const fileId = formData.get('fileId') as string;
       const webViewLink = formData.get('webViewLink') as string;
       const filename = formData.get('filename') as string;
       const contentType = formData.get('contentType') as string;
       const size = parseInt((formData.get('size') as string) || '0');
 
-      if (!fileId || !webViewLink || !filename) {
-        return NextResponse.json({error: 'Missing Drive metadata'}, {status: 400});
+      if (!filename || (storageType === 'drive' ? !fileId || !webViewLink : !isBlobUrl(webViewLink))) {
+        return NextResponse.json({error: 'It isn’t clear where the file is kept.'}, {status: 400});
       }
 
       attachment = await Attachment.create({
@@ -44,8 +44,8 @@ export async function POST(req: Request) {
         contentType,
         size,
         pageId,
-        storageType: 'drive',
-        fileId,
+        storageType,
+        fileId: fileId || undefined,
         webViewLink,
       });
     } else {

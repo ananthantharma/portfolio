@@ -19,7 +19,7 @@ async function ask<T>(method: 'DELETE' | 'GET' | 'POST' | 'PUT', path = '', body
 }
 
 /** Makes a contact, or changes one. Throws with what went wrong. */
-export const saveContact = (id: string | null, draft: ContactDraft) => (id ? ask<Contact>('PUT', `/${id}`, draft) : ask<Contact>('POST', '', draft));
+export const saveContact = (id: string | null, fields: Partial<ContactDraft>) => (id ? ask<Contact>('PUT', `/${id}`, fields) : ask<Contact>('POST', '', fields));
 
 /** Everyone in Contacts. What is changed here shows at once. */
 export function useContacts(isOpen: boolean) {
@@ -34,7 +34,7 @@ export function useContacts(isOpen: boolean) {
     changes.current += 1;
     setItems(all => change(all || []));
   }, []);
-  const {isGone, remove: removeSoon} = useRemoval<Contact>({
+  const {isGone, remove: removeSoon} = useRemoval<Contact>('contacts', {
     onBack: gone => put(all => putBack(all, gone)),
     send: (ids, isLeaving) => Promise.all(ids.map(id => ask('DELETE', `/${id}`, undefined, isLeaving))),
   });
@@ -56,8 +56,8 @@ export function useContacts(isOpen: boolean) {
   }, [isOpen, load]);
 
   const save = useCallback(
-    async (id: string | null, draft: ContactDraft) => {
-      const saved = await saveContact(id, draft);
+    async (id: string | null, fields: Partial<ContactDraft>) => {
+      const saved = await saveContact(id, fields);
       put(all => (id ? all.map(c => (c._id === id ? saved : c)) : [...all, saved]));
       return saved;
     },

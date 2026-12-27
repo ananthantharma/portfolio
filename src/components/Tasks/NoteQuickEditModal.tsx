@@ -4,7 +4,7 @@ import {ExternalLink} from 'lucide-react';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 
 import noteStyles from '@/components/Notes/editor/note.module.css';
-import {NoteTitle, SaveProblem} from '@/components/Notes/editor/NoteHeader';
+import {BOTH_TABS, NoteTitle, SaveProblem} from '@/components/Notes/editor/NoteHeader';
 import NoteTabs, {hasTabRow} from '@/components/Notes/editor/NoteTabs';
 import {sendNote, useNoteStore} from '@/components/Notes/editor/useNoteStore';
 import RichTextEditor, {RichTextEditorProps, RichTextHandle} from '@/components/Notes/RichTextEditor';
@@ -46,7 +46,7 @@ function QuickNote({buttons, page}: {buttons: React.ReactNode; page: INotePage})
         {buttons}
       </header>
       {hasTabRow(snapshot.tabs, title) && <NoteTabs activeKey={tab.key} onOpen={setActiveKey} store={store} tabs={snapshot.tabs} tasks={NO_TASKS} />}
-      <SaveProblem onRetry={() => void store.save()} onSettle={store.settle} snapshot={snapshot} tabTitle={tab.title} />
+      <SaveProblem bothHint={BOTH_TABS} onRetry={() => void store.save()} onSettle={store.settle} snapshot={snapshot} what={snapshot.tabs.find(item => item.key === snapshot.clash?.key)?.title || 'A tab you deleted'} />
       <div>
         <RichTextEditor docKey={tab.key} onChange={onChange} onTyping={store.typing} ref={text} title={title} value={tab.content} />
       </div>

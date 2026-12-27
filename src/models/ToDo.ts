@@ -153,6 +153,9 @@ ToDoSchema.index({userEmail: 1, sourcePageId: 1});                  // todos loo
 
 export default (mongoose.models.ToDo as Model<IToDo>) || mongoose.model<IToDo>('ToDo', ToDoSchema);
 
+// The note a task belongs to; someone else's drops out
+export const ownNote = (userEmail: string) => ({path: 'sourcePageId', select: 'title', match: {userEmail}});
+
 // Populates a task's vendors (the main one and any others) with just what the pills need; foreign sections drop out
 export const VENDOR_POPULATE = (userEmail: string) => [
   {path: 'vendorSectionId', select: 'name categoryId', match: {userEmail}},

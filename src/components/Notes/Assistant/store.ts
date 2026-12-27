@@ -139,6 +139,8 @@ export function makeChats({keys, model: firstModel, onDone}: Options) {
 
   // ─── Going from chat to chat ───────────────────────────────────────────────
   const open = (key: string) => {
+    // It may have been deleted since "Show" was offered
+    if (!state.chats.some(chat => chat.key === key)) return;
     set({current: key});
     patch(key, {isNew: false});
     if (!find(key)?.turns) void read(key);
@@ -196,7 +198,7 @@ export function makeChats({keys, model: firstModel, onDone}: Options) {
       patchTurn(key, id, {problem: words(cause), since: undefined, state: 'failed', step: undefined});
     }
     const now = find(key);
-    if (now && !isShown(key)) onDone(now, !now.turns?.some(each => each.id === id && each.state === 'failed'));
+    if (now && !gone.has(key) && !isShown(key)) onDone(now, !now.turns?.some(each => each.id === id && each.state === 'failed'));
   };
   const stop = (key: string) => {
     running.get(key)?.abort();

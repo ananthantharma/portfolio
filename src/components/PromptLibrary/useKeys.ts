@@ -1,8 +1,7 @@
 'use client';
 import {type RefObject, useEffect, useRef} from 'react';
 
-import {isTyping} from '@/lib/bookmarksClient';
-
+import {isTyping} from '../Notes/shell/keys';
 import {useIsOnTop} from '../Notes/shell/Window';
 import type {Prompt} from './prompts';
 

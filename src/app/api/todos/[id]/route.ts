@@ -10,7 +10,7 @@ import {authOptions} from '@/lib/auth';
 import dbConnect from '@/lib/dbConnect';
 import {ActivityEntry, logActivity} from '@/lib/projectActivity';
 import TaskPage from '@/models/TaskPage';
-import ToDo, {cleanExtraLinks, VENDOR_POPULATE} from '@/models/ToDo';
+import ToDo, {cleanExtraLinks, ownNote, VENDOR_POPULATE} from '@/models/ToDo';
 
 export const dynamic = 'force-dynamic';
 
@@ -141,10 +141,7 @@ export async function PUT(req: Request, {params}: {params: {id: string}}) {
     const updatedToDo = await ToDo.findOneAndUpdate({_id: id, userEmail: session.user.email}, {$set: data}, {new: true, runValidators: true})
       // Embedded files from older uploads can be megabytes: never send them back on an edit
       .select('-attachments.data')
-      .populate({
-        path: 'sourcePageId',
-        select: 'title',
-      })
+      .populate(ownNote(session.user.email))
       .populate(VENDOR_POPULATE(session.user.email));
 
     if (!updatedToDo) {

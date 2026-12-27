@@ -1,6 +1,7 @@
 import {NextResponse} from 'next/server';
 import {getServerSession} from 'next-auth';
 
+import {statusFor} from '@/lib/apiError';
 import {authOptions} from '@/lib/auth';
 import dbConnect from '@/lib/dbConnect';
 import {findNote, summarizePage} from '@/lib/notes/lists';
@@ -23,7 +24,7 @@ export async function GET(_request: Request, {params}: {params: {id: string}}) {
     return NextResponse.json({success: true, data: page});
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({success: false, error: errorMessage}, {status: 400});
+    return NextResponse.json({success: false, error: errorMessage}, {status: statusFor(error)});
   }
 }
 
@@ -54,7 +55,7 @@ export async function PUT(request: Request, {params}: {params: {id: string}}) {
     return NextResponse.json({success: true, data: page});
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({success: false, error: errorMessage}, {status: 400});
+    return NextResponse.json({success: false, error: errorMessage}, {status: statusFor(error)});
   }
 }
 
@@ -139,7 +140,7 @@ export async function PATCH(request: Request, {params}: {params: {id: string}}) 
     return NextResponse.json({success: true, data: summarizePage(page.toObject())});
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({success: false, error: errorMessage}, {status: 400});
+    return NextResponse.json({success: false, error: errorMessage}, {status: statusFor(error)});
   }
 }
 
@@ -157,6 +158,6 @@ export async function DELETE(_request: Request, {params}: {params: {id: string}}
     return NextResponse.json({success: true, data: {}});
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({success: false, error: errorMessage}, {status: 400});
+    return NextResponse.json({success: false, error: errorMessage}, {status: statusFor(error)});
   }
 }

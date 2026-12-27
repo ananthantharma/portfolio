@@ -3,16 +3,17 @@
 import {ArrowDownUp, BookUser, Building2, ChevronDown, Plus, Search, Sparkles, UsersRound, X} from 'lucide-react';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 
-import {isTyping} from '@/lib/bookmarksClient';
+import {readPaste} from '@/lib/pasted';
 
 import {isPicture} from '../ai/picture';
+import {isTyping} from '../shell/keys';
 import lib from '../shell/library.module.css';
 import {Popover, useMenu} from '../shell/Menu';
 import ui from '../shell/ui.module.css';
 import {useStable} from '../shell/useStable';
 import Window, {CloseButton, type FrameControls, MaxButton, type Pasted, useBeforeClose, useIsOnTop, usePasteAnywhere} from '../shell/Window';
 import {useMedia} from '../useMedia';
-import AiPaste, {type PasteHandle} from './AiPaste';
+import AiPaste, {EMPTY_PASTE, type PasteDraft, type PasteHandle} from './AiPaste';
 import ContactForm, {type FormHandle} from './ContactForm';
 import styles from './Contacts.module.css';
 import Details from './Details';
@@ -24,7 +25,7 @@ import {useContacts} from './useContacts';
 type Sort = 'company' | 'name' | 'recent';
 /** 'co:' is followed by the name of a company in lower case */
 type View = 'all' | 'external' | 'internal' | `co:${string}`;
-type Pane = {file?: File; text?: string; what: 'paste'} | {id: string | null; isFilled?: boolean; start: ContactDraft; what: 'form'} | {id: string; what: 'person'};
+type Pane = {file?: File; what: 'paste'} | {id: string | null; isFilled?: boolean; start: ContactDraft; what: 'form'} | {id: string; what: 'person'};
 interface Company {
   external: number;
   internal: number;
@@ -87,15 +88,16 @@ function companiesOf(all: Contact[]): Company[] {
 /** The people you work with, by company. */
 export default function ContactsWindow({isOpen, onClose}: {isOpen: boolean; onClose: () => void}) {
   const contacts = useContacts(isOpen);
+  const held = useRef(EMPTY_PASTE);
   if (!isOpen) return null;
   return (
     <Window height="min(820px, 92dvh)" label="Contacts" maxKey="CONTACTS_WINDOW_MAX" onClose={onClose} width="1240px">
-      {frame => <Board contacts={contacts} frame={frame} />}
+      {frame => <Board contacts={contacts} frame={frame} held={held} />}
     </Window>
   );
 }
 
-function Board({contacts, frame}: {contacts: ReturnType<typeof useContacts>; frame: FrameControls}) {
+function Board({contacts, frame, held}: {contacts: ReturnType<typeof useContacts>; frame: FrameControls; held: React.MutableRefObject<PasteDraft>}) {
   const {error, items, load, remove, save} = contacts;
   const [view, setView] = useState(() => (kept(VIEW_KEY) || 'all') as View);
   const [sort, setSort] = useState<Sort>(() => SORTS.find(s => s.id === kept(SORT_KEY))?.id || 'name');
@@ -188,17 +190,20 @@ function Board({contacts, frame}: {contacts: ReturnType<typeof useContacts>; fra
     const contact = all.find(c => c._id === id);
     if (contact) void go({id, start: draftOf(contact), what: 'form'});
   };
-  const startPaste = (with_: {file?: File; text?: string} = {}) => {
-    if (pane?.what === 'paste') paste.current?.add(with_);
-    else void go({...with_, what: 'paste'});
+  const startPaste = ({file, text}: {file?: File; text?: string} = {}) => {
+    if (pane?.what === 'paste') return paste.current?.add({file, text});
+    // Something new takes the place of what was left there
+    if (file || text) held.current = {...EMPTY_PASTE, text: text || ''};
+    void go({file, what: 'paste'});
   };
   const onFound = (found: Partial<Contact>) => {
     const base = usualFor();
     const isHere = !found.company || companyKey(found.company) === company?.key;
     setPane({id: null, isFilled: true, start: draftOf({...(isHere ? base : {}), ...found, company: found.company || base.company, type: found.type || base.type}), what: 'form'});
   };
-  const onSave = async (draft: ContactDraft) => {
-    const saved = await save(pane?.what === 'form' ? pane.id : null, draft);
+  const onSave = async (fields: Partial<ContactDraft>) => {
+    const saved = await save(pane?.what === 'form' ? pane.id : null, fields);
+    if (pane?.what === 'form' && pane.isFilled) held.current = EMPTY_PASTE;
     // Whoever was saved stays in sight, also when they moved to another company
     if (company && companyKey(saved.company) !== company.key) change(`co:${companyKey(saved.company)}`);
     if ((now === 'internal' && !isInternal(saved)) || (now === 'external' && isInternal(saved))) change('all');
@@ -262,10 +267,11 @@ function Board({contacts, frame}: {contacts: ReturnType<typeof useContacts>; fra
     return true;
   };
   usePasteAnywhere((e: Pasted) => {
-    const file = Array.from(e.clipboardData?.files || []).find(isPicture);
+    const {files, text} = readPaste(e.clipboardData);
+    const file = files.find(isPicture);
     // Words pasted into a field are meant for the field
     if (!file && (isTyping(e.target) || pane?.what === 'form')) return;
-    if (take(file, e.clipboardData?.getData('text/plain') || '')) e.preventDefault();
+    if (take(file, text)) e.preventDefault();
   });
 
   const entry = (id: View, label: string, icon: React.ReactNode, count: number) => (
@@ -504,7 +510,7 @@ function Board({contacts, frame}: {contacts: ReturnType<typeof useContacts>; fra
             start={pane.start}
           />
         )}
-        {pane?.what === 'paste' && <AiPaste company={company?.name} file={pane.file} onClose={() => setPane(null)} onFound={onFound} ref={paste} text={pane.text} />}
+        {pane?.what === 'paste' && <AiPaste company={company?.name} file={pane.file} held={held} onClose={() => setPane(null)} onFound={onFound} ref={paste} />}
       </div>
       {menu}
       {sheet && isNarrow && (

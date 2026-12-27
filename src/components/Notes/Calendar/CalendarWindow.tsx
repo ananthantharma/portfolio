@@ -4,10 +4,9 @@ import {CalendarCheck, CalendarDays, ChevronLeft, ChevronRight, ExternalLink, Mo
 import {useSession} from 'next-auth/react';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 
-import {isTyping} from '@/lib/bookmarksClient';
-
 import ConnectGoogle from '../shell/ConnectGoogle';
 import {askFirst, notify} from '../shell/feedback';
+import {isTyping} from '../shell/keys';
 import lib from '../shell/library.module.css';
 import {Popover, useMenu} from '../shell/Menu';
 import Segments from '../shell/Segments';
@@ -95,8 +94,11 @@ function Board({calendar, frame, isConnected}: {calendar: Calendar; frame: Frame
     setDraft(draft ? withStart(draft, on, draft.from) : blank(on));
   };
   const addNew = () => addOn(monthOf(day) === month ? day : `${month}-01`);
+  const isSaving = useRef(false);
   const leave = async () => {
     if (!draft) return true;
+    // Too late to discard it: how it went is there in a moment
+    if (isSaving.current) return false;
     const isWritten = !!(draft.title.trim() || draft.notes.trim() || draft.place.trim());
     const isSure = !isWritten || (await askFirst({body: 'It isn’t saved yet.', confirmLabel: 'Discard it', danger: true, title: 'Leave the new event?'}));
     if (isSure) setDraft(null);
@@ -105,7 +107,10 @@ function Board({calendar, frame, isConnected}: {calendar: Calendar; frame: Frame
   useBeforeClose(leave);
   const save = async () => {
     if (!draft) return;
-    await add(draft);
+    isSaving.current = true;
+    await add(draft).finally(() => {
+      isSaving.current = false;
+    });
     notify(`“${draft.title.trim()}” is in your calendar`);
     setDraft(null);
     setMonth(monthOf(draft.day));

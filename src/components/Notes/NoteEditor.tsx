@@ -9,7 +9,7 @@ import type {TaskVendor} from '../Tasks/types';
 import styles from './editor/note.module.css';
 import NoteAi from './editor/NoteAi';
 import NoteFiles, {NoteFilesHandle} from './editor/NoteFiles';
-import {NoteTitle, SaveProblem} from './editor/NoteHeader';
+import {BOTH_TABS, NoteTitle, SaveProblem} from './editor/NoteHeader';
 import type {ClashChoice, NoteTab} from './editor/noteStore';
 import NoteTabs, {hasTabRow} from './editor/NoteTabs';
 import NoteTasks, {noteIdOf} from './editor/NoteTasks';
@@ -57,7 +57,7 @@ export default function NoteEditor({actions, around, initialTabId, isAdmin, isFr
   const pageId = String(page._id);
   const text = useRef<RichTextHandle>(null);
   const files = useRef<NoteFilesHandle>(null);
-  const {snapshot, store} = useNoteStore(page, text, actions.noteSaved);
+  const {snapshot, store} = useNoteStore(page, text, actions.noteSaved, () => void actions.openById(pageId));
   const {tabs} = snapshot;
   const isOnTop = useIsOnTop();
 
@@ -136,7 +136,7 @@ export default function NoteEditor({actions, around, initialTabId, isAdmin, isFr
   const onChange = useCallback<RichTextEditorProps['onChange']>((html, _delta, _source, _editor, key) => store.write(key, html), [store]);
   const onAttach = useCallback(() => files.current?.pick(), []);
   const onFiles = useCallback((dropped: File[]) => files.current?.add(dropped), []);
-  const footer = useMemo(() => <NoteFiles pageId={pageId} ref={files} />, [pageId]);
+  const footer = useMemo(() => <NoteFiles key={pageId} pageId={pageId} ref={files} />, [pageId]);
   const settle = useCallback((choice: ClashChoice) => store.settle(choice), [store]);
   const retry = useCallback(() => void store.save(), [store]);
   const projectNote = useMemo(() => ({id: pageId, title: title || 'this note'}), [pageId, title]);
@@ -171,7 +171,7 @@ export default function NoteEditor({actions, around, initialTabId, isAdmin, isFr
         </div>
       </header>
       {isRowShown && <NoteTabs activeKey={tab.key} onOpen={setActiveKey} store={store} tabs={tabs} tasks={tasks} />}
-      <SaveProblem onRetry={retry} onSettle={settle} snapshot={snapshot} tabTitle={tabs.find(item => item.key === snapshot.clash?.key)?.title || 'This tab'} />
+      <SaveProblem bothHint={BOTH_TABS} onRetry={retry} onSettle={settle} snapshot={snapshot} what={tabs.find(item => item.key === snapshot.clash?.key)?.title || 'A tab you deleted'} />
       {elements}
       <div>
         <RichTextEditor docKey={tab.key} footer={footer} onAttach={onAttach} onChange={onChange} onFiles={onFiles} onTyping={store.typing} ref={text} title={tabs.length > 1 ? `${title} - ${tab.title}` : title} value={tab.content} />

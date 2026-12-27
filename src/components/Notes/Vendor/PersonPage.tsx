@@ -3,6 +3,7 @@
 import React, {useEffect, useMemo, useState} from 'react';
 
 import {hasLink, hrefOf} from '@/lib/bookmarksClient';
+import {readPaste} from '@/lib/pasted';
 import {INotePage} from '@/models/NotePage';
 
 import {isAssignedTo, reloadStaffList, useStaffList} from '../../Tasks/TaskExtras';
@@ -51,8 +52,8 @@ export default function PersonPage({actions, loadingPages, notebook, onAddPage, 
   const sectionId = String(section._id);
   const first = name.trim().split(/\s+/)[0] || name;
   const page: TaskVendor = useMemo(() => ({_id: sectionId, categoryId: String(section.categoryId), name}), [name, section.categoryId, sectionId]);
-  const store = useProfile(sectionId);
-  const {error, load, patch, profile, version} = store;
+  const {error, profile, store, version} = useProfile(sectionId);
+  const {load, patch} = store;
   const {body, focusId, go, part, query, setQuery} = usePart<PersonTab>('PERSON_PAGE_TAB', sectionId, 'overview');
   const saved = useBookmarks(true, () => name, sectionId);
   const {tasks} = useTaskCollection();
@@ -83,7 +84,7 @@ export default function PersonPage({actions, loadingPages, notebook, onAddPage, 
     }
   };
   usePagePaste(e => {
-    const file = part === 'overview' ? [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'))?.getAsFile() : null;
+    const file = part === 'overview' ? readPaste(e.clipboardData).files.find(f => f.type.startsWith('image/')) : null;
     if (!file || !profile) return;
     e.preventDefault();
     void takePhoto(file);

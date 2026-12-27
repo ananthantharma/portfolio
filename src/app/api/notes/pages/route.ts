@@ -8,6 +8,7 @@ import {logActivity} from '@/lib/projectActivity';
 import NoteCategory from '@/models/NoteCategory'; // Ensure registration
 import NotePage from '@/models/NotePage';
 import NoteSection from '@/models/NoteSection'; // Ensure registration
+import {statusFor} from '@/lib/apiError';
 import {authOptions} from '@/lib/auth';
 import {inNotebook, inSection, LIST_FIELDS, listPages, summarizePage} from '@/lib/notes/lists';
 import {ensureSearchText, literalPattern, saveSearchText} from '@/lib/notes/searchText';
@@ -54,6 +55,7 @@ export async function GET(request: Request) {
             NotePage.find({title: searchRegex, userEmail}).sort({order: 1}).populate({
               path: 'sectionId',
               select: 'categoryId name',
+              match: {userEmail},
             });
           let pages: any[] | null = null;
           if (summary) {
@@ -69,7 +71,7 @@ export async function GET(request: Request) {
 
         if (searchSectionNamesOnly) {
           // Search Sections
-          const sections = await NoteSection.find({name: searchRegex, userEmail}).populate('categoryId');
+          const sections = await NoteSection.find({name: searchRegex, userEmail}).populate({path: 'categoryId', match: {userEmail}});
           results = [
             ...results,
             ...sections.map(s => ({
@@ -146,7 +148,7 @@ export async function GET(request: Request) {
   } catch (error) {
     console.error('API Error:', error);
     const errorMessage = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({success: false, error: errorMessage}, {status: 400});
+    return NextResponse.json({success: false, error: errorMessage}, {status: statusFor(error)});
   }
 }
 
@@ -186,6 +188,6 @@ export async function POST(request: Request) {
     return NextResponse.json({success: true, data: page}, {status: 201});
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({success: false, error: errorMessage}, {status: 400});
+    return NextResponse.json({success: false, error: errorMessage}, {status: statusFor(error)});
   }
 }

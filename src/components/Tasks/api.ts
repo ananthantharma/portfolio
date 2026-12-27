@@ -1,5 +1,7 @@
 // Thin fetch wrapper over the existing /api/todos routes (JSON mode).
 
+import {isShort, patience} from '../Notes/shell/unsaved';
+import type {PageAnswer} from './pageSaver';
 import {Task, TaskList, withDay} from './types';
 
 export type TaskChange = {type: 'upsert'; task: Task} | {type: 'remove'; id: string} | {type: 'reload'} | {type: 'order'; updates: {id: string; order: number}[]};
@@ -40,12 +42,15 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 
 const requestTask = (url: string, init: RequestInit) => request<Task>(url, init).then(withDay);
 
-/** The text on a task's page. Saving answers with the HTTP status (`leaving`: also while the page closes, if it is short enough). */
+/** The text on a task's page. `base`: the copy it was written on; if that isn't the newest one, nothing is stored and the newest comes back (409). `leaving`: also while the page closes, if it is short enough. */
 export const pageApi = {
-  load: (id: string) => request<{content: string}>(`/api/todos/${id}/page`).then(page => page.content || ''),
-  save: (id: string, content: string, leaving = false) => {
-    const body = JSON.stringify({content});
-    return fetch(`/api/todos/${id}/page`, {body, headers: {'Content-Type': 'application/json'}, keepalive: leaving && new Blob([body]).size < 60_000, method: 'PUT'}).then(res => res.status);
+  load: (id: string) => request<{content: string; updatedAt: string | null}>(`/api/todos/${id}/page`),
+  save: async (id: string, content: string, base?: string | null, leaving = false): Promise<PageAnswer> => {
+    const body = JSON.stringify({baseUpdatedAt: base, content});
+    const keepalive = leaving && isShort(body);
+    const res = await fetch(`/api/todos/${id}/page`, {body, headers: {'Content-Type': 'application/json'}, keepalive, method: 'PUT', signal: keepalive ? undefined : patience(body)});
+    const answer = await res.json().catch(() => null);
+    return {...answer?.data, status: res.status};
   },
 };
 

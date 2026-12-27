@@ -8,10 +8,12 @@ import type {Sent} from '@/lib/notes/preload';
 import {api, subscribeTasks, TaskChange, withOrder} from './api';
 import {Task, TaskList, withDay} from './types';
 
+/** What was changed in a task's form but not saved. The checklist step being typed belongs to it, also before Enter. */
+export type TaskDraft = Partial<Task> & {nextStep?: string};
 type Collection = {
   tasks: Task[]; loading: boolean; error: string | null; refresh: () => Promise<void>;
-  drafts: Record<string, Partial<Task>>;
-  setDraft: (key: string, draft: Partial<Task> | null) => void;
+  drafts: Record<string, TaskDraft>;
+  setDraft: (key: string, draft: TaskDraft | null) => void;
   busy: string[];
   run: (key: string, action: () => Promise<unknown>) => Promise<void>;
   /** Completed tasks older than doneWindowDays are skipped until loadOlderDone() is called. */
@@ -37,7 +39,7 @@ export const TaskProvider = React.memo(function TaskProvider({children, early, e
   const revision = useRef(0);
   const changes = useRef(new Map<string, {revision: number; change: Exclude<TaskChange, {type: 'reload'} | {type: 'order'}>}>());
   const loadedAt = useRef(here ? Date.now() : 0);
-  const [drafts, setDrafts] = useState<Record<string, Partial<Task>>>({});
+  const [drafts, setDrafts] = useState<Record<string, TaskDraft>>({});
   const [busy, setBusy] = useState<string[]>([]);
   // Older completed tasks stay out of every refresh until asked for once this visit
   const includeOlderDone = useRef(false);
@@ -45,7 +47,7 @@ export const TaskProvider = React.memo(function TaskProvider({children, early, e
   const inFlight = useRef(new Set<string>());
   // Only for the first look at the list: later ones ask for what is there then
   const sent = useRef(early?.later);
-  const setDraft = useCallback((key: string, draft: Partial<Task> | null) => setDrafts(previous => {
+  const setDraft = useCallback((key: string, draft: TaskDraft | null) => setDrafts(previous => {
     const next = {...previous};
     if (draft) next[key] = draft; else delete next[key];
     return next;

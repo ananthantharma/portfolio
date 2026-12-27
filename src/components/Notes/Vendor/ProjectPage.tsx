@@ -74,8 +74,8 @@ export default function ProjectPage({actions, kind, loadingPages, notebook, onAd
   const {name} = section;
   const sectionId = String(section._id);
   const project: TaskVendor = useMemo(() => ({_id: sectionId, categoryId: String(section.categoryId), name}), [name, section.categoryId, sectionId]);
-  const store = useProfile(sectionId);
-  const {error, inTurn, load, patch, profile, version} = store;
+  const {error, profile, store, version} = useProfile(sectionId);
+  const {inTurn, load, patch} = store;
   const {body, focusId, go, part, query, setQuery} = usePart<ProjectTab>('PROJECT_PAGE_TAB', sectionId, 'overview');
   const saved = useBookmarks(true, () => name, sectionId);
   const [sinceVisit, setSinceVisit] = useState<SinceVisit | null>(null);
@@ -189,6 +189,7 @@ export default function ProjectPage({actions, kind, loadingPages, notebook, onAd
             onPatch={patch}
             onToggleTask={toggle}
             profile={profile}
+            sectionId={sectionId}
             sinceVisit={sinceVisit}
             tasks={tasks}
           />
@@ -228,7 +229,7 @@ export default function ProjectPage({actions, kind, loadingPages, notebook, onAd
           <PageSaved actions={saved} kind={noun} name={name} sectionId={sectionId} />
         ) : shown.id === 'contacts' ? (
           <>
-            <PageContacts isVendor={isVendor} name={name} profile={profile} store={store} />
+            <PageContacts isVendor={isVendor} name={name} profile={profile} sectionId={sectionId} store={store} />
             {isVendor && <PageOrgChart name={name} profile={profile} store={store} />}
           </>
         ) : (

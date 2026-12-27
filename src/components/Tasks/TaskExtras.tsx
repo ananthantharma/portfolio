@@ -279,32 +279,39 @@ export function useTaskCategories(): TaskCategory[] {
   return useMemo(() => TASK_BUCKETS.slice(), [version]);
 }
 
-const saveCategories = async (items: TaskCategory[], remove?: {key: TaskBucket; moveTo: TaskBucket}) => {
-  const list = await groupRequest<TaskCategory[]>('/api/task-categories', {method: 'PUT', body: JSON.stringify({items, remove})});
+/** Changes the list as it is now: it may have been changed on another device, or never have arrived here. */
+const changeCategories = async (change: (now: TaskCategory[]) => TaskCategory[], remove?: {key: TaskBucket; moveTo: TaskBucket}) => {
+  const now = await groupRequest<TaskCategory[]>('/api/task-categories');
+  applyCategories(now);
+  const list = await groupRequest<TaskCategory[]>('/api/task-categories', {method: 'PUT', body: JSON.stringify({items: change(now), remove})});
   applyCategories(list);
   // Its tasks moved to another category
   if (remove) notifyTasksChanged();
   return list;
 };
+const isStillThere = (now: TaskCategory[], key: TaskBucket) => {
+  if (!now.some(c => c.key === key)) throw new Error('That category isn’t there any more: it was deleted on another device.');
+};
 export const CATEGORY_PALETTE = ['#46674d', '#3c7a9e', '#6a5ca8', '#a5603c', '#c4882a', '#be4b6b', '#1f8a7a', '#2f6db0', '#7a7f2a', '#64748b'];
 export const categoriesApi = {
-  add: (label: string, color: string) =>
-    saveCategories([...TASK_BUCKETS, {key: `c-${Date.now().toString(36)}`, label: label.trim(), short: label.trim(), color}]),
+  add: (label: string, color: string) => changeCategories(now => [...now, {key: `c-${Date.now().toString(36)}`, label: label.trim(), short: label.trim(), color}]),
   update: (key: TaskBucket, patch: {label?: string; color?: string}) =>
-    saveCategories(
-      TASK_BUCKETS.map(c => (c.key !== key ? c : {...c, ...(patch.color ? {color: patch.color} : {}), ...(patch.label && patch.label.trim() !== c.label ? {label: patch.label.trim(), short: patch.label.trim()} : {})})),
-    ),
+    changeCategories(now => {
+      isStillThere(now, key);
+      return now.map(c => (c.key !== key ? c : {...c, ...(patch.color ? {color: patch.color} : {}), ...(patch.label && patch.label.trim() !== c.label ? {label: patch.label.trim(), short: patch.label.trim()} : {})}));
+    }),
   /** Up (-1) or down (+1) one place; the first category is the default for new tasks. */
-  move: (key: TaskBucket, by: -1 | 1) => {
-    const list = TASK_BUCKETS.slice();
-    const i = list.findIndex(c => c.key === key);
-    const j = i + by;
-    if (i < 0 || j < 0 || j >= list.length) return Promise.resolve(list);
-    [list[i], list[j]] = [list[j], list[i]];
-    return saveCategories(list);
-  },
+  move: (key: TaskBucket, by: -1 | 1) =>
+    changeCategories(now => {
+      isStillThere(now, key);
+      const list = now.slice();
+      const i = list.findIndex(c => c.key === key);
+      const j = i + by;
+      if (j >= 0 && j < list.length) [list[i], list[j]] = [list[j], list[i]];
+      return list;
+    }),
   /** Deletes a category; its tasks move to `moveTo`. */
-  remove: (key: TaskBucket, moveTo: TaskBucket) => saveCategories(TASK_BUCKETS.filter(c => c.key !== key), {key, moveTo}),
+  remove: (key: TaskBucket, moveTo: TaskBucket) => changeCategories(now => now.filter(c => c.key !== key), {key, moveTo}),
 };
 
 export const taskGroupsApi = {

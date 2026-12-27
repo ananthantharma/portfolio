@@ -1,29 +1,55 @@
 'use client';
 /* eslint-disable react-memo/require-memo, react-memo/require-usememo -- a few short lines, there only while the list is open */
 import {Check, Plus, Trash2} from 'lucide-react';
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 
 import {api} from './api';
 import AutoGrowText, {oneLine} from './AutoGrowText';
 import styles from './TaskChecklist.module.css';
 import {Subtask, Task} from './types';
 
+/** Steps that were typed but not added: still there when the checklist is folded out again */
+const unsent = new Map<string, string>();
+
 /** A task's checklist, opened under its row: tick, rename, delete and add steps. Saves as you go. */
 export default function TaskChecklist({task}: {task: Task}) {
   const [items, setItems] = useState<Subtask[]>(task.subtasks || []);
-  const [draft, setDraft] = useState('');
+  const [draft, setText] = useState(() => unsent.get(task._id) || '');
+  const setDraft = (text: string) => {
+    setText(text);
+    if (text) unsent.set(task._id, text);
+    else unsent.delete(task._id);
+  };
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => setItems(task.subtasks || []), [task.subtasks]);
+  /** Saves on their way. Until the last one is back, the answers hold an older list than this one. */
+  const saving = useRef(0);
+  /** The list as it is stored */
+  const stored = useRef(items);
+  useEffect(() => {
+    if (saving.current) return;
+    stored.current = task.subtasks || [];
+    setItems(stored.current);
+  }, [task.subtasks]);
 
-  // The list updates first, then saves; a failed save puts it back
+  // The list updates first, then saves; if the last save fails it goes back to what is stored
   const save = (next: Subtask[]) => {
-    const before = items;
     setItems(next);
     setError(null);
-    api.update(task._id, {subtasks: next}).catch(() => {
-      setItems(before);
-      setError('Not saved. Try again.');
-    });
+    saving.current++;
+    api
+      .update(task._id, {subtasks: next})
+      .then(
+        saved => {
+          stored.current = saved.subtasks || [];
+          return null;
+        },
+        () => 'Not saved. Try again.',
+      )
+      .then(problem => {
+        if (--saving.current) return;
+        setItems(stored.current);
+        setError(problem);
+      });
   };
   const add = () => {
     const title = draft.trim();

@@ -3,6 +3,8 @@
 import {Check, ChevronRight, Copy, FileText, ImagePlus, Paperclip, X} from 'lucide-react';
 import React, {useEffect, useId, useRef, useState} from 'react';
 
+import {readPaste} from '@/lib/pasted';
+
 import {notify} from '../shell/feedback';
 import ui from '../shell/ui.module.css';
 import type {Pasted} from '../shell/Window';
@@ -208,9 +210,8 @@ export function usePicture(onError: (message: string) => void) {
     }
   };
   const onPaste = (e: Pasted) => {
-    const file = Array.from(e.clipboardData?.files || []).find(isPicture);
-    // Copied cells come as text and as a picture of them: in a text box, the text is meant
-    if (!file || (e.target instanceof HTMLTextAreaElement && e.clipboardData?.getData('text/plain').trim())) return;
+    const file = readPaste(e.clipboardData).files.find(isPicture);
+    if (!file) return;
     e.preventDefault();
     void take(file);
   };

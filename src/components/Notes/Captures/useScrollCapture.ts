@@ -94,7 +94,7 @@ export function useScrollCapture() {
     return held.current;
   };
 
-  const {isGone, remove} = useRemoval<SessionMeta>({
+  const {isGone, remove} = useRemoval<SessionMeta>('unsaved captures', {
     onBack: gone => setUnsaved(prev => putBack(prev, gone)),
     send: ids => Promise.all(ids.map(id => captureDb.remove(id))),
   });

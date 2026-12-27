@@ -1,6 +1,8 @@
 import {$insertNodes, LexicalEditor} from 'lexical';
 
 import {$createImageNode} from '../ImageNode';
+import {notify} from '../shell/feedback';
+import {loaded} from './ValueSync';
 
 const MAX_WIDTH = 1600;
 /** Pictures this small go in as they are, so screenshots stay sharp and logos keep their clear background */
@@ -39,6 +41,7 @@ function shrink(src: string, isSmall: boolean) {
 
 /** Puts picture files into the text where the cursor is, in their order. */
 export async function insertPictures(editor: LexicalEditor, files: File[]) {
+  const text = loaded.get(editor);
   const pictures = await Promise.all(
     files.map(async file => {
       try {
@@ -50,8 +53,9 @@ export async function insertPictures(editor: LexicalEditor, files: File[]) {
     }),
   );
   const ready = pictures.filter((picture): picture is {altText: string; src: string} => !!picture);
+  // Making them smaller takes a moment, and another tab or note may have been opened in it
+  if (loaded.get(editor) !== text || !editor.getRootElement()) return notify(`The ${ready.length > 1 ? 'pictures weren’t' : 'picture wasn’t'} added: you had left that text by then. Add ${ready.length > 1 ? 'them' : 'it'} again there.`, {tone: 'error'});
   if (ready.length) editor.update(() => $insertNodes(ready.map($createImageNode)));
-  return ready.length;
 }
 
 /** Splits dropped or chosen files into pictures (for the text) and everything else. */

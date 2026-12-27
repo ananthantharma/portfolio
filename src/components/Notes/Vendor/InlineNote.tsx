@@ -3,6 +3,7 @@
 import {Pencil, Plus} from 'lucide-react';
 import React, {useEffect, useRef, useState} from 'react';
 
+import {openText, unsavedAt} from '../shell/inPlace';
 import {modKey} from '../shell/keys';
 import ui from '../shell/ui.module.css';
 import styles from './page.module.css';
@@ -13,6 +14,8 @@ interface Props {
   /** Longer texts are cut off here until asked for */
   clampLines?: number;
   editLabel?: string;
+  /** What it belongs to: nothing else on these pages has the same */
+  id: string;
   /** Opened from somewhere else, like a button in the same line */
   isWriting?: boolean;
   label: string;
@@ -24,27 +27,32 @@ interface Props {
 }
 
 /** A text on the page, written right there. Going somewhere else saves what was written. */
-export default function InlineNote({addLabel, clampLines = 3, editLabel = 'Edit note', isWriting: isOpened, label, maxLength, onSave, onWriting, placeholder, value}: Props) {
-  const [isOwn, setIsOwn] = useState(false);
+export default function InlineNote({addLabel, clampLines = 3, editLabel = 'Edit note', id, isWriting: isOpened, label, maxLength, onSave, onWriting, placeholder, value}: Props) {
+  // It couldn't be saved the last time: then it is still open
+  const [left] = useState(() => unsavedAt(id));
+  const [isOwn, setIsOwn] = useState(!!left);
   const isWriting = isOpened ?? isOwn;
   const setIsWriting = onWriting || setIsOwn;
-  const [draft, setDraft] = useState(value);
+  const [draft, setDraft] = useState(left?.text ?? value);
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(left?.error || '');
   const [isLong, setIsLong] = useState(false);
   const [isWhole, setIsWhole] = useState(false);
   const text = useRef<HTMLParagraphElement>(null);
 
-  const changed = isWriting && draft.trim() !== value.trim();
-  const latest = useRef({changed, draft, onSave});
-  latest.current = {changed, draft, onSave};
-  useEffect(
-    () => () => {
-      const {changed: isChanged, draft: written, onSave: save} = latest.current;
-      if (isChanged) save(written.trim()).catch(() => undefined);
-    },
-    [],
-  );
+  const how = useRef({label, send: onSave}).current;
+  how.label = label;
+  how.send = onSave;
+  const hand = useRef<ReturnType<typeof openText>>();
+  useEffect(() => {
+    const mine = openText(id, how);
+    hand.current = mine;
+    return mine.close;
+  }, [how, id]);
+  const write = (next: string) => {
+    setDraft(next);
+    hand.current?.write(next.trim() === value.trim() ? null : next.trim());
+  };
   useEffect(() => {
     if (!isWriting) setDraft(value);
   }, [isWriting, value]);
@@ -55,24 +63,19 @@ export default function InlineNote({addLabel, clampLines = 3, editLabel = 'Edit 
   }, [isWhole, isWriting, value]);
 
   const leave = () => {
-    latest.current.changed = false;
+    hand.current?.write(null);
     setDraft(value);
     setError('');
     setIsWriting(false);
   };
   const save = async () => {
-    if (!changed) return leave();
+    if (!hand.current || draft.trim() === value.trim()) return leave();
     setIsSaving(true);
     setError('');
-    try {
-      await onSave(draft.trim());
-      latest.current.changed = false;
-      setIsWriting(false);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'It couldn’t be saved. Try again.');
-    } finally {
-      setIsSaving(false);
-    }
+    const problem = await hand.current.save();
+    setIsSaving(false);
+    setError(problem);
+    if (!problem) setIsWriting(false);
   };
 
   if (isWriting)
@@ -84,7 +87,7 @@ export default function InlineNote({addLabel, clampLines = 3, editLabel = 'Edit 
           className={ui.field}
           disabled={isSaving}
           maxLength={maxLength}
-          onChange={e => setDraft(e.target.value)}
+          onChange={e => write(e.target.value)}
           onFocus={e => e.currentTarget.setSelectionRange(draft.length, draft.length)}
           onKeyDown={e => {
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {

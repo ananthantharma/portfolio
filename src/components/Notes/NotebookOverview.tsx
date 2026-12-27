@@ -1,6 +1,6 @@
 'use client';
 /* eslint-disable react-memo/require-memo, react-memo/require-usememo -- short lists, drawn while a notebook is open */
-import {ClipboardDocumentCheckIcon, DocumentPlusIcon, EllipsisHorizontalIcon, PlusIcon} from '@heroicons/react/24/outline';
+import {CheckCircleIcon, DocumentPlusIcon, EllipsisHorizontalIcon, PlusIcon} from '@heroicons/react/24/outline';
 import {Pin} from 'lucide-react';
 import React from 'react';
 
@@ -155,7 +155,7 @@ const NotebookOverview = React.memo(function NotebookOverview({
                       <DueDot stat={stats.sections[sectionId]} />
                       {open > 0 && (
                         <span className={styles.stat} data-tip={`${open} open task${open === 1 ? '' : 's'}`}>
-                          <ClipboardDocumentCheckIcon />
+                          <CheckCircleIcon />
                           {open}
                         </span>
                       )}

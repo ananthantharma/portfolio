@@ -14,12 +14,12 @@ import PinButton from './PinButton';
 import type {ProfileStore} from './useProfile';
 import {hostOf, normalizeUrl, VendorLink} from './vendorApi';
 
-function LinkWindow({link, onClose, onSave}: {link?: VendorLink; onClose: () => void; onSave: (entry: VendorLink) => Promise<unknown>}) {
+function LinkWindow({link, onClose, onSave}: {link?: VendorLink; onClose: () => void; onSave: (fields: Pick<VendorLink, 'title' | 'url'>) => Promise<unknown>}) {
   const {isChanged, set, values} = useForm({title: link?.title || '', url: link?.url || ''});
   const submit = async () => {
     const url = normalizeUrl(values.url);
     if (!url) throw new Error('Enter a web address, like support.vendor.com');
-    await onSave({...link, title: values.title.trim() || hostOf(url), url});
+    await onSave({title: values.title.trim() || hostOf(url), url});
   };
   return (
     <FormWindow isChanged={isChanged} isEdit={!!link} onClose={onClose} onSubmit={submit} submitLabel={link ? 'Save changes' : 'Save link'} title={link ? 'Edit link' : 'Add a link'} what="link" width="440px">
@@ -40,8 +40,8 @@ export default function LinksCard({links, store}: {links: VendorLink[]; store: P
   const [form, setForm] = useState<{link?: VendorLink} | null>(null);
   const {menu, open} = useMenu();
   const shown = [...links].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
-  const save = (entry: VendorLink) => store.patch({links: entry._id ? links.map(l => (l._id === entry._id ? entry : l)) : [...links, entry]});
-  const pin = (l: VendorLink) => void save({...l, pinned: !l.pinned}).catch(notSaved);
+  const change = (l: VendorLink, fields: Partial<VendorLink>) => store.change('links', l._id as string, fields);
+  const pin = (l: VendorLink) => void change(l, {pinned: !l.pinned}).catch(notSaved);
   const more = (l: VendorLink): MenuEntry[] => [
     {Icon: Copy, label: 'Copy address', onSelect: () => void copyToClipboard(l.url).then(() => notify('Address copied'))},
     {Icon: l.pinned ? PinOff : Pin, label: l.pinned ? 'Unpin' : 'Pin to the overview', onSelect: () => pin(l)},
@@ -88,7 +88,7 @@ export default function LinksCard({links, store}: {links: VendorLink[]; store: P
         </ul>
       )}
       {menu}
-      {form && <LinkWindow {...form} onClose={() => setForm(null)} onSave={save} />}
+      {form && <LinkWindow {...form} onClose={() => setForm(null)} onSave={fields => (form.link ? change(form.link, fields) : store.add('links', fields))} />}
     </section>
   );
 }

@@ -5,8 +5,8 @@ import {arrayMove, SortableContext, useSortable, verticalListSortingStrategy} fr
 import {CSS} from '@dnd-kit/utilities';
 import {
   BarsArrowDownIcon,
+  CheckCircleIcon,
   ChevronRightIcon,
-  ClipboardDocumentCheckIcon,
   DocumentPlusIcon,
   EllipsisHorizontalIcon,
   MagnifyingGlassIcon,
@@ -153,7 +153,7 @@ function SectionRow({children, dragId, href, isDropTarget, isMenuOpen, isOn, isO
           <span className={styles.meta}>
             {tasks > 0 && (
               <span className={styles.tasks} data-tip={`${tasks} open task${tasks === 1 ? '' : 's'}`}>
-                <ClipboardDocumentCheckIcon />
+                <CheckCircleIcon />
                 {tasks}
               </span>
             )}

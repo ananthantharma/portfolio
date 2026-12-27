@@ -5,7 +5,7 @@ import React, {useEffect, useRef, useState} from 'react';
 
 import ui from '../shell/ui.module.css';
 import styles from './note.module.css';
-import type {ClashChoice, NoteSnapshot} from './noteStore';
+import type {ClashChoice, SaveState} from './noteStore';
 
 /** The note's name, typed right where it stands. Enter goes on to the text, Esc takes the change back. */
 export const NoteTitle = React.memo(function NoteTitle({isFresh, onDone, onRename, title}: {isFresh: boolean; onDone: () => void; onRename: (title: string) => void; title: string}) {
@@ -54,17 +54,27 @@ export const NoteTitle = React.memo(function NoteTitle({isFresh, onDone, onRenam
   );
 });
 
+export const BOTH_TABS = 'The other version goes into a tab of its own, next to this one';
+interface ProblemProps {
+  /** What "Keep both" does with the other version */
+  bothHint: string;
+  onRetry: () => void;
+  onSettle: (choice: ClashChoice) => void;
+  snapshot: {error: string | null; state: SaveState};
+  /** What was changed in two places */
+  what: string;
+}
 /** Above the text when it can't be saved: what happened, and what to do about it. */
-export const SaveProblem = React.memo(function SaveProblem({onRetry, onSettle, snapshot, tabTitle}: {onRetry: () => void; onSettle: (choice: ClashChoice) => void; snapshot: NoteSnapshot; tabTitle: string}) {
-  if (snapshot.clash)
+export const SaveProblem = React.memo(function SaveProblem({bothHint, onRetry, onSettle, snapshot, what}: ProblemProps) {
+  if (snapshot.state === 'clash')
     return (
       <div className={styles.notice} data-tone="warn" role="alert">
         <CircleAlert />
         <p>
-          <b>{tabTitle}</b> was changed on another device while you were writing.
+          <b>{what}</b> was changed on another device while you were writing.
         </p>
         <span>
-          <button className={`${ui.btn} ${ui.primary}`} data-tip="The other version goes into a tab of its own, next to this one" onClick={() => onSettle('both')} type="button">
+          <button className={`${ui.btn} ${ui.primary}`} data-tip={bothHint} onClick={() => onSettle('both')} type="button">
             Keep both
           </button>
           <button className={`${ui.btn} ${ui.outline}`} onClick={() => onSettle('mine')} type="button">

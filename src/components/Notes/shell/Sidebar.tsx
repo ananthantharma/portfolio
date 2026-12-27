@@ -2,9 +2,9 @@
 /* eslint-disable react-memo/require-usememo -- drawn once, redrawn only when what it shows changes */
 import {
   BookOpenIcon,
+  CheckCircleIcon,
   ChevronDoubleLeftIcon,
   ChevronDoubleRightIcon,
-  ClipboardDocumentCheckIcon,
   DocumentTextIcon,
   MagnifyingGlassIcon,
   Squares2X2Icon,
@@ -71,7 +71,7 @@ const Sidebar = React.memo(function Sidebar({
           <span>Notes</span>
         </button>
         <button aria-current={view === 'tasks' ? 'page' : undefined} aria-label={isRail ? 'Tasks' : undefined} className={styles.navItem} data-tool="tasks" onClick={actions.showTasks} type="button" {...tip('Tasks')}>
-          <ClipboardDocumentCheckIcon />
+          <CheckCircleIcon />
           <span>Tasks</span>
           <OpenTaskCount className={styles.count} />
         </button>

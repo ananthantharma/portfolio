@@ -4,6 +4,7 @@ import {NextResponse} from 'next/server';
 import dbConnect from '@/lib/dbConnect';
 import {ownsPage} from '@/lib/noteAttachments';
 import {requireUser} from '@/lib/requireUser';
+import {fileHeaders} from '@/lib/storedFile';
 import Attachment from '@/models/Attachment';
 
 export const dynamic = 'force-dynamic';
@@ -24,11 +25,6 @@ async function findOwned(id: string, email: string, withData: boolean) {
   return attachment;
 }
 
-const disposition = (name: string) => {
-  const ascii = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '');
-  return `inline; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
-};
-
 export async function GET(_req: Request, {params}: RouteParams) {
   const gate = await requireUser();
   if (gate.error) return gate.error;
@@ -42,11 +38,7 @@ export async function GET(_req: Request, {params}: RouteParams) {
     }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return new Response(attachment.data as any, {
-      headers: {
-        'Content-Type': attachment.contentType,
-        'Content-Disposition': disposition(attachment.filename),
-        'Content-Length': attachment.size.toString(),
-      },
+      headers: {...fileHeaders(attachment.filename, attachment.contentType), 'Content-Length': attachment.size.toString()},
     });
   } catch (error) {
     console.error('Download error:', error);

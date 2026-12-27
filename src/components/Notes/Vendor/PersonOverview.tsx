@@ -34,25 +34,22 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 function TalkingPoints({first, points, store}: {first: string; points: TalkingPoint[]; store: ProfileStore}) {
   const [draft, setDraft] = useState('');
   const done = points.filter(p => p.done);
-  const save = (next: TalkingPoint[]) => store.patch({talkingPoints: next});
   const add = (e: React.FormEvent) => {
     e.preventDefault();
     const text = draft.trim();
     if (!text) return;
     setDraft('');
-    save([...points, {createdAt: new Date().toISOString(), done: false, text}]).catch(cause => {
+    store.add('talkingPoints', {createdAt: new Date().toISOString(), done: false, text}).catch(cause => {
       setDraft(now => now || text);
       notSaved(cause);
     });
   };
-  // The server gives a new one its id a moment later: until then it is known by when it was written
-  const isSame = (a: TalkingPoint, b: TalkingPoint) => a.createdAt === b.createdAt && a.text === b.text;
   return (
     <Block
       count={points.length - done.length}
       end={
         done.length > 0 && (
-          <button className={styles.link} onClick={() => store.takeOut('talkingPoints', done.filter(p => p._id), `${plural(done.length, 'point')} cleared`)} type="button">
+          <button className={styles.link} onClick={() => store.takeOut('talkingPoints', done, `${plural(done.length, 'point')} cleared`)} type="button">
             Clear {done.length} discussed
           </button>
         )
@@ -67,21 +64,19 @@ function TalkingPoints({first, points, store}: {first: string; points: TalkingPo
       ) : (
         <ul className={styles.rows}>
           {points.map(point => (
-            <li className={styles.point} data-done={point.done} key={`${point.createdAt} ${point.text}`}>
+            <li className={styles.point} data-done={point.done} key={point._id}>
               <button
                 aria-label={`${point.done ? 'Not discussed yet' : 'Discussed'}: ${point.text}`}
                 aria-pressed={point.done}
                 className={styles.check}
-                onClick={() => void save(points.map(p => (isSame(p, point) ? {...p, done: !p.done} : p))).catch(notSaved)}
+                onClick={() => void store.change('talkingPoints', point._id as string, {done: !point.done}).catch(notSaved)}
                 type="button">
                 <Check />
               </button>
               <span>{point.text}</span>
-              {point._id && (
-                <button aria-label={`Remove ${point.text}`} className={`${ui.iconBtn} ${ui.small}`} data-tip="Remove" onClick={() => store.takeOut('talkingPoints', point, 'Point removed')} type="button">
-                  <X />
-                </button>
-              )}
+              <button aria-label={`Remove ${point.text}`} className={`${ui.iconBtn} ${ui.small}`} data-tip="Remove" onClick={() => store.takeOut('talkingPoints', point, 'Point removed')} type="button">
+                <X />
+              </button>
             </li>
           ))}
         </ul>
@@ -201,6 +196,7 @@ export default function PersonOverview({about, activity, first, notes, onGo, onJ
             addLabel={`Write a few lines about ${first}`}
             clampLines={5}
             editLabel="Edit what is written about them"
+            id={`about ${sectionId}`}
             label={`About ${first}`}
             maxLength={3000}
             onSave={text => store.patch({brief: {text}})}
@@ -213,6 +209,7 @@ export default function PersonOverview({about, activity, first, notes, onGo, onJ
             addLabel="Add something to remember"
             clampLines={6}
             editLabel="Edit things to remember"
+            id={`remember ${sectionId}`}
             label="Things to remember"
             maxLength={3000}
             onSave={remember => store.patch({person: {remember}})}

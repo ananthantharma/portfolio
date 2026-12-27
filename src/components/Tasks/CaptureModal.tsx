@@ -3,6 +3,8 @@
 import {ClipboardPaste, Paperclip, Sparkles, X} from 'lucide-react';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 
+import {readPaste} from '@/lib/pasted';
+
 import {isPicture, Picture, readPicture} from '../Notes/ai/picture';
 import ui from '../Notes/shell/ui.module.css';
 import Window from '../Notes/shell/Window';
@@ -164,9 +166,8 @@ export default function CaptureModal({defaults, onClose, onCreated, seed}: Props
           <div
             className={styles.body}
             onPaste={e => {
-              const pasted = Array.from(e.clipboardData.files).find(isPicture);
-              // Copied cells come as text and as a picture of them: the text reads better
-              if (!pasted || e.clipboardData.getData('text/plain').trim()) return;
+              const pasted = readPaste(e.clipboardData).files.find(isPicture);
+              if (!pasted) return;
               e.preventDefault();
               void take(pasted);
             }}>

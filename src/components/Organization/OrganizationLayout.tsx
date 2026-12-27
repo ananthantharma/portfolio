@@ -24,6 +24,7 @@ import {useSession} from 'next-auth/react';
 import React, {useCallback,useEffect, useState} from 'react';
 
 import {BadgeSettingsProvider} from '../Notes/BadgeSettingsContext';
+import {Feedback} from '../Notes/shell/feedback';
 // Reusing modlas from Notes
 import UserProfileMenu from '../UserProfileMenu';
 import OrgTasksView from './OrgTasksView';
@@ -771,6 +772,7 @@ export default function OrganizationLayout() {
 
         <TableAppModal isOpen={isTableAppOpen} onClose={() => setIsTableAppOpen(false)} />
         <BadgeSettingsWindow isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
+        <Feedback />
 
         {/* AI Chat Sidebar */}
         <OrgAISidebar

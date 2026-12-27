@@ -73,7 +73,7 @@ const ParkedRow = React.memo(function ParkedRow({busy, isEditing, isTouch, item,
       }}>
       <div className={styles.what}>
         {isEditing ? (
-          <Words onDone={text => on.change(item, text)} text={item.text} />
+          <Words isTouch={isTouch} onDone={text => on.change(item, text)} text={item.text} />
         ) : (
           item.text && (
             <p className={styles.words} data-cut={isLong && !isOpen} onDoubleClick={() => isReady && on.edit(item)}>
@@ -160,8 +160,8 @@ const Take = React.memo(function Take({file, item, on}: {file: RememberFileDto; 
   );
 });
 
-/** The words being changed: Enter or leaving the field saves, Esc leaves them as they were. */
-const Words = React.memo(function Words({onDone, text}: {onDone: (text: string | null) => void; text: string}) {
+/** The words being changed: Enter or leaving the field saves, Esc leaves them as they were. On a phone, Enter is a new line. */
+const Words = React.memo(function Words({isTouch, onDone, text}: {isTouch: boolean; onDone: (text: string | null) => void; text: string}) {
   const [value, setValue] = useState(text);
   return (
     <div className={`${styles.grow} ${styles.editing}`} data-text={value}>
@@ -175,7 +175,7 @@ const Words = React.memo(function Words({onDone, text}: {onDone: (text: string |
           if (e.key === 'Escape') {
             e.preventDefault();
             onDone(null);
-          } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+          } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (!isTouch || e.ctrlKey || e.metaKey)) {
             e.preventDefault();
             onDone(value);
           }

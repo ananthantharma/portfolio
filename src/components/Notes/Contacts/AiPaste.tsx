@@ -13,19 +13,26 @@ import {type Contact, contactPrompt, readFound} from './people';
 export interface PasteHandle {
   add: (what: {file?: File; text?: string}) => void;
 }
+/** What was put in here. It stays until it is a contact, or until it is thrown away with Cancel. */
+export interface PasteDraft {
+  picture: Picture | null;
+  text: string;
+}
+export const EMPTY_PASTE: PasteDraft = {picture: null, text: ''};
 interface Props {
   /** Whose company is meant when the text doesn't say */
   company?: string;
   file?: File;
+  held: React.MutableRefObject<PasteDraft>;
+  /** Puts this away */
   onClose: () => void;
   onFound: (found: Partial<Contact>) => void;
-  text?: string;
 }
 
 /** A signature, a message or a screenshot becomes a contact to check and save. */
-const AiPaste = forwardRef<PasteHandle, Props>(function AiPaste({company, file, onClose, onFound, text: first = ''}, ref) {
-  const [text, setText] = useState(first);
-  const [picture, setPicture] = useState<Picture | null>(null);
+const AiPaste = forwardRef<PasteHandle, Props>(function AiPaste({company, file, held, onClose, onFound}, ref) {
+  const [text, setText] = useState(held.current.text);
+  const [picture, setPicture] = useState(held.current.picture);
   const [wrong, setWrong] = useState<string | null>(null);
   const {error, isBusy, start, stop} = useRun();
   const field = useRef<HTMLTextAreaElement>(null);
@@ -52,6 +59,14 @@ const AiPaste = forwardRef<PasteHandle, Props>(function AiPaste({company, file, 
     void addPicture(file);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, with what it was opened with
   }, []);
+
+  useEffect(() => {
+    held.current = {picture, text};
+  }, [held, picture, text]);
+  const cancel = () => {
+    held.current = EMPTY_PASTE;
+    onClose();
+  };
 
   const read = () => {
     if (isBusy || (!text.trim() && !picture)) return;
@@ -125,7 +140,7 @@ const AiPaste = forwardRef<PasteHandle, Props>(function AiPaste({company, file, 
       </div>
       <footer>
         <span />
-        <button className={ui.btn} onClick={isBusy ? stop : onClose} type="button">
+        <button className={ui.btn} onClick={isBusy ? stop : cancel} type="button">
           {isBusy ? 'Stop' : 'Cancel'}
         </button>
         <button className={`${ui.btn} ${ui.primary}`} data-tip-keys="Ctrl Enter" disabled={isBusy || (!text.trim() && !picture)} type="submit">

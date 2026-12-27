@@ -1,5 +1,5 @@
 'use client';
-import {ClipboardDocumentCheckIcon, DocumentTextIcon, FolderIcon, PlusIcon, Squares2X2Icon} from '@heroicons/react/24/outline';
+import {CheckCircleIcon, DocumentTextIcon, FolderIcon, PlusIcon, Squares2X2Icon} from '@heroicons/react/24/outline';
 import React from 'react';
 
 import {OpenTaskCount} from '../openTasks';
@@ -39,7 +39,7 @@ const PhoneBar = React.memo(function PhoneBar({
         New
       </button>
       <button aria-current={view === 'tasks' && !isBrowsing ? 'page' : undefined} aria-label="Tasks" data-tool="tasks" onClick={onTasks} type="button">
-        <ClipboardDocumentCheckIcon />
+        <CheckCircleIcon />
         Tasks
         <OpenTaskCount className={styles.count} />
       </button>

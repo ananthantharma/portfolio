@@ -4,6 +4,7 @@ import {ClipboardPaste, ImageOff, Mail, Maximize2, MoreHorizontal, Network, PenL
 import React, {useMemo, useRef, useState} from 'react';
 
 import {readClipboard} from '@/lib/bookmarksClient';
+import {readPaste} from '@/lib/pasted';
 
 import type {ProcessFlowEmbed} from '../../ProcessFlow/ProcessFlowBuilder';
 import {Face} from '../Contacts/parts';
@@ -112,7 +113,7 @@ export default function PageOrgChart({name, profile, store}: {name: string; prof
     });
   };
   usePagePaste(e => {
-    const picture = Array.from(e.clipboardData?.files || []).find(f => f.type.startsWith('image/'));
+    const picture = readPaste(e.clipboardData).files.find(f => f.type.startsWith('image/'));
     if (!picture) return;
     e.preventDefault();
     void take(picture);

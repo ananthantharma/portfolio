@@ -4,11 +4,12 @@ import {ArrowDown, ArrowLeft, ArrowUp, ChevronRight, Download, ExternalLink, Fol
 import {useSession} from 'next-auth/react';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 
-import {isTyping} from '@/lib/bookmarksClient';
 import {downloadFromDrive} from '@/lib/driveTransfer';
+import {readPaste} from '@/lib/pasted';
 
 import ConnectGoogle from '../shell/ConnectGoogle';
 import {notify} from '../shell/feedback';
+import {isTyping} from '../shell/keys';
 import lib from '../shell/library.module.css';
 import {type MenuEntry, useMenu} from '../shell/Menu';
 import ui from '../shell/ui.module.css';
@@ -175,13 +176,10 @@ function Board({drive, frame, isConnected}: {drive: Drive; frame: FrameControls;
     if (document.activeElement === document.body) list.current?.focus({preventScroll: true});
   }, [files]);
   usePasteAnywhere(e => {
-    const pasted = Array.from(e.clipboardData?.files || []);
+    const pasted = readPaste(e.clipboardData).files;
     if (!pasted.length) return;
     e.preventDefault();
-    // A picture straight from the clipboard has no name of its own
-    const now = new Date();
-    const stamp = `${now.toLocaleDateString('en-CA')} ${now.toTimeString().slice(0, 8).replace(/:/g, '.')}`;
-    take(pasted.map(f => (/^image\.\w+$/.test(f.name) ? new File([f], `Pasted ${stamp}.${f.name.split('.').pop()}`, {type: f.type}) : f)));
+    take(pasted);
   });
   const hasFiles = (e: React.DragEvent) => isConnected && e.dataTransfer.types.includes('Files');
   const onDrop = (e: React.DragEvent) => {
