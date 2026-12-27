@@ -1,7 +1,7 @@
 import {NextResponse} from 'next/server';
 
 import {cleanInvoice, LIST_PROJECTION, searchFilter, yearFilter} from '@/lib/invoices';
-import {findInvoice, invoiceAccess, PICTURE_FLAGS} from '@/lib/invoicesServer';
+import {findInvoice, invoiceAccess, withPictureFlags} from '@/lib/invoicesServer';
 import Invoice from '@/models/Invoice';
 
 export const dynamic = 'force-dynamic';
@@ -22,17 +22,11 @@ export async function GET(req: Request) {
   const search = searchFilter(p.get('q'));
   const filter = search ? {$and: [match, search]} : match;
   try {
-    const [data, total] = await Promise.all([
-      Invoice.aggregate([
-        {$match: filter},
-        {$sort: {date: -1, createdAt: -1, _id: -1}},
-        {$skip: offset},
-        {$limit: limit},
-        {$addFields: PICTURE_FLAGS},
-        {$project: LIST_PROJECTION},
-      ]),
+    const [rows, total] = await Promise.all([
+      Invoice.find(filter, LIST_PROJECTION).sort({date: -1, createdAt: -1, _id: -1}).skip(offset).limit(limit).lean(),
       Invoice.countDocuments(filter),
     ]);
+    const data = await withPictureFlags(rows);
     return NextResponse.json({success: true, data, total, next: offset + data.length < total ? offset + data.length : null});
   } catch (e) {
     console.error('Invoice list failed:', e);
