@@ -1,7 +1,6 @@
 'use client';
 
 import {usePathname, useSearchParams} from 'next/navigation';
-import type {Session} from 'next-auth';
 import {SessionProvider} from 'next-auth/react';
 import {Suspense,useEffect} from 'react';
 
@@ -32,13 +31,10 @@ function LogVisitTracker() {
   return null;
 }
 
-/**
- * `session` is the sign-in the server already checked for this page, so screens don't wait
- * for the browser to ask again. Switching back to the tab doesn't re-ask either.
- */
-export function Providers({children, session}: {children: React.ReactNode; session: Session | null}) {
+/** Switching back to the tab doesn't re-ask the server who is signed in (each ask reads the database). */
+export function Providers({children}: {children: React.ReactNode}) {
   return (
-    <SessionProvider refetchOnWindowFocus={false} session={session}>
+    <SessionProvider refetchOnWindowFocus={false}>
       <Suspense fallback={null}>
         <LogVisitTracker />
       </Suspense>
