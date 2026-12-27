@@ -1,78 +1,56 @@
 package org.ananthan.notes.ui.stocks
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileUpload
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.time.LocalDate
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.put
 import org.ananthan.notes.stocks.ImportResult
 import org.ananthan.notes.stocks.NO_PORTFOLIO
 import org.ananthan.notes.stocks.Quote
@@ -81,22 +59,46 @@ import org.ananthan.notes.stocks.TxnInput
 import org.ananthan.notes.stocks.currencyOf
 import org.ananthan.notes.stocks.money
 import org.ananthan.notes.stocks.num
+import org.ananthan.notes.stocks.pct
 import org.ananthan.notes.stocks.tradeInfo
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
+import org.ananthan.notes.ui.common.AddButton
+import org.ananthan.notes.ui.common.AskFirst
+import org.ananthan.notes.ui.common.ButtonShape
+import org.ananthan.notes.ui.common.Chip
+import org.ananthan.notes.ui.common.ChipLine
+import org.ananthan.notes.ui.common.ChoiceField
+import org.ananthan.notes.ui.common.DayField
+import org.ananthan.notes.ui.common.Drafts
+import org.ananthan.notes.ui.common.EmptyState
+import org.ananthan.notes.ui.common.Fact
+import org.ananthan.notes.ui.common.Frame
+import org.ananthan.notes.ui.common.FrameTop
+import org.ananthan.notes.ui.common.Line
+import org.ananthan.notes.ui.common.LineButton
+import org.ananthan.notes.ui.common.ListRow
+import org.ananthan.notes.ui.common.MainButton
+import org.ananthan.notes.ui.common.Say
+import org.ananthan.notes.ui.common.SearchField
+import org.ananthan.notes.ui.common.SectionLabel
+import org.ananthan.notes.ui.common.Segments
+import org.ananthan.notes.ui.common.Sheet
+import org.ananthan.notes.ui.common.TopTool
+import org.ananthan.notes.ui.common.WordField
+import org.ananthan.notes.ui.common.dayText
+import org.ananthan.notes.ui.common.rememberDrafts
+import org.ananthan.notes.ui.common.shortDay
+import org.ananthan.notes.ui.remember.matches
 
 /** A portfolio's name as shown ("" is trades with none). */
 fun portfolioLabel(p: String) = if (p == NO_PORTFOLIO) "No portfolio" else p
 
-/** All · TFSA · Combined … (shown once there's a named portfolio). */
+/** All, TFSA, RRSP … (shown once there is a named portfolio). */
 @Composable
-fun PortfolioChips(portfolios: List<String>, selected: String?, onSelect: (String?) -> Unit, modifier: Modifier = Modifier) {
+fun PortfolioChips(portfolios: List<String>, selected: String?, onSelect: (String?) -> Unit, modifier: Modifier = Modifier, side: Int = 16) {
     if (portfolios.none { it != NO_PORTFOLIO }) return
-    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected == null, onClick = { onSelect(null) }, label = { Text("All portfolios") })
-        portfolios.forEach { p -> FilterChip(selected == p, onClick = { onSelect(p) }, label = { Text(portfolioLabel(p)) }) }
+    ChipLine(modifier, side) {
+        Chip(selected == null, { onSelect(null) }, "All portfolios")
+        portfolios.forEach { p -> Chip(selected == p, { onSelect(p) }, portfolioLabel(p)) }
     }
 }
 
@@ -107,163 +109,187 @@ fun tradeWhat(t: Txn, cur: String) = when (t.type) {
     else -> "Split ${num(t.quantity)}-for-1"
 }
 
-/** One trade in a list; tap for its details. */
+/** "1 trade", "3 trades" */
+private fun trades(n: Int) = "$n trade${if (n == 1) "" else "s"}"
+
+/** One trade in a list; tap for its details. With [showSymbol] it stands among other stocks, under its year. */
 @Composable
 fun TradeRow(t: Txn, showSymbol: Boolean, onClick: () -> Unit) {
     val cur = currencyOf(t.symbol)
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 8.dp, horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        if (showSymbol) TickerBadge(t.symbol, 34)
-        Column(Modifier.weight(1f).padding(start = if (showSymbol) 12.dp else 0.dp)) {
-            Text((if (showSymbol) "${t.symbol} · " else "") + tradeWhat(t, cur), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(day(t.date), t.account.ifBlank { null }, t.fees.takeIf { it > 0 }?.let { "fees ${money(it, currency = cur)}" }).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        val amount = when (t.type) { "buy" -> -(t.quantity * t.price + t.fees); "sell" -> t.quantity * t.price - t.fees; "dividend" -> t.price - t.fees; else -> null }
-        amount?.let { Text(money(it, sign = true, currency = cur), style = MaterialTheme.typography.labelLarge,
-            color = if (it < 0) MaterialTheme.colorScheme.onSurface else gainColor(1.0)) }
+    val amount = when (t.type) { "buy" -> -(t.quantity * t.price + t.fees); "sell" -> t.quantity * t.price - t.fees; "dividend" -> t.price - t.fees; else -> null }
+    ListRow(tradeWhat(t, cur), onClick = onClick, height = 54.dp, lead = if (showSymbol) ({ TickerBadge(t.symbol) }) else null,
+        line = listOfNotNull(if (showSymbol) t.symbol else null, if (showSymbol) shortDay(t.date) else dayText(t.date), t.account.ifBlank { null }, t.fees.takeIf { it > 0 }?.let { (if (t.type == "dividend") "tax " else "fees ") + money(it, currency = cur) }).joinToString(" · "),
+        end = { if (amount != null) Box(Modifier.padding(start = 12.dp)) { Amount(money(amount, sign = true, currency = cur), if (amount < 0) MaterialTheme.colorScheme.onSurface else gainColor(amount)) } })
+}
+
+/** The trade on top of a screen: looked at, being changed, or about to go. What is typed waits in [drafts]. */
+class OpenTrade(id: String? = null, step: String = SHOW, val drafts: Drafts<Map<String, String>> = Drafts()) {
+    var id by mutableStateOf(id)
+        private set
+    var step by mutableStateOf(step)
+        private set
+    fun show(id: String) { this.id = id; step = SHOW }
+    fun edit() { step = EDIT }
+    fun askDelete() { step = DELETE }
+    fun close() { id = null }
+    companion object { const val SHOW = "show"; const val EDIT = "edit"; const val DELETE = "delete" }
+}
+
+@Composable
+fun rememberOpenTrade(): OpenTrade {
+    val drafts = rememberDrafts<Map<String, String>>()
+    return rememberSaveable(saver = listSaver<OpenTrade, String?>({ listOf(it.id, it.step) }, { OpenTrade(it[0], it[1]!!, drafts) })) { OpenTrade(drafts = drafts) }
+}
+
+/** What opens over a list of trades: the details, the form, and the question before deleting. */
+@Composable
+fun TradeSheets(open: OpenTrade, all: List<Txn>, quotes: Map<String, Quote>, names: Map<String, String>, tickers: List<String>, portfolios: List<String>,
+    onEdit: (String, TxnInput) -> Unit, onDelete: (String) -> Unit, onOpenStock: ((String) -> Unit)? = null) {
+    val t = all.firstOrNull { it.id == open.id } ?: return
+    when (open.step) {
+        OpenTrade.EDIT -> TradeEditor(t, t.symbol, tickers, portfolios, null, open.drafts, open::close) { onEdit(t.id, it); open.close() }
+        OpenTrade.DELETE -> AskFirst("Delete this trade?", "${tradeWhat(t, currencyOf(t.symbol))} on ${dayText(t.date)}. This also removes it on the website.", "Delete",
+            onYes = { onDelete(t.id); open.close() }, onNo = open::close)
+        else -> TradeDetailSheet(t, all, quotes[t.symbol], names[t.symbol], open::edit, open::askDelete, open::close, onOpenStock?.let { go -> { open.close(); go(t.symbol) } })
     }
 }
 
 /** A trade's details, worked out in its own portfolio: what it cost or brought in, the gain, shares left. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TradeDetailSheet(t: Txn, all: List<Txn>, quote: Quote?, name: String?, onEdit: () -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
+fun TradeDetailSheet(t: Txn, all: List<Txn>, quote: Quote?, name: String?, onEdit: () -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit, onOpenStock: (() -> Unit)? = null) =
+    Sheet(onDismiss) { TradeDetailBody(t, all, quote, name, onEdit, onDelete, onOpenStock) }
+
+@Composable
+internal fun ColumnScope.TradeDetailBody(t: Txn, all: List<Txn>, quote: Quote?, name: String?, onEdit: () -> Unit, onDelete: () -> Unit, onOpenStock: (() -> Unit)? = null) {
     val cur = currencyOf(t.symbol)
+    val c = MaterialTheme.colorScheme
     val info = remember(t, all, quote) { tradeInfo(t, all, quote) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TickerBadge(t.symbol, 44)
-                Column(Modifier.padding(start = 12.dp)) {
-                    Text(tradeWhat(t, cur), style = MaterialTheme.typography.titleMedium)
-                    Text(listOfNotNull(t.symbol, name).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            val rows = buildList {
-                add(Triple("Date", day(t.date), null))
-                add(Triple("Portfolio", portfolioLabel(t.account.trim()), null))
-                if (t.type == "buy" || t.type == "sell") {
-                    add(Triple("Shares", num(t.quantity, 6), null))
-                    add(Triple("Price per share", money(t.price, currency = cur), null))
-                }
-                if (t.type != "split") add(Triple(if (t.type == "dividend") "Tax withheld" else "Fees", money(t.fees, currency = cur), null))
-                when (t.type) {
-                    "buy" -> {
-                        add(Triple("Total paid", money(info.amount, currency = cur), null))
-                        info.worthNow?.let { add(Triple("Those shares now", money(it, currency = cur), null)) }
-                        info.sinceBought?.let { add(Triple("Change since bought", money(it, sign = true, currency = cur) + "  (" +
-                            org.ananthan.notes.stocks.pct(it / info.amount * 100) + ")", gainColor(it))) }
-                    }
-                    "sell" -> {
-                        add(Triple("Received", money(info.amount, currency = cur), null))
-                        info.avgCostBefore?.let { add(Triple("Average cost then", money(it, currency = cur), null)) }
-                        info.realized?.let { add(Triple("Realised gain", money(it, sign = true, currency = cur), gainColor(it))) }
-                    }
-                    "dividend" -> add(Triple("Received", money(info.amount, currency = cur), null))
-                    else -> add(Triple("Ratio", "${num(t.quantity)}-for-1", null))
-                }
-                add(Triple("Shares held after", num(info.sharesAfter, 6), null))
-            }
-            Column(Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(vertical = 6.dp)) {
-                rows.forEach { (label, value, color) ->
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp)) {
-                        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = color ?: MaterialTheme.colorScheme.onSurface)
-                    }
-                }
-            }
-            if (t.notes.isNotBlank()) Text(t.notes, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
-            if (t.type == "sell") Text("Gains use the average cost of the shares held in this portfolio (the way Canadian ACB works).",
-                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(top = 10.dp))
-            Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = onDelete, modifier = Modifier.weight(1f)) { Icon(Icons.Outlined.DeleteOutline, null); Text("  Delete") }
-                Button(onClick = onEdit, modifier = Modifier.weight(1f)) { Icon(Icons.Outlined.Edit, null); Text("  Edit") }
-            }
+    fun amount(v: Double, sign: Boolean = false) = money(v, sign = sign, currency = cur)
+    Row(Modifier.fillMaxWidth().clip(ButtonShape).then(if (onOpenStock != null) Modifier.clickable(onClickLabel = "Open ${t.symbol}", onClick = onOpenStock) else Modifier).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        TickerBadge(t.symbol, 44)
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(tradeWhat(t, cur), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+            Text(listOfNotNull(t.symbol, name).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
         }
+        if (onOpenStock != null) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(22.dp), tint = c.outline)
+    }
+    val rows = buildList<Triple<String, String, Double?>> {
+        add(Triple("Date", dayText(t.date), null))
+        add(Triple("Portfolio", portfolioLabel(t.account.trim()), null))
+        if (t.type == "buy" || t.type == "sell") {
+            add(Triple("Shares", num(t.quantity, 6), null))
+            add(Triple("Price per share", amount(t.price), null))
+        }
+        if (t.type != "split") add(Triple(if (t.type == "dividend") "Tax withheld" else "Fees", amount(t.fees), null))
+        when (t.type) {
+            "buy" -> {
+                add(Triple("Total paid", amount(info.amount), null))
+                info.worthNow?.let { add(Triple("Those shares now", amount(it), null)) }
+                info.sinceBought?.let { add(Triple("Change since bought", amount(it, sign = true) + " (${pct(it / info.amount * 100)})", it)) }
+            }
+            "sell" -> {
+                add(Triple("Received", amount(info.amount), null))
+                info.avgCostBefore?.let { add(Triple("Average cost then", amount(it), null)) }
+                info.realized?.let { add(Triple("Gain on the sale", amount(it, sign = true), it)) }
+            }
+            "dividend" -> add(Triple("Received", amount(info.amount), null))
+            else -> add(Triple("Ratio", "${num(t.quantity)}-for-1", null))
+        }
+        add(Triple("Shares held after", num(info.sharesAfter, 6), null))
+    }
+    Column(Modifier.padding(top = 8.dp)) {
+        rows.forEachIndexed { i, (label, value, gain) -> if (i > 0) Line(); Fact(label, value, ink = gain?.let { gainColor(it) }, right = true) }
+    }
+    if (t.notes.isNotBlank()) { Line(); Text(t.notes, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 10.dp)) }
+    if (t.type == "sell") Text("Gains use the average cost of the shares held in this portfolio, the way Canada works out the adjusted cost base.", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+    Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        LineButton(onDelete, danger = true) { Say("Delete", Icons.Outlined.DeleteOutline) }
+        MainButton(onEdit, Modifier.weight(1f)) { Say("Edit", Icons.Outlined.Edit) }
     }
 }
 
-@Composable
-fun ConfirmDeleteTrade(t: Txn, onDelete: () -> Unit, onKeep: () -> Unit) {
-    AlertDialog(onDismissRequest = onKeep,
-        title = { Text("Delete this trade?") },
-        text = { Text("${tradeWhat(t, currencyOf(t.symbol))} on ${day(t.date)}. This also removes it on the website.") },
-        confirmButton = { TextButton(onClick = onDelete) { Text("Delete") } },
-        dismissButton = { TextButton(onClick = onKeep) { Text("Keep") } })
+// ---- The form -------------------------------------------------------------------------------------
+
+private val TICKER = Regex("^[A-Z0-9.\\-^:]{1,15}$")
+private val TYPES = listOf("buy" to "Buy", "sell" to "Sell", "dividend" to "Dividend", "split" to "Split")
+
+/** A trade as it stands in the form, in words, so half a number is kept as it was typed. */
+internal fun tradeForm(t: Txn?, symbol: String?, portfolio: String?, today: LocalDate = LocalDate.now()): Map<String, String> {
+    fun n(d: Double?) = if (d == null || d == 0.0) "" else num(d, 6).replace(",", "")
+    return mapOf("symbol" to (t?.symbol ?: symbol.orEmpty()), "type" to (t?.type ?: "buy"), "quantity" to n(t?.quantity), "price" to n(t?.price), "fees" to n(t?.fees),
+        "date" to (t?.date ?: today.toString()), "account" to (t?.account ?: portfolio.orEmpty()), "notes" to t?.notes.orEmpty())
 }
 
-private val types = listOf("buy" to "Buy", "sell" to "Sell", "dividend" to "Dividend", "split" to "Split")
+/** A number as people type or paste it: "1,234.50", "$12", "12,5". Null when it isn't one. */
+internal fun typedNumber(s: String): Double? {
+    val t = s.trim().trimStart('$').replace(" ", "")
+    val plain = if (Regex("\\d{1,3}(,\\d{3})+(\\.\\d*)?").matches(t)) t.replace(",", "") else if ('.' in t) t else t.replace(',', '.')
+    return plain.toDoubleOrNull()?.takeIf { it.isFinite() }
+}
+
+/** What has to be put right before the trade can be saved, by field. */
+internal fun tradeProblems(form: Map<String, String>): Map<String, String> = buildMap {
+    fun v(k: String) = form[k].orEmpty().trim()
+    fun amount(k: String) { if ((typedNumber(v(k)) ?: 0.0) <= 0) put(k, if (v(k).isEmpty()) "Needed" else "That isn't an amount") }
+    if (!TICKER.matches(v("symbol"))) put("symbol", if (v("symbol").isEmpty()) "Needed" else "That isn't a ticker")
+    if (v("type") != "dividend") amount("quantity")
+    if (v("type") != "split") {
+        amount("price")
+        if (v("fees").isNotEmpty() && (typedNumber(v("fees")) ?: -1.0) < 0) put("fees", "That isn't an amount")
+    }
+}
+
+/** The trade the form describes, or null while something is missing. Only what its kind needs is sent. */
+internal fun tradeFrom(form: Map<String, String>): TxnInput? {
+    if (tradeProblems(form).isNotEmpty()) return null
+    fun v(k: String) = form[k].orEmpty().trim()
+    val type = v("type")
+    return TxnInput(v("symbol"), type, if (type == "dividend") 0.0 else typedNumber(v("quantity"))!!, if (type == "split") 0.0 else typedNumber(v("price"))!!,
+        if (type == "split") 0.0 else typedNumber(v("fees")) ?: 0.0, v("date"), v("account"), v("notes"))
+}
 
 /**
  * Record or change a trade. [existing] fills it in for an edit. [symbol] fixes the stock (on its page);
  * otherwise it's typed, with [symbols] offered. [portfolios] are offered for the portfolio, or a new name.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TradeEditor(existing: Txn?, symbol: String?, symbols: List<String>, portfolios: List<String>, defaultPortfolio: String?,
+fun TradeEditor(existing: Txn?, symbol: String?, symbols: List<String>, portfolios: List<String>, defaultPortfolio: String?, drafts: Drafts<Map<String, String>>,
                 onDismiss: () -> Unit, onSave: (TxnInput) -> Unit) {
-    fun n(d: Double) = if (d == 0.0) "" else num(d, 6).replace(",", "")
-    var sym by rememberSaveable { mutableStateOf(existing?.symbol ?: symbol.orEmpty()) }
-    var type by rememberSaveable { mutableStateOf(existing?.type ?: "buy") }
-    var qty by rememberSaveable { mutableStateOf(existing?.let { n(it.quantity) }.orEmpty()) }
-    var price by rememberSaveable { mutableStateOf(existing?.let { n(it.price) }.orEmpty()) }
-    var fees by rememberSaveable { mutableStateOf(existing?.let { n(it.fees) }.orEmpty()) }
-    var date by rememberSaveable { mutableStateOf(existing?.date ?: LocalDate.now().toString()) }
-    var account by rememberSaveable { mutableStateOf(existing?.account ?: defaultPortfolio.orEmpty()) }
-    var notes by rememberSaveable { mutableStateOf(existing?.notes.orEmpty()) }
-    var picking by remember { mutableStateOf(false) }
-    val cur = currencyOf(sym.ifBlank { "X" })
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).imePadding().navigationBarsPadding().padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(if (existing != null) "Edit trade" else "Record a trade" + (symbol?.let { " · $it" } ?: ""), style = MaterialTheme.typography.headlineSmall)
-            if (symbol == null || existing != null) Suggest(if (existing != null) "Ticker" else "Stock (e.g. AAPL, GOOG.NE)", sym, { sym = it.uppercase().trim() }, symbols, KeyboardCapitalization.Characters)
-            if (existing != null && sym != existing.symbol) Text("Only this trade moves to $sym. To change the ticker on every trade, use Change ticker.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                types.forEachIndexed { i, (k, label) -> SegmentedButton(type == k, { type = k }, SegmentedButtonDefaults.itemShape(i, types.size)) { Text(label) } }
-            }
-            val numbers = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-            if (type == "buy" || type == "sell" || type == "split") OutlinedTextField(qty, { qty = it }, Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = numbers,
-                label = { Text(if (type == "split") "Ratio (2 = 2-for-1)" else "Shares") })
-            if (type != "split") OutlinedTextField(price, { price = it }, Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = numbers,
-                label = { Text(if (type == "dividend") "Total received ($cur)" else "Price per share ($cur)") })
-            if (type != "split") OutlinedTextField(fees, { fees = it }, Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = numbers,
-                label = { Text(if (type == "dividend") "Tax withheld (optional)" else "Fees (optional)") })
-            OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth()) { Text("Date: ${day(date)}") }
-            Suggest("Portfolio (e.g. TFSA)", account, { account = it }, portfolios.filter { it != NO_PORTFOLIO }, KeyboardCapitalization.Words)
-            OutlinedTextField(notes, { notes = it }, Modifier.fillMaxWidth(), label = { Text("Notes (optional)") })
-            val q = qty.toDoubleOrNull() ?: 0.0; val pr = price.toDoubleOrNull() ?: 0.0; val f = fees.toDoubleOrNull() ?: 0.0
-            val ok = Regex("^[A-Z0-9.\\-^:]{1,15}$").matches(sym) && f >= 0 && when (type) { "split" -> q > 0; "dividend" -> pr > 0; else -> q > 0 && pr > 0 }
-            Button(onClick = { onSave(TxnInput(sym, type, if (type == "dividend") 0.0 else q, if (type == "split") 0.0 else pr, if (type == "split") 0.0 else f,
-                date, account.trim(), notes.trim())) },
-                enabled = ok, shape = RoundedCornerShape(50), modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(if (existing == null) "Save trade" else "Save changes") }
-        }
-    }
-    if (picking) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = LocalDate.parse(date).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-        DatePickerDialog(onDismissRequest = { picking = false },
-            confirmButton = { TextButton(onClick = { state.selectedDateMillis?.let { date = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString() }; picking = false }) { Text("OK") } },
-            dismissButton = { TextButton(onClick = { picking = false }) { Text("Cancel") } }) { DatePicker(state) }
+    val id = existing?.id.orEmpty()
+    val start = remember(existing, symbol, defaultPortfolio) { tradeForm(existing, symbol, defaultPortfolio) }
+    val form = drafts[id] ?: start
+    Sheet(onDismiss, if (existing != null) "Edit trade" else "Record a trade" + (symbol?.let { " of $it" } ?: ""),
+        tools = { if (form != start) TextButton({ drafts[id] = null }) { Text(if (existing == null) "Clear" else "Undo changes") } }) {
+        TradeFormBody(form, { drafts[id] = it }, existing, symbol, symbols, portfolios) { onSave(it); drafts[id] = null }
     }
 }
 
-/** A text field that offers matching choices as you type (a new value is fine too). */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Suggest(label: String, value: String, onChange: (String) -> Unit, options: List<String>, caps: KeyboardCapitalization) {
-    var open by remember { mutableStateOf(false) }
-    val matches = options.filter { it.contains(value, ignoreCase = true) && it != value }.take(8)
-    ExposedDropdownMenuBox(open && matches.isNotEmpty(), { open = it }) {
-        OutlinedTextField(value, { onChange(it); open = true }, label = { Text(label) }, singleLine = true,
-            keyboardOptions = KeyboardOptions(capitalization = caps),
-            trailingIcon = { if (options.isNotEmpty()) ExposedDropdownMenuDefaults.TrailingIcon(open) },
-            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable))
-        if (matches.isNotEmpty()) ExposedDropdownMenu(open, { open = false }) {
-            matches.forEach { o -> DropdownMenuItem(text = { Text(o) }, onClick = { onChange(o); open = false }) }
+internal fun ColumnScope.TradeFormBody(form: Map<String, String>, onChange: (Map<String, String>) -> Unit, existing: Txn?, symbol: String?, symbols: List<String>, portfolios: List<String>, onSave: (TxnInput) -> Unit) {
+    var tried by rememberSaveable { mutableStateOf(false) }
+    fun v(k: String) = form[k].orEmpty()
+    fun set(k: String): (String) -> Unit = { onChange(form + (k to it)) }
+    val wrong = if (tried) tradeProblems(form) else emptyMap()
+    val cur = currencyOf(v("symbol").ifBlank { "X" })
+    val type = v("type")
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Segments(TYPES.map { it.first }, type, set("type"), Modifier.fillMaxWidth()) { k -> TYPES.first { it.first == k }.second }
+        if (symbol == null || existing != null) ChoiceField(if (v("symbol").isEmpty()) "Ticker, like AAPL or SHOP.TO" else "Ticker", v("symbol"), symbols, { set("symbol")(it.uppercase().trim()) }, free = true, capital = KeyboardCapitalization.Characters, wrong = wrong["symbol"])
+        if (existing != null && v("symbol") != existing.symbol && v("symbol").isNotBlank()) Text("Only this trade moves to ${v("symbol")}. To move every trade, use Change ticker.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val numbers = KeyboardType.Decimal
+        if (type == "split") WordField("Ratio (2 means 2-for-1)", v("quantity"), set("quantity"), keyboard = numbers, wrong = wrong["quantity"])
+        else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (type != "dividend") WordField("Shares", v("quantity"), set("quantity"), Modifier.weight(1f), keyboard = numbers, wrong = wrong["quantity"])
+            WordField(if (type == "dividend") "Received ($cur)" else "Price each ($cur)", v("price"), set("price"), Modifier.weight(1f), keyboard = numbers, wrong = wrong["price"])
+            if (type == "dividend") WordField("Tax withheld", v("fees"), set("fees"), Modifier.weight(1f), keyboard = numbers, wrong = wrong["fees"])
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            DayField("Date", v("date"), set("date"), Modifier.weight(1f))
+            if (type == "buy" || type == "sell") WordField("Fees", v("fees"), set("fees"), Modifier.weight(1f), keyboard = numbers, wrong = wrong["fees"])
+        }
+        ChoiceField(if (v("account").isEmpty()) "Portfolio, like TFSA" else "Portfolio", v("account"), portfolios.filter { it != NO_PORTFOLIO }, set("account"), free = true, capital = KeyboardCapitalization.Words)
+        WordField("Notes", v("notes"), set("notes"), capital = KeyboardCapitalization.Sentences, lines = 2)
+        MainButton({ tried = true; tradeFrom(form)?.let(onSave) }, Modifier.fillMaxWidth().padding(top = 6.dp)) { Say(if (existing == null) "Save trade" else "Save changes") }
     }
 }
 
@@ -271,56 +297,39 @@ private fun Suggest(label: String, value: String, onChange: (String) -> Unit, op
  * A company changed its ticker: move every trade from one ticker to another in one go, in all portfolios
  * or just one. [from] fixes the old ticker (on its own page); otherwise it's picked from those with trades.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChangeTickerSheet(trades: List<Txn>, from: String?, onRename: (from: String, to: String, account: String?) -> Unit, onDismiss: () -> Unit) {
-    val symbols = remember(trades) { trades.groupingBy { it.symbol }.eachCount().entries.sortedByDescending { it.value }.map { it.key } }
+fun ChangeTickerSheet(trades: List<Txn>, from: String?, onRename: (from: String, to: String, account: String?) -> Unit, onDismiss: () -> Unit) =
+    Sheet(onDismiss, "Change ticker", "When a company's ticker changes, move its whole history in one go. Its watchlist entry, notes and alerts move too.") { ChangeTickerBody(trades, from, onRename) }
+
+@Composable
+internal fun ColumnScope.ChangeTickerBody(all: List<Txn>, from: String?, onRename: (from: String, to: String, account: String?) -> Unit) {
+    val symbols = remember(all) { all.groupingBy { it.symbol }.eachCount().entries.sortedByDescending { it.value }.map { it.key } }
     var old by rememberSaveable { mutableStateOf(from ?: symbols.firstOrNull().orEmpty()) }
     var new by rememberSaveable { mutableStateOf("") }
     var scope by rememberSaveable { mutableStateOf<String?>(null) } // null = every portfolio
-    var picking by remember { mutableStateOf(false) }
-    val ofOld = trades.filter { it.symbol == old }
+    val ofOld = all.filter { it.symbol == old }
     val portfolios = ofOld.map { it.account.trim() }.distinct().sortedBy { if (it == NO_PORTFOLIO) "\uFFFF" else it }
-    if (scope != null && scope !in portfolios) scope = null
-    val count = ofOld.count { scope == null || it.account.trim() == scope }
-    val valid = Regex("^[A-Z0-9.\\-^:]{1,15}$").matches(new) && new != old
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).imePadding().navigationBarsPadding().padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Change ticker", style = MaterialTheme.typography.headlineSmall)
-            Text("When a company's ticker changes, move its whole history in one go. Its watchlist entry, notes and alerts move too.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (from == null) {
-                ExposedDropdownMenuBox(picking, { picking = it }) {
-                    OutlinedTextField(old, {}, readOnly = true, label = { Text("Old ticker") }, singleLine = true,
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(picking) },
-                        modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable))
-                    ExposedDropdownMenu(picking, { picking = false }) {
-                        symbols.forEach { s -> DropdownMenuItem(text = { Text("$s  ·  ${trades.count { it.symbol == s }} trades") }, onClick = { old = s; picking = false }) }
-                    }
-                }
-            } else OutlinedTextField(old, {}, readOnly = true, enabled = false, label = { Text("Old ticker") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(new, { new = it.uppercase().trim() }, label = { Text("New ticker (e.g. GOOGL, META, BN.TO)") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters), isError = new.isNotEmpty() && !valid,
-                supportingText = if (new == old && new.isNotEmpty()) ({ Text("That's already the ticker") }) else null, modifier = Modifier.fillMaxWidth())
-            if (portfolios.size > 1) {
-                Text("Which trades", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(scope == null, onClick = { scope = null }, label = { Text("All portfolios") })
-                    portfolios.forEach { p -> FilterChip(scope == p, onClick = { scope = p }, label = { Text(portfolioLabel(p)) }) }
-                }
-            }
-            Text(when {
-                old.isEmpty() -> "No trades yet."
-                valid -> "$count trade${if (count == 1) "" else "s"} move from $old to $new" + (scope?.let { " in ${portfolioLabel(it)}" } ?: "") + "."
-                else -> "$count trade${if (count == 1) "" else "s"} in $old" + (scope?.let { " · ${portfolioLabel(it)}" } ?: "") + "."
-            }, style = MaterialTheme.typography.bodyLarge)
-            Button(onClick = { onRename(old, new, scope) }, enabled = valid && count > 0, shape = RoundedCornerShape(50), modifier = Modifier.fillMaxWidth().height(50.dp)) {
-                Text(if (count > 0 && valid) "Move $count trade${if (count == 1) "" else "s"} to $new" else "Change ticker")
-            }
+    val only = scope?.takeIf { it in portfolios }
+    val count = ofOld.count { only == null || it.account.trim() == only }
+    val valid = TICKER.matches(new) && new != old
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ChoiceField("Old ticker", old, symbols, { old = it }, enabled = from == null, says = { s -> "$s · ${trades(all.count { it.symbol == s })}" })
+        WordField(if (new.isEmpty()) "New ticker, like GOOGL or BN.TO" else "New ticker", new, { new = it.uppercase().trim() }, capital = KeyboardCapitalization.Characters,
+            wrong = if (new.isEmpty() || valid) null else if (new == old) "That's already the ticker" else "That isn't a ticker")
+        if (portfolios.size > 1) ChipLine(side = 0) {
+            Chip(only == null, { scope = null }, "All portfolios")
+            portfolios.forEach { p -> Chip(only == p, { scope = p }, portfolioLabel(p)) }
         }
+        Text(when {
+            old.isEmpty() -> "No trades yet."
+            valid -> "${trades(count)} ${if (count == 1) "moves" else "move"} from $old to $new" + (only?.let { " in ${portfolioLabel(it)}" } ?: "") + "."
+            else -> "${trades(count)} in $old" + (only?.let { ", ${portfolioLabel(it)}" } ?: "") + "."
+        }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        MainButton({ onRename(old, new, only) }, Modifier.fillMaxWidth(), enabled = valid && count > 0) { Say(if (count > 0 && valid) "Move ${trades(count)} to $new" else "Change ticker") }
     }
 }
+
+// ---- All trades -----------------------------------------------------------------------------------
 
 data class TradesActions(
     val onBack: () -> Unit = {},
@@ -338,64 +347,48 @@ data class TradesActions(
 )
 
 /** Every trade in the portfolio, newest first, grouped by year; add, edit, delete and import from here. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TradesScreen(ui: StocksUi, a: TradesActions, startRenaming: Boolean = false) {
     var renaming by rememberSaveable { mutableStateOf(startRenaming) }
     var query by rememberSaveable { mutableStateOf("") }
     var adding by rememberSaveable { mutableStateOf(false) }
-    var showing by rememberSaveable { mutableStateOf<String?>(null) }
-    var editing by rememberSaveable { mutableStateOf<String?>(null) }
-    var deleting by remember { mutableStateOf<Txn?>(null) }
-    val snack = remember { SnackbarHostState() }
-    LaunchedEffect(ui.message) { ui.message?.let { snack.showSnackbar(it); a.onMessageShown() } }
-    val list = ui.trades.filter { query.isBlank() || it.symbol.contains(query.trim(), ignoreCase = true) || (ui.names[it.symbol]?.contains(query.trim(), ignoreCase = true) == true) }
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(snack) },
-        topBar = {
-            TopAppBar(title = { Column { Text("Trades", style = MaterialTheme.typography.titleLarge)
-                Text("${ui.trades.size} in ${ui.portfolio?.let(::portfolioLabel) ?: "all portfolios"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
-                navigationIcon = { IconButton(onClick = a.onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
-                actions = {
-                    IconButton(onClick = { renaming = true }, enabled = ui.allTrades.isNotEmpty()) { Icon(Icons.Outlined.DriveFileRenameOutline, "Change ticker") }
-                    TextButton(onClick = a.onPickFile) { Icon(Icons.Outlined.FileUpload, null); Text(" Import") }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
-        },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { adding = true }, shape = RoundedCornerShape(50), containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("Add trade") })
-        },
-    ) { pad ->
-        LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 110.dp)) {
-            if (ui.busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            item { PortfolioChips(ui.portfolios, ui.portfolio, a.onPortfolio, Modifier.padding(bottom = 8.dp)) }
-            item {
-                OutlinedTextField(query, { query = it }, placeholder = { Text("Find a stock") }, singleLine = true, leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                    shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp))
+    val open = rememberOpenTrade()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(ui.message) { ui.message?.let { snackbar.showSnackbar(it); a.onMessageShown() } }
+    val q = query.trim()
+    val list = ui.trades.filter { q.isEmpty() || it.symbol.contains(q, ignoreCase = true) || ui.names[it.symbol]?.contains(q, ignoreCase = true) == true }
+    Frame(
+        top = {
+            FrameTop("Trades", line = AnnotatedString("${ui.trades.size} in ${ui.portfolio?.let { if (it == NO_PORTFOLIO) "no portfolio" else it } ?: "all portfolios"}"), onBack = a.onBack) {
+                TopTool(Icons.Outlined.DriveFileRenameOutline, "Change ticker", { renaming = true }, enabled = ui.allTrades.isNotEmpty())
+                TopTool(Icons.Outlined.FileUpload, "Import trades from a file", a.onPickFile)
             }
-            if (list.isEmpty()) item {
-                Text(if (ui.trades.isEmpty()) "No trades yet. Add one, or import a history exported from another app (CSV)." else "No trades match.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 30.dp))
-            }
-            list.groupBy { it.date.take(4) }.forEach { (year, trades) ->
-                item(key = "y$year") { Text(year, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 14.dp, bottom = 2.dp)) }
-                items(trades, key = { it.id }) { t -> TradeRow(t, showSymbol = true) { showing = t.id } }
+        },
+        floating = { AddButton(Icons.Outlined.Add, "Record a trade", { adding = true }) },
+        snackbar = snackbar,
+    ) { bottom ->
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxWidth().height(2.dp)) { if (ui.busy) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp)) }
+            if (ui.trades.isNotEmpty() || q.isNotEmpty()) SearchField(query, { query = it }, "Find a stock", Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp))
+            PortfolioChips(ui.portfolios, ui.portfolio, a.onPortfolio, Modifier.padding(top = 8.dp, bottom = 2.dp))
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = bottom + 84.dp)) {
+                if (list.isEmpty()) item(key = "empty") {
+                    if (q.isNotEmpty()) EmptyState(Icons.Outlined.SearchOff, "Nothing found", "No trade matches “$q”.")
+                    else Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                        EmptyState(Icons.Outlined.SwapVert, "No trades here yet", "Record one, or import a history exported from another app as a CSV file.")
+                        LineButton(a.onPickFile, Modifier.offset(y = (-24).dp)) { Say("Import a file", Icons.Outlined.FileUpload) }
+                    }
+                }
+                list.groupBy { it.date.take(4) }.forEach { (year, ofYear) ->
+                    item(key = "y$year") { SectionLabel(year, Modifier.animateItem(), count = ofYear.size) }
+                    items(ofYear, key = { it.id }) { t -> Box(Modifier.animateItem()) { TradeRow(t, showSymbol = true) { open.show(t.id) } } }
+                }
             }
         }
     }
-    ui.allTrades.firstOrNull { it.id == showing }?.let { t ->
-        TradeDetailSheet(t, ui.allTrades, ui.quotes[t.symbol], ui.names[t.symbol], onEdit = { showing = null; editing = t.id },
-            onDelete = { showing = null; deleting = t }, onDismiss = { showing = null })
-    }
-    ui.allTrades.firstOrNull { it.id == editing }?.let { t ->
-        TradeEditor(t, t.symbol, tickers(ui), ui.portfolios, null, onDismiss = { editing = null }) { a.onEdit(t.id, it); editing = null }
-    }
+    TradeSheets(open, ui.allTrades, ui.quotes, ui.names, tickers(ui), ui.portfolios, a.onEdit, a.onDelete, a.onOpenStock)
+    if (adding) TradeEditor(null, null, tickers(ui), ui.portfolios, ui.portfolio?.takeIf { it != NO_PORTFOLIO }, open.drafts, { adding = false }) { a.onAdd(it); adding = false }
     if (renaming) ChangeTickerSheet(ui.allTrades, null, onRename = { f, to, acc -> a.onRename(f, to, acc); renaming = false }, onDismiss = { renaming = false })
-    if (adding) TradeEditor(null, null, tickers(ui), ui.portfolios, ui.portfolio?.takeIf { it != NO_PORTFOLIO },
-        onDismiss = { adding = false }) { a.onAdd(it); adding = false }
-    deleting?.let { t -> ConfirmDeleteTrade(t, onDelete = { a.onDelete(t.id); deleting = null }, onKeep = { deleting = null }) }
     ui.importing?.let { r -> ImportSheet(r, ui.busy, a.onConfirmImport, a.onCancelImport) }
 }
 
@@ -403,41 +396,28 @@ fun TradesScreen(ui: StocksUi, a: TradesActions, startRenaming: Boolean = false)
 fun tickers(ui: StocksUi) = (ui.watchlist.map { it.symbol } + ui.allTrades.map { it.symbol }).distinct()
 
 /** What a file would add, per portfolio, and the rows it can't use. Nothing is saved until Import. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ImportSheet(r: ImportResult, busy: Boolean, onConfirm: () -> Unit, onCancel: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onCancel, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Import trades", style = MaterialTheme.typography.headlineSmall)
-            Text(when {
-                r.toAdd == 0 && r.alreadyImported > 0 -> "Everything in this file is already in your portfolio."
-                r.toAdd == 0 -> "Nothing in this file can be imported."
-                else -> "${r.toAdd} trade${if (r.toAdd == 1) "" else "s"} to add" + (if (r.alreadyImported > 0) " · ${r.alreadyImported} already imported" else "")
-            }, style = MaterialTheme.typography.bodyLarge)
-            r.portfolios.forEach { (p, count) ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(12.dp)) {
-                    Text(portfolioLabel(p), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                    Text("$count trade${if (count == 1) "" else "s"}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            val bySymbol = r.trades.groupBy { it.symbol }
-            if (bySymbol.isNotEmpty()) Text(bySymbol.entries.joinToString(" · ") { (s, l) -> "$s ${l.size}" },
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (r.problems.isNotEmpty()) {
-                Text("Left out", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
-                r.problems.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
-            Text("Sell All rows become every share held in that portfolio on that day. Importing the same file again adds nothing twice.",
-                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
-                Button(onClick = onConfirm, enabled = r.toAdd > 0 && !busy, modifier = Modifier.weight(1f)) { Text("Import ${r.toAdd}") }
-            }
-        }
+fun ImportSheet(r: ImportResult, busy: Boolean, onConfirm: () -> Unit, onCancel: () -> Unit) = Sheet(onCancel, "Import trades") { ImportBody(r, busy, onConfirm, onCancel) }
+
+@Composable
+internal fun ColumnScope.ImportBody(r: ImportResult, busy: Boolean, onConfirm: () -> Unit, onCancel: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Text(when {
+        r.toAdd == 0 && r.alreadyImported > 0 -> "Everything in this file is already in your portfolio."
+        r.toAdd == 0 -> "Nothing in this file can be imported."
+        else -> "${trades(r.toAdd)} to add" + (if (r.alreadyImported > 0) ", ${r.alreadyImported} already imported" else "") + "."
+    }, style = MaterialTheme.typography.bodyLarge)
+    Column(Modifier.padding(top = 6.dp)) { r.portfolios.entries.forEachIndexed { i, (p, count) -> if (i > 0) Line(); Fact(portfolioLabel(p), trades(count), right = true) } }
+    val bySymbol = r.trades.groupBy { it.symbol }
+    if (bySymbol.isNotEmpty()) Text(bySymbol.entries.joinToString(" · ") { (s, l) -> "$s ${l.size}" }, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+    if (r.problems.isNotEmpty()) {
+        Text("Left out", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 14.dp))
+        r.problems.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp)) }
+    }
+    Text("Sell All rows become every share held in that portfolio on that day. Importing the same file again adds nothing twice.", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 14.dp))
+    Box(Modifier.fillMaxWidth().padding(top = 10.dp).height(2.dp)) { if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp)) }
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        LineButton(onCancel, Modifier.weight(1f)) { Say("Cancel") }
+        MainButton(onConfirm, Modifier.weight(1f), enabled = r.toAdd > 0 && !busy) { Say(if (r.toAdd > 0) "Import ${r.toAdd}" else "Import") }
     }
 }
-
-internal fun day(d: String) = runCatching { LocalDate.parse(d).format(DateTimeFormatter.ofPattern("d MMM yyyy")) }.getOrDefault(d)
-

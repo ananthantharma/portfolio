@@ -1,25 +1,23 @@
 package org.ananthan.notes
 
+import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.room.Room
-import org.ananthan.notes.data.NotesDb
-import org.ananthan.notes.data.NotesRepository
-import org.ananthan.notes.data.TabFiles
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import org.ananthan.notes.net.Connectivity
-import org.ananthan.notes.sync.SyncEngine
-import org.ananthan.notes.sync.SyncReport
-import org.ananthan.notes.sync.SyncWorker
 import java.io.File
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -28,7 +26,16 @@ import org.ananthan.notes.auth.Cipher
 import org.ananthan.notes.auth.KeystoreCipher
 import org.ananthan.notes.auth.SessionStore
 import org.ananthan.notes.auth.SignIn
-import java.util.concurrent.TimeUnit
+import org.ananthan.notes.data.NotesDb
+import org.ananthan.notes.data.NotesRepository
+import org.ananthan.notes.data.TabFiles
+import org.ananthan.notes.net.Connectivity
+import org.ananthan.notes.sync.SyncEngine
+import org.ananthan.notes.sync.SyncReport
+import org.ananthan.notes.sync.SyncWorker
+import org.ananthan.notes.ui.settings.Appearance
+import org.ananthan.notes.ui.settings.AppearancePrefs
+import org.ananthan.notes.ui.settings.tellAndroid
 
 private val Context.prefs: DataStore<Preferences> by preferencesDataStore(name = "notes_prefs")
 
@@ -42,7 +49,9 @@ class NotesApp : Application() {
         container = AppContainer(this, prefs)
         container.appScope.launch {
             container.session.load()
+            container.appearance.value = container.appearancePrefs.flow.first()
             container.ready.value = true
+            launch { container.appearancePrefs.flow.collect { container.appearance.value = it; it.look.tellAndroid(this@NotesApp) } }
             container.requestSync()
         }
     }
@@ -85,6 +94,16 @@ class AppContainer(val app: Application, val prefs: DataStore<Preferences>) {
     val greetings by lazy { org.ananthan.notes.greetings.GreetingsRepository(File(app.filesDir, "greetings"), api) }
     /** Results of background syncs, for in-app messages (phone copies, problems). */
     val syncEvents = MutableSharedFlow<SyncReport>(extraBufferCapacity = 4)
+
+    val appearancePrefs = AppearancePrefs(prefs)
+    /** Light or dark, and how large notes read; loaded before the first screen shows. */
+    val appearance = MutableStateFlow(Appearance())
+
+    /** Changes on this phone that the website doesn't have yet; files are counted on their own. */
+    fun waiting(): Flow<Int> = combine(repo.pendingCount(), tasks.pendingCount(), remember.pendingCount(), records.pendingCount()) { it.sum() }
+
+    /** Forgets everything on this phone. Android closes the app while it does. */
+    fun clearPhone() { (app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).clearApplicationUserData() }
 
     /** True once the saved sign-in has been read (the splash screen stays up until then). */
     val ready = MutableStateFlow(false)

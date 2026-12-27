@@ -1,5 +1,6 @@
 package org.ananthan.notes.data
 
+import kotlinx.coroutines.CompletableDeferred
 import org.ananthan.notes.api.ApiException
 import org.ananthan.notes.api.DriveFile
 import org.ananthan.notes.invoices.CategoryTotal
@@ -20,6 +21,9 @@ class FakeInvoices : InvoicesRemote {
     var forbidden = false
     var scanReply = InvoiceFields(vendorName = "Riverside Hardware", amount = "48.60", tax = "6.32", date = "2026-12-20", category = "Housing")
     var scanFails: Exception? = null
+    /** Set one to keep a request waiting until it completes. */
+    var holdScan: CompletableDeferred<Unit>? = null
+    var holdAdd: CompletableDeferred<Unit>? = null
     val pageCalls = mutableListOf<Triple<String?, String?, Int>>()
     val summaryCalls = mutableListOf<String?>()
     val scans = mutableListOf<ByteArray>()
@@ -57,10 +61,11 @@ class FakeInvoices : InvoicesRemote {
         )
     }
 
-    override suspend fun scanInvoice(jpeg: ByteArray): InvoiceFields { gate(); scans += jpeg; scanFails?.let { throw it }; return scanReply }
+    override suspend fun scanInvoice(jpeg: ByteArray): InvoiceFields { gate(); scans += jpeg; holdScan?.await(); scanFails?.let { throw it }; return scanReply }
 
     override suspend fun addInvoice(fields: InvoiceFields, thumbJpeg: ByteArray?, drive: DriveFile?): InvoiceDto {
         gate(); fields.toBody(thumbJpeg, drive) // what the phone would send must build
+        holdAdd?.await()
         added += Triple(fields, thumbJpeg, drive)
         val inv = InvoiceDto("n${n++}", vendorName = fields.vendorName, amount = fields.amount.toDoubleOrNull(), date = fields.date.ifBlank { null }?.let { "${it}T00:00:00.000Z" },
             status = fields.status, hasThumb = thumbJpeg != null, hasPicture = drive != null, drive = drive?.let { InvoiceDrive(it.id, it.name, it.mimeType, it.webViewLink) })

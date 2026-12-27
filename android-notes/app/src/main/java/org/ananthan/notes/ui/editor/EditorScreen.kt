@@ -1,25 +1,22 @@
 package org.ananthan.notes.ui.editor
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.FormatBold
@@ -28,23 +25,14 @@ import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.FormatStrikethrough
 import androidx.compose.material.icons.outlined.FormatUnderlined
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconToggleButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -58,18 +46,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.luminance
-import androidx.activity.compose.BackHandler
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.model.HeadingStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
@@ -78,6 +70,15 @@ import com.mohamedrejeb.richeditor.ui.BasicRichTextEditor
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
+import org.ananthan.notes.ui.common.Field
+import org.ananthan.notes.ui.common.Frame
+import org.ananthan.notes.ui.common.FrameTop
+import org.ananthan.notes.ui.common.Line
+import org.ananthan.notes.ui.common.LineButton
+import org.ananthan.notes.ui.common.Say
+import org.ananthan.notes.ui.common.SoftButton
+import org.ananthan.notes.ui.theme.isDark
+import org.ananthan.notes.ui.theme.tones
 
 class EditorActions(
     val onBaseline: (String) -> Unit,
@@ -86,9 +87,9 @@ class EditorActions(
     val onOpenWebsite: () -> Unit,
 )
 
-@OptIn(ExperimentalMaterial3Api::class, FlowPreview::class)
+@OptIn(FlowPreview::class)
 @Composable
-fun EditorScreen(ui: EditorUi, a: EditorActions, state: RichTextState = rememberRichTextState(), dark: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f) {
+fun EditorScreen(ui: EditorUi, a: EditorActions, state: RichTextState = rememberRichTextState(), dark: Boolean = MaterialTheme.isDark, zoom: Int = 100) {
     val changed by rememberUpdatedState(a.onChanged)
     var link by remember { mutableStateOf<LinkDraft?>(null) }
     val linkColor = MaterialTheme.colorScheme.primary
@@ -116,37 +117,24 @@ fun EditorScreen(ui: EditorUi, a: EditorActions, state: RichTextState = remember
     val actions = if (ui.rich) rich.formatActions { url, text, selected -> link = LinkDraft(url, text, url.isNotEmpty(), !selected && url.isEmpty()) }
         else state.formatActions { link = state.linkDraft() }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Done") } },
-                title = {
-                    Column {
-                        Text(ui.pageTitle, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (ui.tabTitle.isNotBlank() && ui.tabTitle != ui.pageTitle) Text(ui.tabTitle, style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                    }
-                },
-                actions = { if (ui.editable) SaveLabel(ui.save) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-            )
-        },
-    ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
+    val style = MaterialTheme.typography.bodyLarge.let { it.copy(color = MaterialTheme.colorScheme.onSurface, fontSize = it.fontSize * zoom / 100f, lineHeight = it.lineHeight * zoom / 100f) }
+    Frame(top = {
+        FrameTop(ui.pageTitle, line = AnnotatedString(ui.tabTitle.takeIf { it != ui.pageTitle }.orEmpty()), onBack = back) { if (ui.editable) SaveLabel(ui.save) }
+    }) {
+        Column(Modifier.fillMaxSize()) {
             when {
-                ui.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                ui.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
                 !ui.editable -> ReadOnly(a.onOpenWebsite)
                 ui.rich -> {
-                    RichEditor(ui.html, dark, rich, a.onBaseline, a.onChanged, Modifier.weight(1f))
+                    RichEditor(ui.html, dark, rich, a.onBaseline, a.onChanged, Modifier.weight(1f), zoom)
                     FormatBar(format, actions)
                 }
                 else -> {
                     Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                         BasicRichTextEditor(
                             state = state,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp).focusRequester(focus),
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp).focusRequester(focus),
+                            textStyle = style,
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                         )
@@ -204,53 +192,50 @@ private fun RichEditorControl.formatState() = selection.let { s ->
 private fun RichEditorControl.formatActions(onLink: (String, String, Boolean) -> Unit) = FormatActions(
     ::bold, ::italic, ::underline, ::strike, { heading(it) }, ::bullets, ::numbers, { linkInfo(onLink) })
 
+/** Whether what you typed is safe yet. */
 @Composable
 private fun SaveLabel(s: SaveState) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 14.dp)) {
-        when (s) {
-            SaveState.Saved -> {
-                Icon(Icons.Outlined.CloudDone, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(" Saved", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            SaveState.Saving -> Text("Saving…", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            SaveState.Unsaved -> Text("Editing", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+    val c = MaterialTheme.colorScheme
+    Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (s == SaveState.Saved) Icon(Icons.Outlined.CloudDone, null, Modifier.padding(end = 5.dp).size(16.dp), tint = c.primary)
+        Text(when (s) { SaveState.Saved -> "Saved"; SaveState.Saving -> "Saving…"; SaveState.Unsaved -> "Editing" }, style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
     }
 }
 
 /** Formatting the website keeps: bold, italic, underline, strikethrough, two heading sizes, lists and links. */
 @Composable
 fun FormatBar(f: FormatState, a: FormatActions) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Column {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Toggle(f.bold, "Bold", a.bold) { Icon(Icons.Outlined.FormatBold, null) }
-                Toggle(f.italic, "Italic", a.italic) { Icon(Icons.Outlined.FormatItalic, null) }
-                Toggle(f.underline, "Underline", a.underline) { Icon(Icons.Outlined.FormatUnderlined, null) }
-                Toggle(f.strike, "Strikethrough", a.strike) { Icon(Icons.Outlined.FormatStrikethrough, null) }
-                Bar()
-                Toggle(f.heading == "h1", "Large heading", { a.heading("h1") }) { Text("H1", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold) }
-                Toggle(f.heading == "h2", "Small heading", { a.heading("h2") }) { Text("H2", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold) }
-                Bar()
-                Toggle(f.bullets, "Bulleted list", a.bullets) { Icon(Icons.AutoMirrored.Outlined.FormatListBulleted, null) }
-                Toggle(f.numbers, "Numbered list", a.numbers) { Icon(Icons.Outlined.FormatListNumbered, null) }
-                Toggle(f.link, "Link", a.link) { Icon(Icons.Outlined.Link, null) }
-            }
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+        Line()
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 6.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Toggle(f.bold, "Bold", a.bold, Icons.Outlined.FormatBold)
+            Toggle(f.italic, "Italic", a.italic, Icons.Outlined.FormatItalic)
+            Toggle(f.underline, "Underline", a.underline, Icons.Outlined.FormatUnderlined)
+            Toggle(f.strike, "Strikethrough", a.strike, Icons.Outlined.FormatStrikethrough)
+            Bar()
+            Toggle(f.heading == "h1", "Large heading", { a.heading("h1") }, word = "H1")
+            Toggle(f.heading == "h2", "Small heading", { a.heading("h2") }, word = "H2")
+            Bar()
+            Toggle(f.bullets, "Bulleted list", a.bullets, Icons.AutoMirrored.Outlined.FormatListBulleted)
+            Toggle(f.numbers, "Numbered list", a.numbers, Icons.Outlined.FormatListNumbered)
+            Toggle(f.link, "Link", a.link, Icons.Outlined.Link)
         }
     }
 }
 
 @Composable
-private fun Bar() = Box(Modifier.padding(horizontal = 3.dp).size(1.dp, 22.dp).background(MaterialTheme.colorScheme.outlineVariant))
+private fun Bar() = Box(Modifier.padding(horizontal = 3.dp).size(1.dp, 20.dp).background(MaterialTheme.tones.edge))
 
 @Composable
-private fun Toggle(on: Boolean, label: String, onClick: () -> Unit, icon: @Composable () -> Unit) {
-    IconToggleButton(checked = on, onCheckedChange = { onClick() },
-        colors = IconButtonDefaults.iconToggleButtonColors(checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-            checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer, contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
-        modifier = Modifier.size(38.dp, 44.dp).semantics { contentDescription = label }) { icon() }
+private fun Toggle(on: Boolean, label: String, onClick: () -> Unit, icon: ImageVector? = null, word: String? = null) {
+    val c = MaterialTheme.colorScheme
+    Surface(on, onClick, Modifier.size(38.dp, 42.dp).semantics { contentDescription = label }, shape = RoundedCornerShape(10.dp),
+        color = if (on) c.primaryContainer else Color.Transparent, contentColor = if (on) c.onPrimaryContainer else c.onSurfaceVariant) {
+        Box(contentAlignment = Alignment.Center) {
+            if (icon != null) Icon(icon, null, Modifier.size(21.dp)) else Text(word.orEmpty(), style = MaterialTheme.typography.titleSmall, modifier = Modifier.clearAndSetSemantics {})
+        }
+    }
 }
 
 /** Only web and email links: anything else would stop the website accepting the note. */
@@ -274,11 +259,11 @@ private fun LinkDialog(d: LinkDraft, onDismiss: () -> Unit, onSave: (url: String
         title = { Text(if (d.editing) "Edit link" else "Add link") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (d.needsText) OutlinedTextField(text, { text = it }, label = { Text("Text") }, singleLine = true)
-                OutlinedTextField(url, { url = it }, label = { Text("Web address") }, singleLine = true, isError = url.isNotBlank() && clean == null,
-                    supportingText = { if (url.isNotBlank() && clean == null) Text("Use a web address or email") },
+                if (d.needsText) Field(text, { text = it }, label = { Text("Text") }, singleLine = true)
+                Field(url, { url = it }, label = { Text("Web address") }, singleLine = true, isError = url.isNotBlank() && clean == null,
+                    supportingText = if (url.isNotBlank() && clean == null) ({ Text("Use a web address or email") }) else null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-                if (d.editing) OutlinedButton(onClick = onRemove) { Text("Remove link") }
+                if (d.editing) LineButton(onRemove, danger = true) { Say("Remove link", Icons.Outlined.LinkOff) }
             }
         },
         confirmButton = {
@@ -290,9 +275,9 @@ private fun LinkDialog(d: LinkDraft, onDismiss: () -> Unit, onSave: (url: String
 @Composable
 private fun ReadOnly(onOpenWebsite: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("This tab isn't on your phone", style = MaterialTheme.typography.titleMedium)
-        Text("Go back and open the page while online, or edit it on the website.",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
-        OutlinedButton(onClick = onOpenWebsite, shape = RoundedCornerShape(50)) { Text("Open on website") }
+        Text("This tab isn't on your phone", style = MaterialTheme.typography.titleLarge)
+        Text("Go back and open the page while online, or edit it on the website.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
+        SoftButton(onOpenWebsite) { Say("Open on website") }
     }
 }

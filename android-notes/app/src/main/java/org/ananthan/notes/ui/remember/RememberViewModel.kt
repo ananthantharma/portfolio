@@ -44,7 +44,8 @@ class RememberViewModel(
         }
     }
 
-    fun setText(id: String, text: String) { viewModelScope.launch { repo.setText(id, text); requestSync() } }
+    private var writing: kotlinx.coroutines.Job? = null
+    fun setText(id: String, text: String) { writing = viewModelScope.launch { repo.setText(id, text); requestSync() } }
 
     fun delete(id: String) {
         viewModelScope.launch {
@@ -65,7 +66,10 @@ class RememberViewModel(
     fun noticeShown() { extra.value = extra.value.copy(notice = null) }
 
     fun startTask(id: String) {
-        viewModelScope.launch { repo.get(id)?.let { extra.value = extra.value.copy(sorting = it) } }
+        viewModelScope.launch {
+            writing?.join() // the task is made from the words as you just left them
+            repo.get(id)?.let { extra.value = extra.value.copy(sorting = it) }
+        }
     }
 
     /** The task was saved (it has its own copy of the picture): the item leaves the list. */

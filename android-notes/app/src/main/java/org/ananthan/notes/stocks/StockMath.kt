@@ -149,13 +149,17 @@ private val symbols = DecimalFormatSymbols(Locale.US)
 private val two = DecimalFormat("#,##0.00", symbols).apply { roundingMode = RoundingMode.HALF_UP }
 private val upToTwo = DecimalFormat("#,##0.##", symbols).apply { roundingMode = RoundingMode.HALF_UP }
 
+/** 416.16B, from a million on. */
+fun inShort(n: Double): String? {
+    val a = abs(n)
+    val (div, unit) = when { a >= 1e12 -> 1e12 to "T"; a >= 1e9 -> 1e9 to "B"; a >= 1e6 -> 1e6 to "M"; else -> return null }
+    return (if (n < 0) "−" else "") + upToTwo.format(a / div) + unit
+}
+
 fun money(n: Double, sign: Boolean = false, compact: Boolean = false, currency: String = "USD"): String {
     if (!n.isFinite()) return "—"
     val a = abs(n)
-    val body = if (compact && a >= 1e6) {
-        val (div, unit) = when { a >= 1e12 -> 1e12 to "T"; a >= 1e9 -> 1e9 to "B"; else -> 1e6 to "M" }
-        upToTwo.format(a / div) + unit
-    } else two.format(a)
+    val body = (if (compact) inShort(a) else null) ?: two.format(a)
     val s = if (n < 0) "−" else if (sign && n > 0) "+" else ""
     return s + (if (currency == "CAD") "C$" else "$") + body
 }

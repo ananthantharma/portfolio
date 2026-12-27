@@ -39,6 +39,8 @@ data class InvoiceDraft(
     val upload: Upload = Upload.None,
     val saving: Boolean = false,
     val error: String? = null,
+    /** Tells it from the one before, so what still arrives for an invoice that was put away isn't written into the next. */
+    val id: Int = 0,
 )
 
 data class InvoicesUi(
@@ -73,6 +75,7 @@ class InvoicesViewModel(private val repo: InvoicesRepository, private val clock:
     private var original: Triple<ByteArray, String, String>? = null // bytes, mime, Drive name
     private var thumbJpeg: ByteArray? = null
     private var typed = InvoiceFields()
+    private var drafts = 0
 
     private val key get() = "${_state.value.year}|${_state.value.query.trim()}"
 
@@ -160,7 +163,7 @@ class InvoicesViewModel(private val repo: InvoicesRepository, private val clock:
     // ── Adding ──────────────────────────────────────────────────────────────
     fun startManual() {
         resetDraft()
-        _state.update { it.copy(draft = InvoiceDraft()) }
+        _state.update { it.copy(draft = InvoiceDraft(id = ++drafts)) }
     }
 
     /**
@@ -173,29 +176,30 @@ class InvoicesViewModel(private val repo: InvoicesRepository, private val clock:
         val name = "Invoice " + clock().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm")) + ".$ext"
         this.original = Triple(original, mime, name)
         this.thumbJpeg = thumbJpeg
-        _state.update { it.copy(draft = InvoiceDraft(picture = thumbJpeg ?: scanJpeg, reading = true)) }
-        startUpload()
+        val id = ++drafts
+        _state.update { it.copy(draft = InvoiceDraft(picture = thumbJpeg ?: scanJpeg, reading = true, id = id)) }
+        startUpload(id)
         readJob = viewModelScope.launch {
             try {
                 val read = repo.scan(scanJpeg)
-                updateDraft { d -> d.copy(fields = merge(read, typed), reading = false) }
+                updateDraft(id) { d -> d.copy(fields = merge(read, typed), reading = false) }
             } catch (e: Exception) {
-                updateDraft { it.copy(reading = false, readError = reason(e)) }
+                updateDraft(id) { it.copy(reading = false, readError = reason(e)) }
             }
         }
     }
 
-    fun retryUpload() { if (original != null) startUpload() }
+    fun retryUpload() { _state.value.draft?.let { if (original != null) startUpload(it.id) } }
 
-    private fun startUpload() {
+    private fun startUpload(id: Int) {
         val (bytes, mime, name) = original ?: return
-        updateDraft { it.copy(upload = Upload.Sending(0f), error = null) }
+        updateDraft(id) { it.copy(upload = Upload.Sending(0f), error = null) }
         upload = viewModelScope.async {
             try {
-                repo.uploadPicture(bytes, name, mime) { f -> updateDraft { d -> if (d.upload is Upload.Sending) d.copy(upload = Upload.Sending(f)) else d } }
-                    .also { file -> updateDraft { it.copy(upload = Upload.Done(file)) } }
+                repo.uploadPicture(bytes, name, mime) { f -> updateDraft(id) { d -> if (d.upload is Upload.Sending) d.copy(upload = Upload.Sending(f)) else d } }
+                    .also { file -> updateDraft(id) { it.copy(upload = Upload.Done(file)) } }
             } catch (e: Exception) {
-                updateDraft { it.copy(upload = Upload.Failed(driveReason(e))) }
+                updateDraft(id) { it.copy(upload = Upload.Failed(driveReason(e))) }
                 null
             }
         }
@@ -205,23 +209,26 @@ class InvoicesViewModel(private val repo: InvoicesRepository, private val clock:
         val d = _state.value.draft ?: return
         // Remember what was typed while Gemini is reading, so its answer doesn't overwrite it
         if (d.reading) typed = fields
-        updateDraft { it.copy(fields = fields) }
+        updateDraft(d.id) { it.copy(fields = fields) }
     }
 
     fun saveDraft(withoutPicture: Boolean = false) {
         val d = _state.value.draft ?: return
         if (d.saving) return
-        updateDraft { it.copy(saving = true, error = null) }
+        val sending = upload.takeIf { original != null && !withoutPicture }
+        val thumb = thumbJpeg
+        updateDraft(d.id) { it.copy(saving = true, error = null) }
         viewModelScope.launch {
             try {
-                val file = if (original != null && !withoutPicture) upload?.await() else null
-                if (original != null && !withoutPicture && file == null) { updateDraft { it.copy(saving = false) }; return@launch }
-                val saved = repo.add(_state.value.draft!!.fields, thumbJpeg, file)
-                resetDraft()
+                val file = sending?.await()
+                if (sending != null && file == null) { updateDraft(d.id) { it.copy(saving = false) }; return@launch }
+                val saved = repo.add(d.fields, thumb, file)
                 changed({ listOf(saved) + it }, +1)
-                _state.update { it.copy(draft = null, message = if (file != null) "Invoice saved. The picture is in Google Drive." else "Invoice saved.") }
+                // Another one may have been begun meanwhile: that one stays
+                if (_state.value.draft?.id == d.id) closeDraft()
+                _state.update { it.copy(message = if (file != null) "Invoice saved. The picture is in Google Drive." else "Invoice saved.") }
             } catch (e: Exception) {
-                updateDraft { it.copy(saving = false, error = reason(e)) }
+                updateDraft(d.id) { it.copy(saving = false, error = reason(e)) }
             }
         }
     }
@@ -234,7 +241,7 @@ class InvoicesViewModel(private val repo: InvoicesRepository, private val clock:
         original = null; thumbJpeg = null; typed = InvoiceFields()
     }
 
-    private fun updateDraft(f: (InvoiceDraft) -> InvoiceDraft) = _state.update { s -> s.draft?.let { s.copy(draft = f(it)) } ?: s }
+    private fun updateDraft(id: Int, f: (InvoiceDraft) -> InvoiceDraft) = _state.update { s -> s.draft?.takeIf { it.id == id }?.let { s.copy(draft = f(it)) } ?: s }
 
     // ── Changing ────────────────────────────────────────────────────────────
     fun save(id: String, fields: InvoiceFields, done: (ok: Boolean) -> Unit = {}) {

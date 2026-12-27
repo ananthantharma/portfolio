@@ -49,6 +49,7 @@ interface RecordDao {
     @Query("SELECT * FROM records WHERE kind = :kind AND deletedAt IS NULL") fun live(kind: String): Flow<List<RecordEntity>>
     @Query("SELECT * FROM records WHERE kind = :kind") suspend fun all(kind: String): List<RecordEntity>
     @Query("SELECT * FROM records WHERE id = :id") suspend fun get(id: String): RecordEntity?
+    @Query("SELECT COUNT(*) FROM records WHERE CASE WHEN serverId IS NULL THEN deletedAt IS NULL ELSE dirty <> '[]' OR deletedAt IS NOT NULL END") fun unsent(): Flow<Int>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(r: RecordEntity)
     @Query("DELETE FROM records WHERE id = :id") suspend fun delete(id: String)
 }
@@ -78,6 +79,8 @@ class RecordsRepository(private val db: NotesDb, private val now: () -> Long = S
 
     fun observe(kind: RecordKind): Flow<List<Rec>> = dao.live(kind.key).map { l -> l.map { it.toRec() } }
     suspend fun get(id: String): Rec? = dao.get(id)?.takeIf { it.deletedAt == null }?.toRec()
+    /** Made, changed or deleted here, and the website doesn't know yet. */
+    fun pendingCount(): Flow<Int> = dao.unsent()
 
     suspend fun create(kind: RecordKind, fields: JsonObject): String {
         val id = UUID.randomUUID().toString()

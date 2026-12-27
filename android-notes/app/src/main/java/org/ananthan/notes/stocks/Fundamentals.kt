@@ -1,5 +1,6 @@
 package org.ananthan.notes.stocks
 
+import java.util.Locale
 import kotlinx.serialization.Serializable
 
 /** One fiscal year of company totals (website: FinancialYear). */
@@ -63,7 +64,14 @@ fun fundGroups(fund: Map<String, Double>): List<FundGroup> =
     FUND_GROUPS.map { g -> g.copy(rows = g.rows.filter { fund[it.key]?.isFinite() == true }) }.filter { it.rows.isNotEmpty() }
 
 private fun known(c: String) = c == "USD" || c == "CAD"
-private fun amount(v: Double, currency: String, compact: Boolean) = if (known(currency)) money(v, compact = compact, currency = currency) else "${num(v)} $currency"
+private fun amount(v: Double, currency: String, compact: Boolean) =
+    if (known(currency)) money(v, compact = compact, currency = currency) else "${(if (compact) inShort(v) else null) ?: num(v)} $currency"
+
+/** One amount in the table of years, which names its currency only once. */
+fun tableAmount(v: Double?): String =
+    if (v == null || !v.isFinite()) "—" else inShort(v) ?: String.format(Locale.US, "%,.0f", v).replace('-', '−')
+
+fun currencyInWords(currency: String) = when (currency) { "USD" -> "US dollars"; "CAD" -> "Canadian dollars"; else -> currency }
 
 fun fundValue(v: Double, row: FundRow, tradeCur: String, fundCur: String): String {
     val cur = if (row.trade) tradeCur else fundCur

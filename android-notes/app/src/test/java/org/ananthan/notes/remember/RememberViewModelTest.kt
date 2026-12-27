@@ -62,6 +62,14 @@ class RememberViewModelTest {
         assertNull(vm.state.value.sorting)
     }
 
+    @Test fun aTaskIsMadeFromTheWordsYouJustChanged() = runTest(dispatcher) {
+        val vm = RememberViewModel(repo)
+        vm.addNote("Plumber"); advanceUntilIdle()
+        val id = vm.state.value.items.single().id
+        vm.setText(id, "Call the plumber about the leak"); vm.startTask(id); advanceUntilIdle()
+        assertEquals("Call the plumber about the leak", vm.state.value.sorting?.text)
+    }
+
     @Test fun cancellingTheTaskKeepsTheItem() = runTest(dispatcher) {
         val vm = RememberViewModel(repo)
         vm.addNote("Maybe later"); advanceUntilIdle()

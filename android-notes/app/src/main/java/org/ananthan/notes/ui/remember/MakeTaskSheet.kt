@@ -1,37 +1,15 @@
 package org.ananthan.notes.ui.remember
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.unit.dp
 import org.ananthan.notes.api.DraftTask
+import org.ananthan.notes.remember.remoteFiles
+import org.ananthan.notes.ui.common.Sheet
+import org.ananthan.notes.ui.tasks.KeepPicture
+import org.ananthan.notes.ui.tasks.Reading
 import org.ananthan.notes.ui.tasks.Review
 import org.ananthan.notes.ui.tasks.ReviewList
-import org.ananthan.notes.remember.remoteFiles
 
 /** Swipe right on a parked item: Gemini reads it into a task to check, then it leaves Remember once saved. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MakeTaskSheet(
     thinking: Boolean,
@@ -42,28 +20,10 @@ fun MakeTaskSheet(
     onSave: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
-            if (review != null) {
-                ReviewList(review, onEditDraft, onRemoveDraft, onSave, onDismiss, source = "what you parked") {
-                    if (review.image != null && review.drafts.size == 1) {
-                        Row(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(12.dp)).clickable { onAttachImage(!review.attachImage) },
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(review.attachImage, onAttachImage)
-                            Text("Keep the picture on the task", style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                }
-            } else {
-                Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Outlined.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
-                    Spacer(Modifier.height(10.dp))
-                    Text(if (thinking) "Making a task…" else "Getting it ready…", style = MaterialTheme.typography.headlineSmall)
-                    Spacer(Modifier.height(18.dp))
-                    LinearProgressIndicator(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)))
-                }
-            }
+    Sheet(onDismiss, scrolls = false) {
+        if (review == null) Reading(if (thinking) "Making a task…" else "Getting it ready…")
+        else ReviewList(review, onEditDraft, onRemoveDraft, onSave, onDismiss, source = "what you parked") {
+            if (review.image != null && review.drafts.size == 1) KeepPicture("Keep the picture on the task", review.attachImage, onAttachImage)
         }
     }
 }

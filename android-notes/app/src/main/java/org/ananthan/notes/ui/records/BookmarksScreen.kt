@@ -6,64 +6,45 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -71,25 +52,54 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.put
+import org.ananthan.notes.invoices.fields
 import org.ananthan.notes.records.Rec
 import org.ananthan.notes.records.bool
 import org.ananthan.notes.records.str
-import org.ananthan.notes.ui.common.accentFor
+import org.ananthan.notes.ui.common.AddButton
+import org.ananthan.notes.ui.common.BigPicture
+import org.ananthan.notes.ui.common.Chip
+import org.ananthan.notes.ui.common.ChipLine
+import org.ananthan.notes.ui.common.ChoiceField
+import org.ananthan.notes.ui.common.EmptyState
+import org.ananthan.notes.ui.common.Frame
+import org.ananthan.notes.ui.common.FrameTop
+import org.ananthan.notes.ui.common.LineButton
+import org.ananthan.notes.ui.common.ListRow
+import org.ananthan.notes.ui.common.MainButton
+import org.ananthan.notes.ui.common.NotSynced
+import org.ananthan.notes.ui.common.Say
+import org.ananthan.notes.ui.common.SearchField
+import org.ananthan.notes.ui.common.Sheet
+import org.ananthan.notes.ui.common.SwipeAct
+import org.ananthan.notes.ui.common.Swipeable
+import org.ananthan.notes.ui.common.Tick
+import org.ananthan.notes.ui.common.Tile
+import org.ananthan.notes.ui.common.WordField
+import org.ananthan.notes.ui.common.smallPicture
+import org.ananthan.notes.ui.remember.matches
+import org.ananthan.notes.ui.theme.tones
 
 const val UNSORTED = "Unsorted"
+private const val STARRED = "★"
 
 data class BookmarkActions(
     val onSearch: (String) -> Unit = {},
@@ -111,26 +121,30 @@ data class BookmarkActions(
 )
 
 fun bookmarkSort(f: JsonObject) = f.str("title").orEmpty()
-fun bookmarkSearch(f: JsonObject) = (listOf("title", "url", "description", "notes", "category", "siteName").mapNotNull { f.str(it) } +
-    tags(f)).joinToString(" ")
+fun bookmarkSearch(f: JsonObject) = (listOf("title", "url", "description", "notes", "category", "siteName").mapNotNull { f.str(it) } + tags(f)).joinToString(" ")
 
 fun tags(f: JsonObject): List<String> = (f["tags"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content } ?: emptyList()
 fun host(url: String?): String? = url?.let { runCatching { Uri.parse(it).host?.removePrefix("www.") }.getOrNull() }?.takeIf { it.isNotBlank() }
 fun isWebLink(url: String?) = url != null && Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(url)
 
-/** "All", "Starred", then collections, the fullest first. */
+private fun JsonObject.collection() = str("category") ?: UNSORTED
+
+/** The collections, the fullest first. */
 fun collections(all: List<Rec>): List<String> =
-    all.groupingBy { it.fields.str("category") ?: UNSORTED }.eachCount().entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { it.key }
+    all.groupingBy { it.fields.collection() }.eachCount().entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { it.key }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BookmarksScreen(ui: RecordsUi, a: BookmarkActions, startAdding: Boolean = false) {
+fun BookmarksScreen(ui: RecordsUi, a: BookmarkActions, startAdding: Boolean = false, startWith: String? = null) {
     val ctx = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    var filter by rememberSaveable { mutableStateOf<String?>(null) } // null all, "★" starred, else a collection
-    var showing by rememberSaveable { mutableStateOf<String?>(null) }
+    var filter by rememberSaveable { mutableStateOf<String?>(null) } // null all, STARRED, else a collection
+    var showing by rememberSaveable { mutableStateOf(startWith) }
     var adding by rememberSaveable { mutableStateOf(startAdding) }
+    // A link you started on waits here when the sheet is swiped away
+    var link by rememberSaveable { mutableStateOf("") }
+    var title by rememberSaveable { mutableStateOf("") }
     var refreshing by remember { mutableStateOf(false) }
 
     LaunchedEffect(ui.undo) {
@@ -149,39 +163,33 @@ fun BookmarksScreen(ui: RecordsUi, a: BookmarkActions, startAdding: Boolean = fa
     }
 
     val cols = collections(ui.all)
-    val list = ui.shown.filter { r ->
-        when (filter) { null -> true; "★" -> r.fields.bool("favorite"); else -> (r.fields.str("category") ?: UNSORTED) == filter }
-    }
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(snackbar) },
-        floatingActionButton = {
-            FloatingActionButton(onClick = { adding = true }, containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary, shape = CircleShape) { Icon(Icons.Outlined.Add, "Add a bookmark") }
-        },
-    ) { pad ->
-        PullToRefreshBox(refreshing, onRefresh = { refreshing = true; a.onRefresh(); scope.launch { delay(900); refreshing = false } },
-            modifier = Modifier.padding(pad).fillMaxSize()) {
-            LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxSize()) {
-                item(key = "header") {
-                    ListHeader("SAVED LINKS", "Bookmarks",
-                        if (ui.all.isEmpty()) "Nothing saved yet" else "${ui.all.size} saved · tap to open, ⋮ for more")
-                    SearchField(ui.query, "Search titles, sites, tags…", a.onSearch)
-                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(filter == null, onClick = { filter = null }, label = { Text("All") })
-                        FilterChip(filter == "★", onClick = { filter = "★" }, label = { Text("Starred") },
-                            leadingIcon = { Icon(Icons.Outlined.Star, null, Modifier.size(16.dp)) })
-                        cols.forEach { c -> FilterChip(filter == c, onClick = { filter = c }, label = { Text(c) }) }
+    val stars = ui.all.count { it.fields.bool("favorite") }
+    // The last one of a collection moved or was deleted: back to all of them
+    LaunchedEffect(cols, stars) { if (ui.all.isNotEmpty() && (if (filter == STARRED) stars == 0 else filter != null && filter !in cols)) filter = null }
+    val shown = ui.shown.filter { r -> when (filter) { null -> true; STARRED -> r.fields.bool("favorite"); else -> r.fields.collection() == filter } }
+    val saved = ui.all.size
+    Frame(
+        top = { FrameTop("Bookmarks", line = AnnotatedString(if (saved == 0) "Links worth keeping" else "$saved saved")) },
+        floating = { AddButton(Icons.Outlined.Add, "Add a bookmark", { adding = true }) },
+        snackbar = snackbar,
+    ) { bottom ->
+        Column(Modifier.fillMaxSize()) {
+            if (saved > 0) {
+                SearchField(ui.query, a.onSearch, "Search titles, sites, tags", Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
+                ChipLine(Modifier.padding(vertical = 8.dp)) {
+                    Chip(filter == null, { filter = null }, "All")
+                    if (stars > 0) Chip(filter == STARRED, { filter = if (filter == STARRED) null else STARRED }, "Starred", icon = Icons.Outlined.StarOutline, count = stars)
+                    cols.forEach { col -> Chip(filter == col, { filter = if (filter == col) null else col }, col, count = ui.all.count { it.fields.collection() == col }) }
+                }
+            }
+            PullToRefreshBox(refreshing, onRefresh = { refreshing = true; a.onRefresh(); scope.launch { delay(900); refreshing = false } }, modifier = Modifier.weight(1f)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = if (saved > 0) 0.dp else 8.dp, bottom = bottom + 84.dp)) {
+                    if (saved == 0) item(key = "empty") { EmptyState(Icons.Outlined.BookmarkBorder, "Nothing saved yet", "Save a link with the button below, or share a page to Bookmarks from your browser.") }
+                    else if (shown.isEmpty()) item(key = "none") {
+                        EmptyState(Icons.Outlined.SearchOff, "Nothing found", if (ui.query.isNotBlank()) "No bookmark here matches “${ui.query.trim()}”." else "There is nothing in this collection.")
                     }
-                }
-                if (list.isEmpty()) item(key = "empty") {
-                    Text(if (ui.query.isNotBlank() || filter != null) "Nothing matches." else "Tap + to save a link, or share one to Bookmarks from your browser.",
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 40.dp, start = 8.dp))
-                }
-                items(list, key = { it.id }) { rec ->
-                    SwipeToDelete(onDelete = { a.onDelete(rec) }, modifier = Modifier.animateItem()) {
-                        BookmarkRow(rec, a, onOpen = { open(rec) }, onMore = { showing = rec.id },
+                    items(shown, key = { it.id }) { rec ->
+                        BookmarkRow(rec, a, onOpen = { open(rec) }, onMore = { showing = rec.id }, onDelete = { a.onDelete(rec) }, modifier = Modifier.animateItem(),
                             onStar = { a.onUpdate(rec.id, JsonObject(mapOf("favorite" to JsonPrimitive(!rec.fields.bool("favorite"))))) })
                     }
                 }
@@ -190,161 +198,147 @@ fun BookmarksScreen(ui: RecordsUi, a: BookmarkActions, startAdding: Boolean = fa
     }
 
     ui.all.firstOrNull { it.id == showing }?.let { rec ->
-        BookmarkSheet(rec, cols, a, onOpen = { showing = null; open(rec) }, onDelete = { showing = null; a.onDelete(rec) }, onDismiss = { showing = null })
+        BookmarkSheet(rec, cols, a, onOpen = { showing = null; open(it) }, onDelete = { showing = null; a.onDelete(rec) }, onDismiss = { showing = null })
     }
-    if (adding) AddBookmarkSheet(cols, filter?.takeIf { it != "★" }, a, onDismiss = { adding = false })
+    if (adding) Sheet({ adding = false }, "Save a link") {
+        LaunchedEffect(Unit) { if (link.isBlank()) link = clipboardLink(ctx).orEmpty() }
+        AddBookmarkBody(link, { link = it }, title, { title = it }, cols, filter?.takeIf { it != STARRED }, a) { adding = false; link = ""; title = "" }
+    }
 }
 
 @Composable
-private fun BookmarkRow(rec: Rec, a: BookmarkActions, onOpen: () -> Unit, onMore: () -> Unit, onStar: () -> Unit) {
+private fun BookmarkRow(rec: Rec, a: BookmarkActions, onOpen: () -> Unit, onMore: () -> Unit, onStar: () -> Unit, onDelete: () -> Unit, modifier: Modifier) {
     val f = rec.fields
-    val starred = f.bool("favorite")
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
-        .combinedClickable(onClick = onOpen, onLongClick = onMore).padding(start = 10.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        SiteIcon(rec, a, 34)
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(f.str("title") ?: f.str("url") ?: "Untitled", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(if (f.str("kind") == "image") "Picture" else f.str("siteName") ?: host(f.str("url")), f.str("category") ?: UNSORTED,
-                if (!rec.synced) "not synced yet" else null).joinToString(" · "),
-                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        IconButton(onClick = onStar) {
-            Icon(if (starred) Icons.Outlined.Star else Icons.Outlined.StarOutline, if (starred) "Unstar" else "Star",
-                tint = if (starred) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
-        }
-        IconButton(onClick = onMore) { Icon(Icons.Outlined.MoreVert, "More", tint = MaterialTheme.colorScheme.outline) }
+    val c = MaterialTheme.colorScheme
+    val name = f.str("title") ?: f.str("url") ?: "Untitled"
+    Swipeable(right = null, left = SwipeAct("Delete", Icons.Outlined.DeleteOutline, c.errorContainer, c.onErrorContainer, run = onDelete), modifier = modifier) {
+        ListRow(name, onClick = onOpen, onHold = onMore, lead = { SiteIcon(rec, a, 32) },
+            line = listOfNotNull(if (f.str("kind") == "image") "Picture" else f.str("siteName") ?: host(f.str("url")), f.collection()).joinToString(" · "), marks = { if (!rec.synced) NotSynced() },
+            end = {
+                Row(Modifier.offset(x = 12.dp)) {
+                    StarButton(f.bool("favorite"), name, onStar)
+                    IconButton(onMore, Modifier.size(44.dp)) { Icon(Icons.Outlined.MoreVert, "More about $name", Modifier.size(20.dp), tint = c.outline) }
+                }
+            })
     }
 }
 
-/** The site's icon (or a picture bookmark's preview), else its first letter on a colour. */
+@Composable
+private fun StarButton(on: Boolean, name: String, onClick: () -> Unit) = IconButton(onClick, Modifier.size(44.dp)) {
+    Icon(if (on) Icons.Rounded.Star else Icons.Rounded.StarOutline, if (on) "Remove the star from $name" else "Star $name", Modifier.size(21.dp), tint = if (on) MaterialTheme.tones.star else MaterialTheme.colorScheme.outline)
+}
+
+/** A bookmark gets its picture once, when it is made. */
+private fun Rec.pictureKey() = serverId?.let { "bookmark $it" }
+
+/** The site's icon (or a picture bookmark's preview), else its letters on its own colour. */
 @Composable
 private fun SiteIcon(rec: Rec, a: BookmarkActions, sizeDp: Int) {
     val f = rec.fields
     val url = f.str("url")
     val picture = f.str("kind") == "image" && f.bool("hasThumb")
-    val bitmap by produceState<ImageBitmap?>(null, rec.serverId, url) {
-        value = if (picture) a.thumb(rec) else if (isWebLink(url)) a.icon(url!!) else null
-    }
-    val shape = RoundedCornerShape(8.dp)
-    if (bitmap != null) {
-        Image(bitmap!!, null, Modifier.size(sizeDp.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer),
-            contentScale = if (picture) ContentScale.Crop else ContentScale.Fit)
-    } else {
-        val name = f.str("title") ?: host(url) ?: "?"
-        Box(Modifier.size(sizeDp.dp).clip(shape).background(accentFor(host(url) ?: name)), contentAlignment = Alignment.Center) {
-            Text((host(url) ?: name).take(1).uppercase(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-        }
-    }
+    val b = smallPicture(if (picture) rec.pictureKey() else if (isWebLink(url)) "icon ${host(url)}" else null) { if (picture) a.thumb(rec) else a.icon(url!!) }
+    val shape = RoundedCornerShape((sizeDp * 0.3f).dp)
+    if (b == null) Tile(host(url) ?: f.str("title") ?: "?", size = sizeDp.dp)
+    else if (picture) Image(b, null, Modifier.size(sizeDp.dp).clip(shape), contentScale = ContentScale.Crop)
+    // Icons are drawn for a light page: they stand on white, also in the dark
+    else Box(Modifier.size(sizeDp.dp).clip(shape).background(Color.White).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape).padding((sizeDp * 0.18f).dp)) { Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** One bookmark, open for changes; they are saved when the sheet closes, however it closes. */
 @Composable
-private fun BookmarkSheet(rec: Rec, cols: List<String>, a: BookmarkActions, onOpen: () -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
+private fun BookmarkSheet(rec: Rec, cols: List<String>, a: BookmarkActions, onOpen: (Rec) -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
+    var form by rememberSaveable(rec.id) { mutableStateOf(bookmarkForm(rec.fields)) }
+    val save = {
+        val changes = bookmarkChanges(rec.fields, form)
+        if (changes.isNotEmpty()) a.onUpdate(rec.id, changes)
+    }
+    Sheet({ save(); onDismiss() }) { BookmarkBody(rec, form, { form = it }, cols, a, onOpen = { save(); onOpen(rec.copy(fields = JsonObject(rec.fields + bookmarkChanges(rec.fields, form)))) }, onDelete) }
+}
+
+/** What can be changed about a bookmark, as words. */
+internal fun bookmarkForm(f: JsonObject): Map<String, String> = mapOf("title" to f.str("title").orEmpty(), "url" to f.str("url").orEmpty(), "notes" to f.str("notes").orEmpty(),
+    "tags" to tags(f).joinToString(", "), "category" to f.collection())
+
+/** Only what differs. A title can't be emptied, a picture's link can't be changed, and no collection is "Unsorted". */
+internal fun bookmarkChanges(f: JsonObject, form: Map<String, String>): JsonObject {
+    fun v(k: String) = form[k].orEmpty().trim()
+    return JsonObject(buildMap {
+        if (v("title").isNotEmpty() && v("title") != f.str("title").orEmpty()) put("title", JsonPrimitive(v("title")))
+        if (f.str("kind") == null && v("url") != f.str("url").orEmpty()) put("url", JsonPrimitive(v("url")))
+        if (form["notes"].orEmpty() != f.str("notes").orEmpty()) put("notes", JsonPrimitive(form["notes"].orEmpty()))
+        val t = v("tags").split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        if (t != tags(f)) put("tags", JsonArray(t.map(::JsonPrimitive)))
+        val col = v("category").ifEmpty { UNSORTED }
+        if (col != f.collection()) put("category", JsonPrimitive(col))
+    })
+}
+
+@Composable
+internal fun ColumnScope.BookmarkBody(rec: Rec, form: Map<String, String>, onChange: (Map<String, String>) -> Unit, cols: List<String>, a: BookmarkActions, onOpen: () -> Unit, onDelete: () -> Unit) {
     val f = rec.fields
     val ctx = LocalContext.current
-    val title = remember { mutableStateOf(f.str("title").orEmpty()) }
-    val url = remember { mutableStateOf(f.str("url").orEmpty()) }
-    val notes = remember { mutableStateOf(f.str("notes").orEmpty()) }
-    val tagText = remember { mutableStateOf(tags(f).joinToString(", ")) }
-    val collection = remember { mutableStateOf(f.str("category") ?: UNSORTED) }
-    fun save() {
-        val changes = buildMap<String, JsonElement> {
-            if (title.value.trim().isNotEmpty() && title.value.trim() != f.str("title").orEmpty()) put("title", JsonPrimitive(title.value.trim()))
-            if (url.value.trim() != f.str("url").orEmpty() && f.str("kind") == null) put("url", JsonPrimitive(url.value.trim()))
-            if (notes.value != f.str("notes").orEmpty()) put("notes", JsonPrimitive(notes.value))
-            val t = tagText.value.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-            if (t != tags(f)) put("tags", JsonArray(t.map(::JsonPrimitive)))
-            val c = collection.value.trim().ifEmpty { UNSORTED }
-            if (c != (f.str("category") ?: UNSORTED)) put("category", JsonPrimitive(c))
+    val c = MaterialTheme.colorScheme
+    fun v(k: String) = form[k].orEmpty()
+    fun set(k: String): (String) -> Unit = { onChange(form + (k to it)) }
+    val picture = f.str("kind") == "image"
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 10.dp)) {
+        SiteIcon(rec, a, 38)
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(f.str("title") ?: "Bookmark", style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+            (if (picture) "Picture" else host(f.str("url")))?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant) }
         }
-        if (changes.isNotEmpty()) a.onUpdate(rec.id, JsonObject(changes))
+        if (isWebLink(f.str("url"))) IconButton({
+            runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, f.str("title")).putExtra(Intent.EXTRA_TEXT, f.str("url")), null)) }
+        }, Modifier.size(44.dp)) { Icon(Icons.Outlined.Share, "Share", Modifier.size(20.dp), tint = c.onSurfaceVariant) }
+        StarButton(f.bool("favorite"), f.str("title") ?: "this") { a.onUpdate(rec.id, JsonObject(mapOf("favorite" to JsonPrimitive(!f.bool("favorite"))))) }
     }
-    ModalBottomSheet(onDismissRequest = { save(); onDismiss() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).imePadding().navigationBarsPadding().padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (f.str("kind") == "image") {
-                val big by produceState<ImageBitmap?>(null, rec.serverId) { value = a.thumb(rec) }
-                big?.let { Image(it, null, Modifier.fillMaxWidth().heightIn(max = 260.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Fit) }
-            }
-            OutlinedTextField(title.value, { title.value = it }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())
-            if (f.str("kind") == null) OutlinedTextField(url.value, { url.value = it }, label = { Text("Link") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
-            CollectionField(collection, cols)
-            OutlinedTextField(tagText.value, { tagText.value = it }, label = { Text("Tags (comma between)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(notes.value, { notes.value = it }, label = { Text("Notes") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-            f.str("description")?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 4) }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onDelete, modifier = Modifier.weight(1f)) { Icon(Icons.Outlined.DeleteOutline, "Delete") }
-                OutlinedButton(onClick = {
-                    runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(Intent.EXTRA_SUBJECT, f.str("title")).putExtra(Intent.EXTRA_TEXT, f.str("url")), null)) }
-                }, enabled = isWebLink(f.str("url")), modifier = Modifier.weight(1f)) { Icon(Icons.Outlined.Share, "Share") }
-                Button(onClick = { save(); onOpen() }, enabled = isWebLink(url.value), modifier = Modifier.weight(2f)) {
-                    Icon(Icons.Outlined.OpenInNew, null); Text("  Open")
-                }
-            }
-            Text("Changes save when you close this.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+    if (picture) {
+        val big = smallPicture(rec.pictureKey()) { a.thumb(rec) }
+        big?.let { BigPicture(it, tallest = 260.dp) }
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun CollectionField(state: androidx.compose.runtime.MutableState<String>, cols: List<String>) {
-    var open by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(open, { open = it }) {
-        OutlinedTextField(state.value, { state.value = it }, label = { Text("Collection") }, singleLine = true,
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) },
-            modifier = Modifier.fillMaxWidth().menuAnchor(androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryEditable))
-        val options = (cols + UNSORTED).distinct().filter { it.contains(state.value, ignoreCase = true) || state.value in cols }
-        if (options.isNotEmpty()) ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            options.forEach { o -> DropdownMenuItem(text = { Text(o) }, onClick = { state.value = o; open = false }) }
-        }
+    f.str("description")?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 12.dp)) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        WordField("Title", v("title"), set("title"), capital = KeyboardCapitalization.Sentences)
+        if (f.str("kind") == null) WordField("Link", v("url"), set("url"), keyboard = KeyboardType.Uri)
+        ChoiceField("Collection", v("category"), (cols + UNSORTED).distinct(), set("category"), free = true)
+        WordField("Tags, with commas between", v("tags"), set("tags"))
+        WordField("Notes", v("notes"), set("notes"), capital = KeyboardCapitalization.Sentences, lines = 3)
+    }
+    Text(if (rec.synced) "Changes are saved when you close this." else "Changes are saved when you close this. Not on the website yet.", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
+    Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        LineButton(onDelete, danger = true) { Say("Delete", Icons.Outlined.DeleteOutline) }
+        // A picture has nothing to open, unless it came with a link
+        if (!picture || isWebLink(v("url"))) MainButton(onOpen, Modifier.weight(1f), enabled = isWebLink(v("url").trim())) { Say("Open", Icons.AutoMirrored.Outlined.OpenInNew) }
     }
 }
 
 /** Paste a link (the clipboard's is filled in), and the title comes from the page. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddBookmarkSheet(cols: List<String>, collection: String?, a: BookmarkActions, onDismiss: () -> Unit) {
-    val ctx = LocalContext.current
-    val url = remember { mutableStateOf(clipboardLink(ctx).orEmpty()) }
-    val title = remember { mutableStateOf("") }
-    val col = remember { mutableStateOf(collection ?: UNSORTED) }
-    var titleTouched by remember { mutableStateOf(false) }
+internal fun ColumnScope.AddBookmarkBody(link: String, onLink: (String) -> Unit, title: String, onTitle: (String) -> Unit, cols: List<String>, collection: String?, a: BookmarkActions, onDone: () -> Unit) {
+    var col by rememberSaveable { mutableStateOf(collection ?: UNSORTED) }
+    var star by rememberSaveable { mutableStateOf(false) }
+    var own by rememberSaveable { mutableStateOf(title.isNotBlank()) } // a title you typed yourself stays
     var preview by remember { mutableStateOf<JsonObject?>(null) }
-    var star by remember { mutableStateOf(false) }
-    LaunchedEffect(url.value) {
-        val link = normalise(url.value) ?: return@LaunchedEffect
+    var looking by remember { mutableStateOf(false) }
+    val url = normalise(link)
+    LaunchedEffect(url) {
+        preview = null
+        if (url == null) return@LaunchedEffect
         delay(500)
-        preview = a.preview(link)
-        preview?.str("title")?.let { if (!titleTouched) title.value = it }
+        looking = true
+        val read = a.preview(url)
+        looking = false
+        preview = read
+        read?.str("title")?.let { if (!own) onTitle(it) }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).imePadding().navigationBarsPadding().padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Save a link", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                IconButton(onClick = { star = !star }) {
-                    Icon(if (star) Icons.Outlined.Star else Icons.Outlined.StarOutline, "Star", tint = if (star) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
-                }
-                IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "Close") }
-            }
-            OutlinedTextField(url.value, { url.value = it }, label = { Text("Link") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(title.value, { title.value = it; titleTouched = true }, label = { Text("Title") }, singleLine = true,
-                placeholder = { Text(host(normalise(url.value)) ?: "") }, modifier = Modifier.fillMaxWidth())
-            CollectionField(col, cols)
-            preview?.str("description")?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3) }
-            Button(onClick = {
-                val link = normalise(url.value) ?: return@Button
-                a.onCreate(newBookmark(link, title.value, col.value, star, preview))
-                onDismiss()
-            }, enabled = normalise(url.value) != null, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Save") }
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        WordField("Link", link, onLink, keyboard = KeyboardType.Uri)
+        WordField("Title", title, { own = it.isNotBlank(); onTitle(it) }, capital = KeyboardCapitalization.Sentences, hint = if (looking) "Reading it from the page…" else host(url))
+        ChoiceField("Collection", col, (cols + UNSORTED).distinct(), { col = it }, free = true)
+        preview?.str("description")?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+        Tick("Star it", star, { star = it })
+        MainButton({ if (url != null) { a.onCreate(newBookmark(url, title, col, star, preview)); onDone() } }, Modifier.fillMaxWidth(), enabled = url != null) { Say("Save") }
     }
 }
 
@@ -372,4 +366,3 @@ private fun clipboardLink(ctx: Context): String? = runCatching {
     val clip = (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
     clip?.getItemAt(0)?.text?.toString()?.let { t -> Regex("https?://\\S+", RegexOption.IGNORE_CASE).find(t)?.value }
 }.getOrNull()
-

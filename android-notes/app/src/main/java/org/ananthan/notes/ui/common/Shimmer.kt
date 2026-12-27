@@ -1,6 +1,6 @@
 package org.ananthan.notes.ui.common
 
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -8,33 +8,40 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 
-/** Animated placeholder card while a list loads for the first time. */
+/** Rows of soft bars while a list loads for the first time. */
 @Composable
-fun ShimmerCard(modifier: Modifier = Modifier) {
-    val t = rememberInfiniteTransition(label = "shimmer")
-    val x by t.animateFloat(0f, 1000f, infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart), label = "x")
-    val base = MaterialTheme.colorScheme.surfaceContainerHigh
-    val shine = MaterialTheme.colorScheme.surfaceContainerHighest
-    val brush = Brush.linearGradient(listOf(base, shine, base), start = Offset(x - 300f, 0f), end = Offset(x, 300f))
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(16.dp)) {
-        Spacer(Modifier.fillMaxWidth(0.6f).height(18.dp).clip(RoundedCornerShape(6.dp)).background(brush))
-        Spacer(Modifier.height(10.dp))
-        Spacer(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)).background(brush))
-        Spacer(Modifier.height(6.dp))
-        Spacer(Modifier.fillMaxWidth(0.8f).height(12.dp).clip(RoundedCornerShape(6.dp)).background(brush))
+fun RowBones(count: Int = 6, modifier: Modifier = Modifier) {
+    val t = rememberInfiniteTransition(label = "bones")
+    val fade by t.animateFloat(1f, 0.45f, infiniteRepeatable(tween(800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "fade")
+    val bar = MaterialTheme.colorScheme.surfaceContainerHighest
+    Column(modifier.fillMaxWidth().graphicsLayer { alpha = fade }.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        repeat(count) { i ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(bar))
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Spacer(Modifier.fillMaxWidth(listOf(0.62f, 0.48f, 0.7f, 0.55f)[i % 4]).height(12.dp).clip(RoundedCornerShape(5.dp)).background(bar))
+                    Spacer(Modifier.height(7.dp))
+                    Spacer(Modifier.fillMaxWidth(listOf(0.4f, 0.75f, 0.52f, 0.84f)[i % 4]).height(9.dp).clip(RoundedCornerShape(4.dp)).background(bar))
+                }
+            }
+        }
     }
 }

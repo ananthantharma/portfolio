@@ -31,9 +31,10 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val parked = container.remember.sync()
         val contacts = container.records.sync(org.ananthan.notes.records.RecordKind.Contact, container.api.contacts)
         val bookmarks = container.records.sync(org.ananthan.notes.records.RecordKind.Bookmark, container.api.bookmarks)
-        container.syncEvents.tryEmit(report)
+        val whole = report.copy(offline = report.offline || tasks.offline || files.offline || parked.offline || contacts.offline || bookmarks.offline)
+        container.syncEvents.tryEmit(whole)
         phoneCopyMessage(report.phoneCopies)?.let { notify(applicationContext, it) }
-        return resultFor(report.copy(offline = report.offline || tasks.offline || files.offline || parked.offline || contacts.offline || bookmarks.offline))
+        return resultFor(whole)
     }
 
     companion object {

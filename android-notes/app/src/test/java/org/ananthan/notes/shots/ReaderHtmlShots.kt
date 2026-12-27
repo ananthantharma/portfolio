@@ -1,8 +1,8 @@
 package org.ananthan.notes.shots
 
+import java.io.File
 import org.ananthan.notes.html.DisplayHtml
 import org.junit.Test
-import java.io.File
 
 /** Writes the reader's HTML for a sample note, for a browser check. Runs only with -Pshots=<dir>. */
 class ReaderHtmlShots {

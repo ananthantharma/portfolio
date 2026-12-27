@@ -55,6 +55,7 @@ fun ParkedItem.remoteFiles(): List<RememberFileDto> = runCatching { filesJson.de
 interface ParkedDao {
     @Query("SELECT * FROM parked WHERE deletedAt IS NULL ORDER BY createdAt DESC") fun all(): Flow<List<ParkedItem>>
     @Query("SELECT COUNT(*) FROM parked WHERE deletedAt IS NULL") fun count(): Flow<Int>
+    @Query("SELECT COUNT(*) FROM parked WHERE CASE WHEN serverId IS NULL THEN deletedAt IS NULL ELSE textDirty OR deletedAt IS NOT NULL END") fun unsent(): Flow<Int>
     @Query("SELECT * FROM parked") suspend fun everything(): List<ParkedItem>
     @Query("SELECT * FROM parked WHERE id = :id") suspend fun get(id: String): ParkedItem?
     @Query("SELECT imagePath FROM parked WHERE imagePath IS NOT NULL") suspend fun images(): List<String>
@@ -77,6 +78,8 @@ class RememberRepository(
 
     fun items(): Flow<List<ParkedItem>> = dao.all()
     fun count(): Flow<Int> = dao.count()
+    /** Parked, reworded or deleted here, and the website doesn't know yet. */
+    fun pendingCount(): Flow<Int> = dao.unsent()
     suspend fun get(id: String) = dao.get(id)?.takeIf { it.deletedAt == null }
 
     suspend fun addNote(text: String): ParkedItem? {

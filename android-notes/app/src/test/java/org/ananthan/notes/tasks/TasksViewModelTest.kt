@@ -3,6 +3,7 @@ package org.ananthan.notes.tasks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -104,6 +105,17 @@ class TasksViewModelTest {
         assertEquals("Groceries", saved.title)
         assertEquals(listOf("Milk", "Eggs"), saved.subtasks.map { it.title })
         assertEquals(today.toString(), remote.voiceCalls.single().second)
+    }
+
+    @Test
+    fun puttingTheSheetAwayAlsoStopsAnAnswerOnItsWay() = runTest(dispatcher) {
+        remote.voiceReply = listOf(DraftTask("Call plumber")); remote.voiceTakes = 5_000
+        val vm = vm(); advanceUntilIdle()
+        vm.heard("call the plumber"); advanceTimeBy(1_000)
+        assertTrue(vm.state.value.thinking)
+        vm.dismissReview(); advanceUntilIdle()
+        assertFalse(vm.state.value.thinking)
+        assertEquals(null, vm.state.value.review)
     }
 
     @Test

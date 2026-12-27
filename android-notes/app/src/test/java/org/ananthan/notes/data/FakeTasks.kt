@@ -21,6 +21,8 @@ class FakeTasks : TasksRemote {
     var signedOut = false
     var voiceReply: List<DraftTask> = emptyList()
     var voiceFails: Exception? = null
+    /** How long an answer takes, in milliseconds */
+    var voiceTakes = 0L
     val voiceCalls = mutableListOf<Triple<String, String, String>>()
     private var n = 1
     private var sub = 100
@@ -67,6 +69,7 @@ class FakeTasks : TasksRemote {
     override suspend fun voiceTasks(text: String, today: String, timeZone: String): List<DraftTask> {
         gate()
         voiceCalls += Triple(text, today, timeZone)
+        kotlinx.coroutines.delay(voiceTakes)
         voiceFails?.let { throw it }
         return voiceReply
     }

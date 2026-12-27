@@ -1,28 +1,34 @@
 package org.ananthan.notes.ui.page
 
+import androidx.compose.foundation.layout.size
+import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import java.io.IOException
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.ananthan.notes.api.ApiException
+import org.ananthan.notes.api.AuthExpiredException
+import org.ananthan.notes.api.DraftTask
 import org.ananthan.notes.api.PageFileDto
+import org.ananthan.notes.auth.SessionStore
+import org.ananthan.notes.data.NotesRepository
+import org.ananthan.notes.data.PageWithTabs
 import org.ananthan.notes.files.FileTarget
 import org.ananthan.notes.files.FileTooBigException
 import org.ananthan.notes.files.FilesRepository
 import org.ananthan.notes.files.PendingUpload
 import org.ananthan.notes.files.sizeLabel
-import kotlinx.coroutines.flow.flowOf
-import org.ananthan.notes.api.AuthExpiredException
-import org.ananthan.notes.auth.SessionStore
-import org.ananthan.notes.data.NotesRepository
-import org.ananthan.notes.data.PageWithTabs
+import org.ananthan.notes.tasks.PageLink
 import org.ananthan.notes.tasks.TaskEntity
 import org.ananthan.notes.tasks.TasksRepository
-import java.io.IOException
 
 enum class PageStatus { Loading, Ready, NotOnPhone, Gone }
 
@@ -167,9 +173,15 @@ class PageViewModel(
     fun toggleStar() = setField("isStarred", !state.value.starred)
     fun toggleFlag() = setField("isFlagged", !state.value.flagged)
 
-    fun setTaskDone(id: String, done: Boolean) {
-        viewModelScope.launch { tasks.setDone(id, done); requestSync() }
-    }
+    private fun task(block: suspend TasksRepository.() -> Unit) { viewModelScope.launch { tasks.block(); requestSync() } }
+
+    fun setTaskDone(id: String, done: Boolean) = task { setDone(id, done) }
+    fun editTask(id: String, title: String, notes: String, priority: String, dueDay: String?) = task { edit(id, title, notes, priority, dueDay) }
+    fun tickTaskItem(id: String, key: String, done: Boolean) = task { toggleSubtask(id, key, done) }
+    fun addTaskItem(id: String, title: String) = task { addSubtask(id, title) }
+
+    /** A new task that belongs to this page (and to [tab], when the page has several). */
+    fun addTask(draft: DraftTask, tab: TabView? = null) = task { addTask(draft, PageLink(pageId, state.value.title, tab?.key, tab?.title)) }
 
     private fun setField(field: String, value: Boolean) {
         viewModelScope.launch { repo.setField(pageId, field, value); requestSync() }

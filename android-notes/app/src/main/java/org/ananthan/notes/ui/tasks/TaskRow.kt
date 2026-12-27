@@ -1,22 +1,24 @@
 package org.ananthan.notes.ui.tasks
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.Checklist
-import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,21 +29,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import org.ananthan.notes.tasks.TaskEntity
-import org.ananthan.notes.ui.theme.Paper
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import org.ananthan.notes.tasks.TaskEntity
+import org.ananthan.notes.ui.theme.figures
+import org.ananthan.notes.ui.theme.tones
 
-fun priorityColor(p: String): Color? = when (p) { "High" -> Paper.Coral; "Medium" -> Paper.Sand; "Low" -> Paper.Sage; else -> null }
+/** The colour that says how urgent it is, the same as on the website; null when it isn't set. */
+@Composable
+fun priorityColor(p: String): Color? = when (p) { "High" -> MaterialTheme.tones.high; "Medium" -> MaterialTheme.tones.medium; "Low" -> MaterialTheme.tones.low; else -> null }
 
 /** "Today", "Tomorrow", "Overdue · 20 Dec", "Fri 26 Dec". */
 fun dueLabel(day: String?, today: LocalDate = LocalDate.now()): String? {
@@ -55,53 +62,57 @@ fun dueLabel(day: String?, today: LocalDate = LocalDate.now()): String? {
     }
 }
 
-/** Round tick: empty ring, or filled terracotta with a check. */
+/** Round tick: a ring in the priority's colour, filled green with a check once done. */
 @Composable
-fun TickCircle(done: Boolean, onToggle: (Boolean) -> Unit, label: String, size: Int = 24, touch: Int = 40) {
+fun TickCircle(done: Boolean, onToggle: (Boolean) -> Unit, label: String, size: Int = 24, height: Dp = 44.dp, priority: String = "None") {
     val haptics = LocalHapticFeedback.current
-    val fill by animateColorAsState(if (done) MaterialTheme.colorScheme.primary else Color.Transparent, label = "tick")
+    val c = MaterialTheme.colorScheme
+    val mark = priorityColor(priority)
+    val fill by animateColorAsState(if (done) c.primary else mark?.copy(alpha = 0.12f) ?: c.primary.copy(alpha = 0f), label = "tick")
+    val ring by animateColorAsState(if (done) c.primary else mark ?: c.outline.copy(alpha = 0.8f), label = "ring")
     Box(
-        Modifier.size(touch.dp).clip(CircleShape).clickable(role = Role.Checkbox) {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress); onToggle(!done)
+        Modifier.size(width = 44.dp, height = height).clip(CircleShape).clickable(role = Role.Checkbox) {
+            haptics.performHapticFeedback(if (done) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn); onToggle(!done)
         }.semantics { contentDescription = if (done) "Mark $label not done" else "Mark $label done" },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(size.dp).clip(CircleShape).background(fill)
-            .border(1.5.dp, if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape),
-            contentAlignment = Alignment.Center) {
-            if (done) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size((size - 8).dp))
+        Box(Modifier.size(size.dp).clip(CircleShape).background(fill).border(1.75.dp, ring, CircleShape), contentAlignment = Alignment.Center) {
+            AnimatedVisibility(done, enter = scaleIn(initialScale = 0.4f) + fadeIn(), exit = fadeOut()) {
+                Icon(Icons.Rounded.Check, null, tint = c.onPrimary, modifier = Modifier.size((size - 6).dp))
+            }
         }
     }
 }
 
-/** One line per task: tick, title, checklist progress, due day, priority dot. */
+/** One line per task: tick (its colour is the priority), title, checklist progress, files, due day. */
 @Composable
-fun TaskRow(task: TaskEntity, onToggle: (Boolean) -> Unit, onOpen: () -> Unit, today: LocalDate = LocalDate.now()) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 2.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        TickCircle(task.done, onToggle, task.title, size = 18, touch = 36)
+fun TaskRow(task: TaskEntity, onToggle: (Boolean) -> Unit, onOpen: () -> Unit, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, today: LocalDate = LocalDate.now()) {
+    val haptics = LocalHapticFeedback.current
+    val c = MaterialTheme.colorScheme
+    Row(
+        modifier.fillMaxWidth().combinedClickable(onLongClick = onHold?.let { h -> { haptics.performHapticFeedback(HapticFeedbackType.LongPress); h() } }, onLongClickLabel = "When and how urgent", onClick = onOpen)
+            .heightIn(min = 40.dp).padding(start = 4.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TickCircle(task.done, onToggle, task.title, size = 19, height = 40.dp, priority = task.priority)
         Text(task.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            color = if (task.done) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
-            textDecoration = if (task.done) TextDecoration.LineThrough else null, modifier = Modifier.weight(1f).padding(start = 2.dp))
-        task.subtasks.takeIf { it.isNotEmpty() }?.let { Meta(Icons.Outlined.Checklist, "${it.count { s -> s.done }}/${it.size}", Modifier.padding(start = 8.dp)) }
-        val due = if (task.done) null else dueLabel(task.dueDay, today)?.let { shortDue(it) }
-        if (due != null) Text(due, style = MaterialTheme.typography.labelMedium, maxLines = 1, modifier = Modifier.padding(start = 8.dp),
-            color = if (task.dueDay!! < today.toString()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-        priorityColor(task.priority)?.let { c ->
-            if (!task.done) Box(Modifier.padding(start = 8.dp).size(7.dp).clip(CircleShape).background(c).semantics { contentDescription = "${task.priority} priority" })
+            color = if (task.done) c.outline else c.onSurface, textDecoration = if (task.done) TextDecoration.LineThrough else null,
+            modifier = Modifier.weight(1f).padding(start = 1.dp).then(if (task.priority == "None" || task.done) Modifier else Modifier.semantics { stateDescription = "${task.priority} priority" }))
+        if (task.subtasks.isNotEmpty()) Meta(Icons.Outlined.Checklist, "${task.subtasks.count { it.done }}/${task.subtasks.size}")
+        if (task.files.isNotEmpty()) Meta(Icons.Outlined.AttachFile, "${task.files.size}")
+        val due = if (task.done) null else dueLabel(task.dueDay, today)?.removePrefix("Overdue · ")
+        if (due != null) {
+            val late = task.dueDay!! < today.toString()
+            Text(due, style = MaterialTheme.typography.labelMedium, maxLines = 1, color = if (late) c.error else if (due == "Today") MaterialTheme.tones.due else c.onSurfaceVariant,
+                modifier = Modifier.padding(start = 10.dp).then(if (late) Modifier.semantics { contentDescription = "Overdue, $due" } else Modifier))
         }
     }
 }
 
-/** "Overdue · 20 Dec" becomes "20 Dec" in a row (the red colour says overdue). */
-private fun shortDue(label: String) = label.removePrefix("Overdue · ")
-
 @Composable
-private fun Meta(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, modifier: Modifier = Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.outline)
-        Spacer(Modifier.width(3.dp))
-        Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            fontWeight = FontWeight.Normal)
+private fun Meta(icon: ImageVector, text: String) {
+    Row(Modifier.padding(start = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.outline)
+        Text(text, style = MaterialTheme.typography.labelMedium.figures, color = MaterialTheme.colorScheme.outline, maxLines = 1, modifier = Modifier.padding(start = 3.dp))
     }
 }
-

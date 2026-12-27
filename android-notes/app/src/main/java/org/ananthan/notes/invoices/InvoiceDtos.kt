@@ -1,5 +1,7 @@
 package org.ananthan.notes.invoices
 
+import java.math.BigDecimal
+import java.math.RoundingMode
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNull
@@ -69,9 +71,10 @@ data class InvoiceFields(
     val currency: String = "CAD",
     val gstNumber: String = "",
     val vendorAddress: String = "",
-)
+) : java.io.Serializable // so a form half filled in survives the phone clearing the app from memory
 
-private fun Double?.text() = this?.let { if (it == Math.floor(it) && it < 1e15) it.toLong().toString() else it.toString() }.orEmpty()
+/** An amount for the form: to the cent, and without ".00" when it is a whole number. */
+private fun Double?.text() = this?.takeIf { it.isFinite() }?.let { BigDecimal.valueOf(it).setScale(2, RoundingMode.HALF_UP).toPlainString().removeSuffix(".00") }.orEmpty()
 
 fun InvoiceDto.fields() = InvoiceFields(
     vendorName = vendorName.orEmpty(), amount = amount.text(), tax = tax.text(), date = date?.take(10).orEmpty(), dueDate = dueDate?.take(10).orEmpty(),
@@ -99,7 +102,7 @@ fun InvoiceFields.toBody(thumbJpeg: ByteArray? = null, drive: DriveFile? = null,
     if (withPictures) {
         if (thumbJpeg != null) put("thumb", "data:image/jpeg;base64," + java.util.Base64.getEncoder().encodeToString(thumbJpeg)) else put("thumb", JsonNull)
         if (drive != null) put("drive", buildJsonObject {
-            put("id", drive.id); drive.name?.let { put("name", it) }; drive.mimeType?.let { put("mimeType", it) }; drive.webViewLink?.let { put("webViewLink", it) }
+            put("id", drive.id); put("name", drive.name); drive.mimeType?.let { put("mimeType", it) }; drive.webViewLink?.let { put("webViewLink", it) }
         }) else put("drive", JsonNull)
     }
 }

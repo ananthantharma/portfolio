@@ -16,8 +16,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import org.ananthan.notes.html.RichEditHtml
 
@@ -75,7 +77,7 @@ class RichEditorControl {
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun RichEditor(html: String, dark: Boolean, control: RichEditorControl, onReady: (String) -> Unit, onChanged: (String) -> Unit, modifier: Modifier = Modifier) {
+fun RichEditor(html: String, dark: Boolean, control: RichEditorControl, onReady: (String) -> Unit, onChanged: (String) -> Unit, modifier: Modifier = Modifier, zoom: Int = 100) {
     val ctx = LocalContext.current
     val ready by rememberUpdatedState(onReady)
     val changed by rememberUpdatedState(onChanged)
@@ -90,9 +92,11 @@ fun RichEditor(html: String, dark: Boolean, control: RichEditorControl, onReady:
                 settings.allowFileAccess = false
                 settings.allowContentAccess = false
                 settings.domStorageEnabled = false
+                settings.textZoom = zoom
                 settings.javaScriptCanOpenWindowsAutomatically = false
                 settings.setSupportMultipleWindows(false)
                 webViewClient = object : WebViewClient() {
+                    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = org.ananthan.notes.ui.page.fontFor(c, request.url.toString())
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
                 }
                 val main = Handler(Looper.getMainLooper())

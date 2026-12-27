@@ -32,6 +32,25 @@ class FundamentalsTest {
         assertEquals("12.5 EUR", fundValue(12.5, row("eps"), "USD", "EUR"))
     }
 
+    @Test fun largeAmountsInOtherCurrenciesAreShortToo() {
+        val row = { key: String -> FUND_GROUPS.flatMap { it.rows }.first { it.key == key } }
+        assertEquals("28.26B EUR", fundValue(28.2629e9, row("totalCash"), "USD", "EUR"))
+        assertEquals("−1.2T JPY", fundValue(-1.2e12, row("totalCash"), "USD", "JPY"))
+        assertEquals("850,000 EUR", fundValue(850_000.0, row("totalCash"), "USD", "EUR"))
+    }
+
+    /** The table names its currency once, above it, so that four years fit beside each other. */
+    @Test fun tableAmountsAreShortAndWithoutCurrency() {
+        assertEquals("416.16B", tableAmount(416.161e9))
+        assertEquals("−93.74B", tableAmount(-93.736e9))
+        assertEquals("1.23T", tableAmount(1.23e12))
+        assertEquals("41.3M", tableAmount(41.3e6))
+        assertEquals("985,432", tableAmount(985_432.12))
+        assertEquals("—", tableAmount(null))
+        assertEquals("—", tableAmount(Double.NaN))
+        assertEquals(listOf("US dollars", "Canadian dollars", "EUR"), listOf("USD", "CAD", "EUR").map(::currencyInWords))
+    }
+
     @Test fun targetPlacesPriceAndAverageOnOneScale() {
         val t = targetView(PriceTarget(mean = 220.0, high = 260.0, low = 180.0, analysts = 40, rating = "buy"), 200.0)!!
         assertEquals(10.0, t.upside, 1e-9)
