@@ -50,7 +50,7 @@ const OrgFilesView = dynamic(() => import('./OrgFilesView'), {ssr: false});
 const OrgAISidebar = dynamic(() => import('./OrgAISidebar'), {ssr: false});
 const BadgeSettingsModal = dynamic(() => import('../Notes/BadgeSettingsModal').then(m => m.BadgeSettingsModal), {ssr: false});
 const CommandPalette = dynamic(() => import('../Notes/CommandPalette'), {ssr: false});
-const ContactListModal = dynamic(() => import('../Notes/ContactListModal'), {ssr: false});
+const ContactsWindow = dynamic(() => import('../Notes/Contacts/ContactsWindow'), {ssr: false});
 const BookmarksWindow = dynamic(() => import('../Notes/Bookmarks/BookmarksWindow'), {ssr: false});
 
 export type ViewType = 'dashboard' | 'notes' | 'contacts' | 'calendar' | 'files' | 'tasks';
@@ -714,7 +714,7 @@ export default function OrganizationLayout() {
           onCloseDirectCreate={() => setIsDirectTaskCreateOpen(false)}
           onNavigate={task => (task ? handleJumpToTask(task) : undefined)}
         />
-        <ContactListModal isOpen={isContactListOpen} onClose={() => setIsContactListOpen(false)} />
+        <ContactsWindow isOpen={isContactListOpen} onClose={() => setIsContactListOpen(false)} />
         <BookmarksWindow isOpen={isBookmarksOpen} onClose={() => setIsBookmarksOpen(false)} />
 
         <SimpleRewriteModal isOpen={isSimpleRewriteOpen} onClose={() => setIsSimpleRewriteOpen(false)} />

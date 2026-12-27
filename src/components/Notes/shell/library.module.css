@@ -122,7 +122,7 @@
   height: 16px;
   color: var(--n-faint);
 }
-.entry > button:first-child > span {
+.entry > button:first-child > span:not([style]) {
   flex: 1;
   min-width: 0;
   padding-right: 2px;

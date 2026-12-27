@@ -33,7 +33,7 @@ import {useRouter} from 'next/navigation';
 import {useSession} from 'next-auth/react';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
-import ContactListModal from '@/components/Notes/ContactListModal';
+import ContactsWindow from '@/components/Notes/Contacts/ContactsWindow';
 import PromptLibraryModal from '@/components/PromptLibrary/PromptLibraryModal';
 
 import {api, subscribeTasks, withOrder} from './api';
@@ -1340,7 +1340,7 @@ export default function TasksApp({
           <InAppBrowser onClose={() => setBrowserTarget(null)} title={browserTarget.title} url={browserTarget.url} />
         )}
 
-        <ContactListModal isOpen={contactsOpen} onClose={() => setContactsOpen(false)} />
+        <ContactsWindow isOpen={contactsOpen} onClose={() => setContactsOpen(false)} />
 
         {contextMenu && (
           <ContextMenu

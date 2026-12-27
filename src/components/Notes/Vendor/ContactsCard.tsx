@@ -4,7 +4,9 @@
 import {BookUser, Building2, ChevronDown, Link2, Mail, Phone, Plus, Search, UserPlus, Users, X} from 'lucide-react';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 
-import ContactFormModal, {ContactFormData} from '../ContactFormModal';
+import ContactFormWindow from '../Contacts/ContactFormWindow';
+import type {ContactDraft} from '../Contacts/people';
+import {saveContact} from '../Contacts/useContacts';
 import InlineNote from './InlineNote';
 import {initials, VendorContact, VendorKeyContact, VendorPatch} from './vendorApi';
 import styles from './VendorPage.module.css';
@@ -168,21 +170,12 @@ export default function ContactsCard({variant, vendorName, contacts, onPatch, wi
     setQuery('');
   };
 
-  const createContact = async (data: ContactFormData) => {
+  // The form stays open, with what was typed, until this is done
+  const createContact = async (data: ContactDraft) => {
+    const contact = (await saveContact(null, data)) as VendorContact;
+    setAllContacts(prev => [...(prev || []), contact]);
     setFormOpen(false);
-    try {
-      const res = await fetch('/api/contacts', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(data),
-      });
-      const json = await res.json();
-      if (!res.ok || !json.data) throw new Error(json.error || 'Could not create the contact.');
-      setAllContacts(prev => [...(prev || []), json.data]);
-      await save([...contacts, {contactId: json.data, role: ''}]);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not create the contact.');
-    }
+    await save([...contacts, {contactId: contact, role: ''}]);
   };
 
   // Notes belong to this page's link, so the same person can have different notes per vendor or project.
@@ -382,13 +375,15 @@ export default function ContactsCard({variant, vendorName, contacts, onPatch, wi
         </div>
       )}
 
-      <ContactFormModal
-        initialData={newContactDefaults}
-        isOpen={formOpen}
-        onClose={() => setFormOpen(false)}
-        onSave={createContact}
-        title={variant === 'vendor' ? `New contact at ${vendorName}` : variant === 'internal' ? 'New internal contact' : `New contact for ${vendorName}`}
-      />
+      {formOpen && (
+        <ContactFormWindow
+          companies={[...new Set((allContacts || []).map(c => c.company).filter(Boolean))].sort((a, b) => a.localeCompare(b))}
+          onClose={() => setFormOpen(false)}
+          onSave={createContact}
+          start={newContactDefaults}
+          title={variant === 'vendor' ? `New contact at ${vendorName}` : variant === 'internal' ? 'New internal contact' : `New contact for ${vendorName}`}
+        />
+      )}
     </section>
   );
 }

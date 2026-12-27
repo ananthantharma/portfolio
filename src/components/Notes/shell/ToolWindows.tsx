@@ -16,7 +16,7 @@ const AudioRecorderModal = dynamic(() => import('../AudioRecorderModal'), {ssr: 
 const BadgeSettingsModal = dynamic(() => import('../BadgeSettingsModal').then(m => m.BadgeSettingsModal), {ssr: false});
 const BookmarksWindow = dynamic(() => import('../Bookmarks/BookmarksWindow'), {ssr: false});
 const CameraModal = dynamic(() => import('../CameraModal'), {ssr: false});
-const ContactListModal = dynamic(() => import('../ContactListModal'), {ssr: false});
+const ContactsWindow = dynamic(() => import('../Contacts/ContactsWindow'), {ssr: false});
 const ContractReview = dynamic(() => import('../ai/ContractReview'), {ssr: false});
 const DocumentAssessment = dynamic(() => import('../ai/DocumentAssessment'), {ssr: false});
 const ExecutiveEmail = dynamic(() => import('../ai/ExecutiveEmail'), {ssr: false});
@@ -90,7 +90,7 @@ const ToolWindows = React.memo(
           {used('reminders') && (
             <ToDoListModal isDirectCreateOpen={false} isOpen={shown('reminders')} onClose={close('reminders')} onCloseDirectCreate={close('reminders')} onNavigate={openNote} />
           )}
-          {used('contacts') && <ContactListModal isOpen={shown('contacts')} onClose={close('contacts')} />}
+          {used('contacts') && <ContactsWindow isOpen={shown('contacts')} onClose={close('contacts')} />}
           {used('bookmarks') && <BookmarksWindow isOpen={shown('bookmarks')} onClose={close('bookmarks')} />}
           {used('remember') && <RememberWindow isOpen={shown('remember')} onClose={close('remember')} />}
           {used('rewrite') && <Rewrite isOpen={shown('rewrite')} onClose={close('rewrite')} />}
