@@ -11,29 +11,29 @@ import type {INotePage} from '@/models/NotePage';
 import type {ToolId} from './tools';
 
 // Each window downloads the first time it is opened (keeps the notes page quick to load)
-const AssessmentModal = dynamic(() => import('../AssessmentModal'), {ssr: false});
 const AssignWorkWindow = dynamic(() => import('../AssignWorkWindow'), {ssr: false});
 const AudioRecorderModal = dynamic(() => import('../AudioRecorderModal'), {ssr: false});
 const BadgeSettingsModal = dynamic(() => import('../BadgeSettingsModal').then(m => m.BadgeSettingsModal), {ssr: false});
 const BookmarkListModal = dynamic(() => import('../BookmarkListModal'), {ssr: false});
 const CameraModal = dynamic(() => import('../CameraModal'), {ssr: false});
 const ContactListModal = dynamic(() => import('../ContactListModal'), {ssr: false});
-const ContractRedlineAnalyzer = dynamic(() => import('../ContractRedlineAnalyzer'), {ssr: false});
-const ExecutiveModal = dynamic(() => import('../ExecutiveModal'), {ssr: false});
+const ContractReview = dynamic(() => import('../ai/ContractReview'), {ssr: false});
+const DocumentAssessment = dynamic(() => import('../ai/DocumentAssessment'), {ssr: false});
+const ExecutiveEmail = dynamic(() => import('../ai/ExecutiveEmail'), {ssr: false});
 const FlaggedItemsModal = dynamic(() => import('../FlaggedItemsModal'), {ssr: false});
 const GoogleCalendarModal = dynamic(() => import('../GoogleCalendarModal'), {ssr: false});
 const GoogleDriveModal = dynamic(() => import('../GoogleDriveModal'), {ssr: false});
-const Humanizer = dynamic(() => import('../Humanizer'), {ssr: false});
-const ImageExtractionModal = dynamic(() => import('../ImageExtractionModal'), {ssr: false});
-const LogicStyleRefiner = dynamic(() => import('../LogicStyleRefiner'), {ssr: false});
+const Humanizer = dynamic(() => import('../ai/Humanizer'), {ssr: false});
+const ImageToText = dynamic(() => import('../ai/ImageToText'), {ssr: false});
 const OrgChartLauncher = dynamic(() => import('../OrgChart/OrgChartLauncher'), {ssr: false});
 const PromptLibraryModal = dynamic(() => import('../../PromptLibrary/PromptLibraryModal'), {ssr: false});
 const RememberModal = dynamic(() => import('../RememberModal'), {ssr: false});
+const Rewrite = dynamic(() => import('../ai/Rewrite'), {ssr: false});
 const ScrollCaptureLibrary = dynamic(() => import('../ScrollCaptureLibrary'), {ssr: false});
 const ScrollCaptureModal = dynamic(() => import('../ScrollCaptureModal'), {ssr: false});
-const StandaloneRewriteModal = dynamic(() => import('../../StandaloneRewriteModal'), {ssr: false});
+const StyleRefiner = dynamic(() => import('../ai/StyleRefiner'), {ssr: false});
 const ToDoListModal = dynamic(() => import('../ToDoListModal'), {ssr: false});
-const TruthTeller = dynamic(() => import('../TruthTeller'), {ssr: false});
+const TruthTeller = dynamic(() => import('../ai/TruthTeller'), {ssr: false});
 const UnifiedAIChatModal = dynamic(() => import('../UnifiedAIChatModal'), {ssr: false});
 
 export type WindowId = ToolId | 'settings';
@@ -93,9 +93,9 @@ const ToolWindows = React.memo(
           {used('contacts') && <ContactListModal isOpen={shown('contacts')} onClose={close('contacts')} />}
           {used('bookmarks') && <BookmarkListModal isOpen={shown('bookmarks')} onClose={close('bookmarks')} />}
           {used('remember') && <RememberModal isOpen={shown('remember')} onClose={close('remember')} />}
-          {used('rewrite') && <StandaloneRewriteModal isOpen={shown('rewrite')} onClose={close('rewrite')} />}
-          {used('image-text') && <ImageExtractionModal isOpen={shown('image-text')} onClose={close('image-text')} />}
-          {used('assessment') && <AssessmentModal isOpen={shown('assessment')} onClose={close('assessment')} />}
+          {used('rewrite') && <Rewrite isOpen={shown('rewrite')} onClose={close('rewrite')} />}
+          {used('image-text') && <ImageToText isOpen={shown('image-text')} onClose={close('image-text')} />}
+          {used('assessment') && <DocumentAssessment isOpen={shown('assessment')} onClose={close('assessment')} />}
           {used('assistant') && (
             <UnifiedAIChatModal
               geminiApiKey={permissions?.googleApiEnabled ? 'GEMINI_SCOPED' : null}
@@ -110,7 +110,11 @@ const ToolWindows = React.memo(
           {used('important') && (
             <FlaggedItemsModal fetchItems={fetchImportant} icon="important" isOpen={shown('important')} onClose={close('important')} onSelectTask={note => openNote(note)} title="Important notes" />
           )}
-          {used('executive') && <ExecutiveModal isOpen={shown('executive')} onClose={close('executive')} />}
+          {used('executive') && <ExecutiveEmail isOpen={shown('executive')} onClose={close('executive')} />}
+          {used('refiner') && <StyleRefiner isOpen={shown('refiner')} onClose={close('refiner')} />}
+          {used('contract') && <ContractReview isOpen={shown('contract')} onClose={close('contract')} />}
+          {used('humanizer') && <Humanizer isOpen={shown('humanizer')} onClose={close('humanizer')} />}
+          {used('truth') && <TruthTeller isOpen={shown('truth')} onClose={close('truth')} />}
           {used('calendar') && <GoogleCalendarModal isOpen={shown('calendar')} onClose={close('calendar')} />}
           {used('drive') && <GoogleDriveModal isOpen={shown('drive')} onClose={close('drive')} />}
           {used('settings') && <BadgeSettingsModal isOpen={shown('settings')} onClose={close('settings')} />}
@@ -132,10 +136,6 @@ const ToolWindows = React.memo(
           {shown('captures') && (
             <ScrollCaptureLibrary isOpen onClose={close('captures')} onNewCapture={() => setWindows(prev => ({...prev, 'scroll-capture': true, captures: false}))} />
           )}
-          {shown('refiner') && <LogicStyleRefiner onClose={close('refiner')} />}
-          {shown('contract') && <ContractRedlineAnalyzer onClose={close('contract')} />}
-          {shown('humanizer') && <Humanizer onClose={close('humanizer')} />}
-          {shown('truth') && <TruthTeller onClose={close('truth')} />}
         </>
       );
     },

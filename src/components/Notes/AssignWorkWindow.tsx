@@ -8,6 +8,7 @@ import {PersonPicker} from '../Tasks/Pickers';
 import {StaffListWindow} from '../Tasks/StaffListEditor';
 import {assignable, AssigneePill, copyToClipboard, taskGroupsApi, useStaffList, useTaskGroups} from '../Tasks/TaskExtras';
 import {defaultBucket, Task} from '../Tasks/types';
+import pane from './ai/AiWindow.module.css';
 import styles from './AssignWorkWindow.module.css';
 import {askFirst} from './shell/feedback';
 import ui from './shell/ui.module.css';
@@ -176,7 +177,7 @@ export default function AssignWorkWindow({onClose}: {onClose: () => void}) {
     <>
       <Window
         Icon={Send}
-        className={styles.frame}
+        className={pane.frame}
         height="min(680px, calc(100vh - 32px))"
         isBusy={isDrafting}
         isFree
@@ -186,28 +187,28 @@ export default function AssignWorkWindow({onClose}: {onClose: () => void}) {
         subtitle="Paste an ask and pick who should do it. Gemini writes a short email and a follow-up task."
         title="Assign work"
         width="min(980px, calc(100vw - 32px))">
-        <div className={styles.body}>
+        <div className={pane.body}>
           <form
-            className={styles.ask}
+            className={pane.ask}
             onSubmit={e => {
               e.preventDefault();
               void run();
             }}>
-            <div className={styles.fields}>
+            <div className={pane.fields}>
               <div>
-                <label htmlFor="assign-staff">Assign to</label>
+                <label className={pane.label} htmlFor="assign-staff">Assign to</label>
                 <PersonPicker id="assign-staff" onChange={picked => pickStaff(picked?.staffId || '')} onEditList={() => setIsListOpen(true)} value={person && {email: person.email || '', name: person.name, staffId: person._id}} />
               </div>
-              <div className={styles.grow}>
-                <label htmlFor="assign-text">Email chain or ask</label>
+              <div className={pane.grow}>
+                <label className={pane.label} htmlFor="assign-text">Email chain or ask</label>
                 <textarea className={ui.field} id="assign-text" onChange={e => setText(e.target.value)} placeholder="Paste the email chain, or say what needs doing" value={text} />
               </div>
               <div>
-                <label htmlFor="assign-note">Anything to add? (optional)</label>
+                <label className={pane.label} htmlFor="assign-note">Anything to add? (optional)</label>
                 <input className={ui.field} id="assign-note" maxLength={1000} onChange={e => setNote(e.target.value)} placeholder="e.g. Needed by Friday, loop in procurement" type="text" value={note} />
               </div>
             </div>
-            <div className={styles.go}>
+            <div className={pane.go}>
               <button className={`${ui.btn} ${ui.primary}`} disabled={!person || !text.trim() || isDrafting} type="submit">
                 <Sparkles />
                 {isDrafting ? 'Writing…' : draft ? 'Write it again' : first ? `Draft email to ${first}` : 'Draft email'}
@@ -215,14 +216,15 @@ export default function AssignWorkWindow({onClose}: {onClose: () => void}) {
             </div>
           </form>
 
-          <section aria-label="Draft" className={styles.answer}>
+          <section aria-label="Draft" className={pane.answer}>
+            <div className={`${pane.out} ${styles.draft}`}>
             {error && (
-              <p className={styles.error} role="alert">
+              <p className={pane.error} role="alert">
                 {error}
               </p>
             )}
             {isDrafting ? (
-              <div className={styles.reading} role="status">
+              <div className={pane.reading} role="status">
                 <p>Reading the ask and writing a short email…</p>
                 <i />
                 <i />
@@ -230,7 +232,7 @@ export default function AssignWorkWindow({onClose}: {onClose: () => void}) {
               </div>
             ) : !draft ? (
               !error && (
-                <div className={styles.empty}>
+                <div className={pane.empty}>
                   <Mail />
                   <b>Your email appears here</b>
                   <p>You can change it, copy it or open it in your email app, and track it as a follow-up task.</p>
@@ -285,7 +287,7 @@ export default function AssignWorkWindow({onClose}: {onClose: () => void}) {
                     )}
                   </header>
                   {taskError && (
-                    <p className={styles.error} role="alert" style={{marginTop: 10}}>
+                    <p className={pane.error} role="alert" style={{marginTop: 10}}>
                       {taskError}
                     </p>
                   )}
@@ -307,6 +309,7 @@ export default function AssignWorkWindow({onClose}: {onClose: () => void}) {
                 </div>
               </>
             )}
+            </div>
           </section>
         </div>
       </Window>

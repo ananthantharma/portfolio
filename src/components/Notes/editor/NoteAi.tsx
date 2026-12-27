@@ -11,8 +11,8 @@ import {AI_TITLES, AiKind, isPlain, paragraphs, promptFor} from './aiPrompts';
 import styles from './note.module.css';
 
 const AiMarkdown = dynamic(() => import('../AiMarkdown'), {ssr: false});
-const ExecutiveModal = dynamic(() => import('../ExecutiveModal'), {ssr: false});
-const RewriteModal = dynamic(() => import('../RewriteModal'), {ssr: false});
+const ExecutiveEmail = dynamic(() => import('../ai/ExecutiveEmail'), {ssr: false});
+const Rewrite = dynamic(() => import('../ai/Rewrite'), {ssr: false});
 
 type Asked = {chosen: ChosenText | null; kind: AiKind; text: string};
 
@@ -47,10 +47,11 @@ const NoteAi = React.memo(function NoteAi({isAdmin, note}: {isAdmin: boolean; no
     );
   };
   const append = useCallback((html: string) => note.current?.appendHtml(html), [note]);
-  const put = (plain: string) => {
-    if (rewriting?.chosen) rewriting.chosen.replace(paragraphs(plain));
-    else append(paragraphs(plain));
-  };
+  /** Lists and tables of the answer as real ones; if that can't be done right now, as plain paragraphs. */
+  const toHtml = (answer: string) =>
+    import('../AiMarkdown')
+      .then(made => made.aiMarkdownHtml(answer))
+      .catch(() => paragraphs(answer));
 
   return (
     <>
@@ -61,8 +62,8 @@ const NoteAi = React.memo(function NoteAi({isAdmin, note}: {isAdmin: boolean; no
       </button>
       {menu}
       {asked && <AiWindow {...asked} append={append} onClose={() => setAsked(null)} />}
-      {isExecutive && <ExecutiveModal isOpen onClose={() => setIsExecutive(false)} onInsert={text => append(paragraphs(text))} />}
-      {rewriting && <RewriteModal isOpen onClose={() => setRewriting(null)} onInsert={put} originalText={rewriting.text} />}
+      {isExecutive && <ExecutiveEmail isOpen onClose={() => setIsExecutive(false)} onInsert={text => void toHtml(text).then(append)} />}
+      {rewriting && <Rewrite chosen={rewriting.text} isOpen onClose={() => setRewriting(null)} onReplace={text => void toHtml(text).then(rewriting.chosen?.replace || append)} />}
     </>
   );
 });

@@ -16,6 +16,15 @@ const TopContext = createContext<() => boolean>(() => !stack.length);
 /** Whether nothing lies over the window (or page) this is part of: only then do its shortcuts work. */
 export const useIsOnTop = () => useContext(TopContext);
 
+/** The windows that lie beside the page, the one used last in front (all of them behind those that ask for an answer). */
+const loose: HTMLElement[] = [];
+function toFront(el: HTMLElement) {
+  if (loose[loose.length - 1] === el) return;
+  if (loose.includes(el)) loose.splice(loose.indexOf(el), 1);
+  loose.push(el);
+  loose.forEach((each, i) => (each.style.zIndex = `calc(var(--z-dialog) - ${loose.length - i})`));
+}
+
 const FIELDS = 'input, textarea, select, [contenteditable="true"]';
 const REACHABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
 const hasText = (field: Element) => ('value' in field ? !!(field as HTMLInputElement).value : !!field.textContent?.trim());
@@ -27,6 +36,9 @@ function readMax(key?: string) {
     return false;
   }
 }
+
+/** What a paste brings, whether it came through React or straight from the browser. */
+export type Pasted = Pick<ClipboardEvent, 'clipboardData' | 'preventDefault' | 'target'>;
 
 export interface FrameControls {
   close: () => void;
@@ -79,6 +91,8 @@ interface Props {
   /** Offers full size, and remembers it under this name */
   maxKey?: string;
   onClose: () => void;
+  /** Something pasted anywhere in the window */
+  onPaste?: (e: Pasted) => void;
   subtitle?: React.ReactNode;
   /** Left out: what is in the window draws its own heading */
   title?: React.ReactNode;
@@ -89,13 +103,13 @@ interface Props {
  * The frame of every pop-up window: a heading with its buttons, and the content. Esc closes the
  * top one (in a field with text in it, Esc first leaves the field). It fills the screen on a phone.
  */
-export default function Window({actions, children, className = '', height, Icon, isBusy = false, isFree = false, label, maxKey, onClose, subtitle, title, width = '560px'}: Props) {
+export default function Window({actions, children, className = '', height, Icon, isBusy = false, isFree = false, label, maxKey, onClose, onPaste, subtitle, title, width = '560px'}: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [me] = useState(() => Symbol(label));
   const [isMax, setIsMax] = useState(() => readMax(maxKey));
   const isOnTop = useCallback(() => (isFree ? !stack.length : stack[stack.length - 1] === me), [isFree, me]);
-  const latest = useRef({isBusy, onClose});
-  latest.current = {isBusy, onClose};
+  const latest = useRef({isBusy, onClose, onPaste});
+  latest.current = {isBusy, onClose, onPaste};
   const close = useCallback(() => {
     if (!latest.current.isBusy) latest.current.onClose();
   }, []);
@@ -135,6 +149,28 @@ export default function Window({actions, children, className = '', height, Icon,
     });
   }, [maxKey]);
 
+  useEffect(() => {
+    const el = box.current?.parentElement;
+    if (!isFree || !el) return;
+    const raise = () => toFront(el);
+    raise();
+    el.addEventListener('pointerdown', raise);
+    return () => {
+      el.removeEventListener('pointerdown', raise);
+      loose.splice(loose.indexOf(el), 1);
+    };
+  }, [isFree]);
+
+  useEffect(() => {
+    // When what had the keyboard goes away, a paste reaches the page itself; it is still meant for the window in front
+    const onLost = (e: ClipboardEvent) => {
+      if (e.target !== document.body || !isOnTop() || (isFree && loose[loose.length - 1] !== box.current?.parentElement)) return;
+      latest.current.onPaste?.(e);
+    };
+    document.addEventListener('paste', onLost);
+    return () => document.removeEventListener('paste', onLost);
+  }, [isFree, isOnTop]);
+
   const moving = useMoving(box, isMax);
   // Tab stays inside the window
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -162,6 +198,7 @@ export default function Window({actions, children, className = '', height, Icon,
           data-fit={!height}
           data-max={isMax}
           onKeyDown={isFree ? undefined : onKeyDown}
+          onPaste={onPaste}
           ref={box}
           role="dialog"
           style={{['--w' as string]: width, ['--h' as string]: height || 'auto'}}

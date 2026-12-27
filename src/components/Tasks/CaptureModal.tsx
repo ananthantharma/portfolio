@@ -3,9 +3,9 @@
 import {ClipboardPaste, Paperclip, Sparkles, X} from 'lucide-react';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 
+import {isPicture, Picture, readPicture} from '../Notes/ai/picture';
 import ui from '../Notes/shell/ui.module.css';
 import Window from '../Notes/shell/Window';
-import {shrinkImage} from '../Notes/Vendor/vendorApi';
 import {api} from './api';
 import styles from './CaptureModal.module.css';
 import {fileToEmailText, isSupportedEmailFile} from './emailParse';
@@ -17,31 +17,10 @@ export interface CaptureSeed {
   file?: File | null;
   text?: string;
 }
-interface Picture {
-  dataUrl: string;
-  mimeType: string;
-  name: string;
-}
 interface Source {
   file?: File | null;
   picture?: Picture | null;
   text?: string;
-}
-
-const isPicture = (file: File) => file.type.startsWith('image/');
-// A request may hold 4.5 MB, and a picture grows by a third on its way
-const MAX_PICTURE = 3 * 1024 * 1024;
-
-const readAsDataUrl = (file: Blob) =>
-  new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
-async function readPicture(file: File): Promise<Picture> {
-  const small = await shrinkImage(file, MAX_PICTURE);
-  return {dataUrl: await readAsDataUrl(small), mimeType: small.type || 'image/png', name: file.name || 'Picture'};
 }
 
 /** What the AI gets to read. */

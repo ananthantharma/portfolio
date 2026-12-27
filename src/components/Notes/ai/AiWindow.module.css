@@ -1,0 +1,806 @@
+/* The two halves of a writing or reading tool: what goes in on the left, what comes out on the right */
+.frame {
+  container: pane / inline-size;
+}
+.body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(300px, 42%) minmax(0, 1fr);
+  min-height: 0;
+}
+
+/* ── What goes in ─────────────────────────────────────────────────────────── */
+.ask {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--n-line);
+}
+.fields {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: 14px 16px;
+  overflow-y: auto;
+}
+.label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 5px;
+  color: var(--n-muted);
+  font-size: 12.5px;
+}
+.label small {
+  color: var(--n-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.label small[data-over='true'] {
+  color: var(--n-danger);
+}
+.grow {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-height: 170px;
+}
+.grow textarea {
+  flex: 1;
+  height: auto;
+  padding: 9px 11px;
+  line-height: 1.55;
+  resize: none;
+}
+.go {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--n-line);
+}
+.go > button {
+  height: 34px;
+}
+.go > :last-child {
+  flex: 1;
+}
+.model {
+  max-width: 50%;
+  padding: 0 8px 0 11px;
+}
+.model span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.model svg:last-child {
+  width: 14px;
+  height: 14px;
+  color: var(--n-faint);
+}
+
+/* One of a few */
+.seg {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--n-hover);
+}
+.seg button {
+  flex: 1 1 auto;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--n-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: color 0.14s var(--n-ease);
+}
+.seg button:hover {
+  color: var(--n-ink);
+}
+.seg button[aria-checked='true'] {
+  background: var(--n-surface);
+  box-shadow: 0 1px 2px rgba(20, 38, 27, 0.12);
+  color: var(--n-ink);
+}
+.seg button:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: 1px;
+}
+
+/* On or off */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--n-line-strong);
+  color: var(--n-text);
+  font-size: 12.5px;
+  transition:
+    background-color 0.14s var(--n-ease),
+    color 0.14s var(--n-ease);
+}
+.chips button svg {
+  width: 14px;
+  height: 14px;
+}
+.chips button:hover {
+  background: var(--n-hover);
+}
+.chips button[aria-pressed='true'] {
+  background: var(--n-active);
+  box-shadow: none;
+  color: var(--n-active-ink);
+  font-weight: 550;
+}
+.chips button:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: 1px;
+}
+
+/* Settings that are rarely touched */
+.more > summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--n-muted);
+  font-size: 12.5px;
+  cursor: pointer;
+  list-style: none;
+}
+.more > summary::-webkit-details-marker {
+  display: none;
+}
+.more > summary svg {
+  width: 14px;
+  height: 14px;
+  transition: rotate 0.16s var(--n-ease);
+}
+.more[open] > summary svg {
+  rotate: 90deg;
+}
+.more > summary:hover {
+  color: var(--n-ink);
+}
+.more > summary:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--n-accent);
+  outline-offset: 2px;
+}
+.more > :not(summary) {
+  margin-top: 8px;
+}
+
+/* The tone of a text: a name, a dial, and what the dial says */
+.tones {
+  display: grid;
+  gap: 2px;
+}
+.tones label {
+  display: grid;
+  grid-template-columns: 108px minmax(60px, 1fr) 78px;
+  align-items: center;
+  gap: 12px;
+  height: 26px;
+  color: var(--n-text);
+  font-size: 13px;
+}
+.tones small {
+  color: var(--n-muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.tones small b {
+  display: inline-block;
+  min-width: 17px;
+  color: var(--n-ink);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.tones input {
+  width: 100%;
+  height: 20px;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+  appearance: none;
+}
+.tones input:focus {
+  outline: none;
+}
+.tones input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--n-accent) var(--at), var(--n-line-strong) var(--at));
+}
+.tones input::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--n-accent);
+  box-shadow: 0 0 0 2px var(--n-surface);
+  appearance: none;
+  transition: box-shadow 0.14s var(--n-ease);
+}
+.tones input::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--n-accent) var(--at), var(--n-line-strong) var(--at));
+}
+.tones input::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--n-accent);
+  box-shadow: 0 0 0 2px var(--n-surface);
+}
+.tones input:hover::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 2px var(--n-surface),
+    0 0 0 5px var(--n-ring);
+}
+.tones input:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 2px var(--n-surface),
+    0 0 0 4px var(--n-accent);
+}
+.tones input:focus-visible::-moz-range-thumb {
+  box-shadow:
+    0 0 0 2px var(--n-surface),
+    0 0 0 4px var(--n-accent);
+}
+.label button {
+  color: var(--n-accent);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.label button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.label button:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--n-accent);
+  outline-offset: 2px;
+}
+
+/* ── What comes out ───────────────────────────────────────────────────────── */
+.answer {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--n-panel);
+}
+.bar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 4px 10px 4px 18px;
+}
+.bar h3 {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--n-ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bar h3[role='status'] {
+  color: var(--n-muted);
+  font-weight: 500;
+}
+.out {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 0 16px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.made {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.stale {
+  opacity: 0.5;
+  transition: opacity 0.16s var(--n-ease);
+}
+.empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+  color: var(--n-muted);
+  text-align: center;
+  text-wrap: balance;
+}
+.empty svg {
+  width: 26px;
+  height: 26px;
+  margin-bottom: 10px;
+  color: var(--n-faint);
+}
+.empty b {
+  color: var(--n-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.empty p {
+  max-width: 290px;
+  margin-top: 3px;
+}
+.reading {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  padding: 6px 4px;
+}
+.reading p {
+  margin-bottom: 4px;
+}
+.reading i {
+  display: block;
+  width: 90%;
+  height: 11px;
+  border-radius: 6px;
+  background: var(--n-press);
+  animation: breathe 1.4s ease-in-out infinite;
+}
+.reading i:nth-of-type(2) {
+  width: 76%;
+  animation-delay: 0.12s;
+}
+.reading i:nth-of-type(3) {
+  width: 52%;
+  animation-delay: 0.24s;
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+.error {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--n-danger-soft);
+  color: var(--n-danger);
+}
+.error > p {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The answer itself, on a white sheet */
+.sheet {
+  flex: 1 0 auto;
+  padding: 16px 20px 18px;
+  border-radius: 12px;
+  background: var(--n-surface);
+  box-shadow: 0 0 0 1px var(--n-line);
+  font-size: 15px;
+}
+.sheet > :last-child {
+  margin-bottom: 0;
+}
+.wide {
+  overflow-x: auto;
+}
+/* A text you can change, as high as what is in it: the hidden copy behind it sets the height */
+.edit {
+  display: grid;
+  padding: 0;
+}
+.edit::after,
+.edit textarea {
+  grid-area: 1 / 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 220px;
+  padding: 14px 18px;
+  font: inherit;
+  line-height: 1.6;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+.edit::after {
+  visibility: hidden;
+  content: attr(data-text) ' ';
+}
+.edit textarea {
+  display: block;
+  height: 100%;
+  overflow: hidden;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  box-shadow: none;
+  color: var(--n-ink);
+  outline: none;
+  resize: none;
+}
+.edit textarea:focus {
+  box-shadow: none;
+}
+.edit:focus-within {
+  box-shadow:
+    0 0 0 1px var(--n-accent),
+    0 0 0 4px rgba(44, 95, 67, 0.12);
+}
+/* More to know about the answer, folded away */
+.aside {
+  flex-shrink: 0;
+  border-radius: 12px;
+  background: var(--n-surface);
+  box-shadow: 0 0 0 1px var(--n-line);
+}
+.aside > summary {
+  padding: 11px 16px;
+  color: var(--n-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.aside > :not(summary) {
+  margin: 0;
+  padding: 0 18px 14px;
+  font-size: 14px;
+}
+
+.plain {
+  color: var(--n-text);
+  white-space: pre-wrap;
+}
+/* An answer inside a fold is on the fold's own sheet */
+.aside > .sheet {
+  box-shadow: none;
+}
+
+/* What is still weak about a text, with a button for each point */
+.check {
+  flex-shrink: 0;
+  padding: 0 4px;
+}
+.check header {
+  display: flex;
+  align-items: center;
+  gap: 2px 4px;
+  min-height: 34px;
+}
+.check header > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0 6px;
+  color: var(--n-text);
+  text-wrap: pretty;
+}
+.verdict {
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--n-warn-soft);
+  color: var(--n-warn);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.verdict[data-tone='green'] {
+  background: var(--n-active);
+  color: var(--n-active-ink);
+}
+.verdict[data-tone='red'] {
+  background: var(--n-danger-soft);
+  color: var(--n-danger);
+}
+.check ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.check li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 11px 0;
+  border-top: 1px solid var(--n-line);
+}
+.check li > div {
+  flex: 1;
+  min-width: 0;
+}
+.check q {
+  color: var(--n-ink);
+  font-weight: 550;
+  quotes: '“' '”';
+}
+.check li p {
+  margin: 2px 0;
+}
+.check li p b {
+  font-weight: 550;
+}
+.check small {
+  color: var(--n-muted);
+  font-size: 12.5px;
+}
+.fine {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 2px;
+  color: var(--n-active-ink);
+}
+.fine svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* A contract review: read top to bottom, then copy one of the replies */
+.review {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.review h4 {
+  color: var(--n-ink);
+  font-size: 13.5px;
+  font-weight: 620;
+}
+.review p {
+  margin: 0;
+  text-wrap: pretty;
+}
+.pair {
+  display: grid;
+  gap: 16px 24px;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+}
+.checkFirst {
+  padding: 9px 14px;
+  border-radius: 10px;
+  background: var(--n-warn-soft);
+}
+.checkFirst > summary,
+.checkFirst > summary:hover {
+  color: var(--n-warn);
+  font-size: 13px;
+  font-weight: 550;
+}
+.checkFirst > p {
+  margin-top: 4px;
+}
+.reply {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.review .quote {
+  margin-top: 2px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: var(--n-panel);
+  color: var(--n-ink);
+  white-space: pre-wrap;
+}
+
+/* ── A picture or a file to read ──────────────────────────────────────────── */
+.drop {
+  position: relative;
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 132px;
+  padding: 12px;
+  border: 1px dashed #aab6ac;
+  border-radius: 12px;
+  background: var(--n-panel);
+  color: var(--n-muted);
+  text-align: center;
+  transition:
+    border-color 0.14s var(--n-ease),
+    background-color 0.14s var(--n-ease);
+}
+.drop > svg {
+  width: 22px;
+  height: 22px;
+  margin-bottom: 4px;
+  color: var(--n-faint);
+}
+.drop b {
+  color: var(--n-ink);
+  font-weight: 550;
+}
+.drop > button {
+  margin-top: 8px;
+}
+.drop[data-over='true'] {
+  border-color: var(--n-accent);
+  background: var(--n-accent-soft);
+}
+.drop[data-full='true'] {
+  border-style: solid;
+  border-color: var(--n-line-strong);
+}
+.drop img {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 6px;
+  object-fit: contain;
+}
+.shot {
+  position: absolute;
+  inset: 8px;
+  display: grid;
+  place-items: center;
+}
+.drop .remove {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  margin: 0;
+  background: var(--n-surface);
+  box-shadow: 0 1px 4px rgba(20, 38, 27, 0.28);
+}
+.drop .remove:hover {
+  color: var(--n-danger);
+}
+.hint {
+  margin-top: 6px;
+  color: var(--n-warn);
+  font-size: 12.5px;
+}
+
+@container pane (max-width: 720px) {
+  .body {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .ask {
+    display: block;
+    flex: none;
+    border-right: 0;
+    border-bottom: 1px solid var(--n-line);
+  }
+  .fields {
+    overflow: visible;
+  }
+  .grow {
+    min-height: 190px;
+  }
+  /* The button stays in reach while the settings scroll by */
+  .go {
+    position: sticky;
+    z-index: 1;
+    bottom: 0;
+    background: var(--n-surface);
+  }
+  .answer {
+    flex: 1 0 auto;
+    min-height: 60%;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .out {
+    overflow: visible;
+  }
+  /* The verdict and its buttons on one line, what it found under them */
+  .check header {
+    flex-wrap: wrap;
+  }
+  .check header > p {
+    flex-basis: 100%;
+    margin: 0 2px 8px;
+    order: 1;
+  }
+  .verdict {
+    margin-right: auto;
+  }
+}
+@media (max-width: 600px) {
+  .frame > header p {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .label,
+  .more > summary {
+    font-size: 13.5px;
+  }
+  .grow textarea,
+  .fields input[type='text'],
+  .edit::after,
+  .edit textarea {
+    font-size: 16px;
+  }
+  .fields input[type='text'] {
+    height: 42px;
+  }
+  .go {
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  }
+  .go > button {
+    height: 46px;
+    font-size: 15px;
+  }
+  .bar {
+    min-height: 52px;
+  }
+  .bar > button {
+    height: 42px;
+    font-size: 14.5px;
+  }
+  .seg button,
+  .chips button {
+    height: 40px;
+    font-size: 14px;
+  }
+  .drop > button:not(.remove) {
+    height: 42px;
+    font-size: 14.5px;
+  }
+  .drop .remove {
+    width: 40px;
+    height: 40px;
+  }
+  .more > summary {
+    min-height: 40px;
+  }
+  .tones label {
+    height: 44px;
+    font-size: 14px;
+  }
+  .tones input {
+    height: 40px;
+  }
+  .label button,
+  .reply button,
+  .check button {
+    min-height: 40px;
+    font-size: 14px;
+  }
+  .error > button {
+    height: 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reading i {
+    animation: none;
+  }
+}

@@ -32,12 +32,12 @@ import OrgTasksView from './OrgTasksView';
 // the note editor and the Word and spreadsheet readers)
 const SourcingEventModal = dynamic(() => import('../Notes/SourcingEventModal'), {ssr: false});
 const SourcingListModal = dynamic(() => import('../Notes/SourcingListModal'), {ssr: false});
-const ExecutiveModal = dynamic(() => import('../Notes/ExecutiveModal'), {ssr: false});
+const ExecutiveModal = dynamic(() => import('../Notes/ai/ExecutiveEmail'), {ssr: false});
 const SimpleRewriteModal = dynamic(() => import('../Notes/SimpleRewriteModal'), {ssr: false});
 const SimpleRewriteOpenAIModal = dynamic(() => import('../Notes/SimpleRewriteOpenAIModal'), {ssr: false});
-const StandaloneRewriteModal = dynamic(() => import('../StandaloneRewriteModal'), {ssr: false});
-const ImageExtractionModal = dynamic(() => import('../Notes/ImageExtractionModal'), {ssr: false});
-const AssessmentModal = dynamic(() => import('../Notes/AssessmentModal'), {ssr: false});
+const StandaloneRewriteModal = dynamic(() => import('../Notes/ai/Rewrite'), {ssr: false});
+const ImageExtractionModal = dynamic(() => import('../Notes/ai/ImageToText'), {ssr: false});
+const AssessmentModal = dynamic(() => import('../Notes/ai/DocumentAssessment'), {ssr: false});
 const UnifiedAIChatModal = dynamic(() => import('../Notes/UnifiedAIChatModal'), {ssr: false});
 const TableAppModal = dynamic(() => import('../Notes/HighPerformanceTable/TableAppModal').then(m => m.TableAppModal), {ssr: false});
 const FlaggedItemsModal = dynamic(() => import('../Notes/FlaggedItemsModal'), {ssr: false});
