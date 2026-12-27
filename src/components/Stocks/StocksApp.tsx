@@ -3,7 +3,7 @@
 import {AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, BellRing, ChevronsUp, Download, Eye, EyeOff, GripVertical, Home, Pencil, Plus, RefreshCw, SlidersHorizontal, Trash2, X} from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {type ComponentProps, useCallback, useEffect, useMemo, useState} from 'react';
 
 import type {Closes, Currency, Position, Quote, Range, Txn} from '@/lib/stocks/calc';
 import {currencyOf, fxFactor, money, num, pct, portfolioHistory, position, RANGES, rangeStart, scalePosition, totals} from '@/lib/stocks/calc';
@@ -11,13 +11,21 @@ import type {FhRecommendation} from '@/lib/stocks/finnhub';
 import type {Alert, OverviewItem, PriceMode, RefreshResult} from '@/lib/stocks/store';
 
 import {AddStockSheet, TxnSheet} from './Forms';
-import type {ChartPoint} from './PriceChart';
+import type {ChartPoint, default as PriceChartComponent} from './PriceChart';
 import {buyShare, consensus, RatingMix} from './Ratings';
 import {SourceInfo, SourceSheet} from './SourceSheet';
 import {ago, api, card, Change, ghostBtn, Logo, primaryBtn, Segmented, shortDate, tone, useToast, useWide} from './ui';
 
 // The charting library is large and the charts start hidden: load it when one is shown
-const PriceChart = dynamic(() => import('./PriceChart'), {ssr: false});
+const LazyPriceChart = dynamic(() => import('./PriceChart'), {ssr: false});
+/** The chart, with its space kept while the charting library loads, so the page doesn't jump */
+function PriceChart(props: ComponentProps<typeof PriceChartComponent>) {
+  return (
+    <div style={{minHeight: props.height ?? 220}}>
+      <LazyPriceChart {...props} />
+    </div>
+  );
+}
 const AllocationPie = dynamic(() => import('./AllocationPie'), {ssr: false});
 
 interface Overview {

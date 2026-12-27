@@ -104,10 +104,11 @@ import {
   TONES,
   writeStorage,
 } from './shared';
+import TaskCategoryView from './TaskCategoryView';
 import TaskListView from './TaskListView';
 import type {MatrixQuadrant} from './TaskMatrixView';
 
-// Only the list view is needed to show the page; everything else loads when first opened
+// The page opens on Category (or List); everything else loads when first opened
 const AssignWorkWindow = dynamic(() => import('../../Notes/AssignWorkWindow'), {ssr: false});
 const CaptureModal = dynamic(() => import('../CaptureModal'), {ssr: false});
 const ConfettiBurst = dynamic(() => import('../ConfettiBurst'), {ssr: false});
@@ -119,7 +120,6 @@ const QuickCommandPalette = dynamic(() => import('./QuickCommandPalette'), {ssr:
 const ShortcutsModal = dynamic(() => import('./ShortcutsModal'), {ssr: false});
 const TaskBoardView = dynamic(() => import('./TaskBoardView'), {ssr: false});
 const TaskCalendarView = dynamic(() => import('./TaskCalendarView'), {ssr: false});
-const TaskCategoryView = dynamic(() => import('./TaskCategoryView'), {ssr: false});
 const TaskInsightsView = dynamic(() => import('./TaskInsightsView'), {ssr: false});
 const TaskMatrixView = dynamic(() => import('./TaskMatrixView'), {ssr: false});
 
