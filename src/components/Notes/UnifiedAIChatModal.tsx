@@ -1,6 +1,7 @@
 /* eslint-disable simple-import-sort/imports */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable @typescript-eslint/no-unused-vars */
+import {uploadChatFile} from '@/lib/chatUpload';
 import {
   Bot,
   ChevronDown,
@@ -368,8 +369,6 @@ const UnifiedAIChatModal: React.FC<UnifiedAIChatModalProps> = React.memo(
 
     // ========== Attachment Handling ==========
 
-    const PAR_URL_BASE =
-      'https://objectstorage.ca-toronto-1.oraclecloud.com/p/QLAWx8wCq1Wb3kBchcG9RCcy3TcngoiuartQbdYovOIXVvYxNVvBGtWE09o29MvG/n/yzo9jkinnwr6/b/bucket-20260103-1212/o/';
 
     // Compress and resize image for client-side sending
     const compressImage = useCallback((file: File): Promise<string> => {
@@ -413,34 +412,8 @@ const UnifiedAIChatModal: React.FC<UnifiedAIChatModalProps> = React.memo(
       });
     }, []);
 
-    // Upload file to Oracle Object Storage
-    const uploadToOracle = useCallback(async (file: File): Promise<string> => {
-      const objectName = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
-      const uploadUrl = `${PAR_URL_BASE}${objectName}`;
-
-      const response = await fetch(uploadUrl, {
-        method: 'PUT',
-        body: file,
-        headers: {
-          'Content-Type': file.type || 'application/octet-stream',
-        },
-      });
-
-      if (!response.ok) {
-        let errMsg = response.statusText;
-        try {
-          const errData = await response.json();
-          if (errData.error) errMsg = errData.error;
-        } catch (e) {
-          try {
-            const errText = await response.text();
-            if (errText) errMsg = errText;
-          } catch (e2) {}
-        }
-        throw new Error(`Oracle Upload Failed: ${errMsg}`);
-      }
-      return uploadUrl;
-    }, []);
+    // Store a file for the chat (the storage address comes from the server)
+    const uploadToOracle = useCallback((file: File): Promise<string> => uploadChatFile(file), []);
 
     // Handle file selection from input
     const handleFileSelect = useCallback(

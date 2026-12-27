@@ -1,15 +1,18 @@
 import type {NextApiRequest, NextApiResponse} from 'next';
 import {getServerSession} from 'next-auth/next';
 
+import {authOptions} from '@/lib/auth';
 import dbConnect from '@/lib/dbConnect';
 import Investment from '@/models/Investment';
-import {authOptions} from '@/lib/auth';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const session = await getServerSession(req, res, authOptions);
 
   if (!session || !session.user?.email) {
     return res.status(401).json({success: false, message: 'Unauthorized'});
+  }
+  if (!session.user.financeEnabled) {
+    return res.status(403).json({success: false, message: 'You do not have access to this feature.'});
   }
 
   if (req.method !== 'POST') {
@@ -50,7 +53,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (lot.quantity <= remainingSellQty) {
         // Sell entire lot
         remainingSellQty -= lot.quantity;
-        await Investment.findByIdAndDelete(lot._id);
+        await Investment.deleteOne({_id: lot._id, userEmail: session.user.email});
       } else {
         // Partial sell of this lot
         lot.quantity -= remainingSellQty;

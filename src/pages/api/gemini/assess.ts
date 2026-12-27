@@ -3,6 +3,7 @@ import {NextApiRequest, NextApiResponse} from 'next';
 import {getServerSession} from 'next-auth';
 
 import {authOptions} from '@/lib/auth';
+import {readableUrl} from '@/lib/chatFiles';
 
 // Config removed to enable default bodyParser (JSON)
 
@@ -32,14 +33,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const genAI = new GoogleGenerativeAI(apiKey);
     const model = genAI.getGenerativeModel({model: modelName});
 
-    let promptParts: any[] = [];
+    const promptParts: any[] = [];
     let textToAnalyze = '';
 
     // Case 1: PDF via Oracle URL
     if (fileType === 'pdf' && fileUrl) {
       try {
-        const fetchRes = await fetch(fileUrl);
-        if (!fetchRes.ok) throw new Error(`Failed to fetch PDF from ${fileUrl}`);
+        // Only this site's own chat files, never an arbitrary address
+        const source = readableUrl(fileUrl, session);
+        if (!source) return res.status(400).json({error: 'That file is not available.'});
+        const fetchRes = await fetch(source);
+        if (!fetchRes.ok) throw new Error('Failed to fetch the PDF');
         const arrayBuffer = await fetchRes.arrayBuffer();
         const base64Content = Buffer.from(arrayBuffer).toString('base64');
 

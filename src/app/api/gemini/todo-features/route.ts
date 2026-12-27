@@ -3,6 +3,7 @@ import {NextResponse} from 'next/server';
 import {getServerSession} from 'next-auth';
 
 import {authOptions} from '@/lib/auth';
+import {isGrantedAccount} from '@/lib/requireUser';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,6 +17,7 @@ export async function POST(req: Request) {
     if (!session || !session.user?.email) {
       return NextResponse.json({error: 'Unauthorized'}, {status: 401});
     }
+    if (!isGrantedAccount(session)) return NextResponse.json({success: false, error: 'AI features are not turned on for your account.'}, {status: 403});
 
     const {action, text, context} = await req.json();
     const model = genAI.getGenerativeModel({model: 'gemini-flash-latest'});

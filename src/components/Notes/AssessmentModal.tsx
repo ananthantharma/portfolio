@@ -1,4 +1,5 @@
 /* eslint-disable simple-import-sort/imports */
+import {uploadChatFile} from '@/lib/chatUpload';
 import {Dialog, Transition} from '@headlessui/react';
 import {ArrowPathIcon, CloudArrowUpIcon, DocumentTextIcon, XMarkIcon} from '@heroicons/react/24/outline';
 import React, {Fragment, useRef, useState} from 'react';
@@ -33,28 +34,14 @@ const AssessmentModal: React.FC<AssessmentModalProps> = ({isOpen, onClose}) => {
     setResult('');
 
     try {
-      let payload: any = {
+      const payload: any = {
         apiKey: 'GEMINI_SCOPED',
         model: useProModel ? 'gemini-pro-latest' : 'gemini-flash-latest',
       };
 
       // 1. PDF -> Upload to Oracle
       if (file.type === 'application/pdf') {
-        // Simple Oracle Upload Logic (Copied from ChatInterface)
-        const PAR_URL_BASE =
-          'https://objectstorage.ca-toronto-1.oraclecloud.com/p/QLAWx8wCq1Wb3kBchcG9RCcy3TcngoiuartQbdYovOIXVvYxNVvBGtWE09o29MvG/n/yzo9jkinnwr6/b/bucket-20260103-1212/o/';
-        const objectName = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
-        const uploadUrl = `${PAR_URL_BASE}${objectName}`;
-
-        const uploadRes = await fetch(uploadUrl, {
-          method: 'PUT',
-          body: file,
-          headers: {'Content-Type': file.type},
-        });
-
-        if (!uploadRes.ok) throw new Error('Failed to upload PDF to storage');
-
-        payload.fileUrl = uploadUrl;
+        payload.fileUrl = await uploadChatFile(file);
         payload.fileType = 'pdf';
       }
       // 2. DOCX -> Extract Text Client-Side
@@ -172,8 +159,8 @@ const AssessmentModal: React.FC<AssessmentModalProps> = ({isOpen, onClose}) => {
                     Document Assessment
                   </Dialog.Title>
                   <button
-                    onClick={handleClose}
-                    className="text-gray-400 hover:text-gray-500 rounded-full p-1 hover:bg-gray-100">
+                    className="text-gray-400 hover:text-gray-500 rounded-full p-1 hover:bg-gray-100"
+                    onClick={handleClose}>
                     <XMarkIcon className="h-6 w-6" />
                   </button>
                 </div>
@@ -202,10 +189,10 @@ const AssessmentModal: React.FC<AssessmentModalProps> = ({isOpen, onClose}) => {
                   <div className="flex items-center justify-end gap-2">
                     <label className="flex items-center gap-2 cursor-pointer text-sm text-gray-700 select-none">
                       <input
-                        type="checkbox"
                         checked={useProModel}
-                        onChange={e => setUseProModel(e.target.checked)}
                         className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                        onChange={e => setUseProModel(e.target.checked)}
+                        type="checkbox"
                       />
                       Use Pro Model (gemini-pro-latest) - Slower but more detailed
                     </label>

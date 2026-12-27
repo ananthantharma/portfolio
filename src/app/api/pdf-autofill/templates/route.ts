@@ -1,10 +1,13 @@
-export const dynamic = 'force-dynamic';
+import {NextResponse} from 'next/server';
 
 import {getDb} from '@/lib/neon';
-import {NextResponse} from 'next/server';
 import {requireUser} from '@/lib/requireUser';
 
+export const dynamic = 'force-dynamic';
+
+let tableReady = false;
 async function ensureTable() {
+  if (tableReady) return;
   const sql = getDb();
   await sql`
     CREATE TABLE IF NOT EXISTS pdf_templates (
@@ -19,6 +22,7 @@ async function ensureTable() {
       updated_at  TIMESTAMPTZ DEFAULT NOW()
     )
   `;
+  tableReady = true;
 }
 
 // GET — list all templates (omit pdfBase64 for speed)

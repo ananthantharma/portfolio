@@ -47,3 +47,11 @@ export async function requireApiUser(req: NextApiRequest, res: NextApiResponse, 
 /** Server-side Gemini key from the environment (several names are in use). */
 export const serverGeminiKey = () =>
   process.env.GEMINI_AUTOFILL_KEY || process.env.Gemini_Key || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
+
+/**
+ * Has this account been given access to anything? Anyone with a Google account
+ * can sign in, so a session alone must not unlock what costs money: AI on the
+ * site's own keys, or storage.
+ */
+export const isGrantedAccount = (session: Session) =>
+  !!(session.user?.isTrusted || session.user?.googleApiEnabled || session.user?.notesEnabled || session.user?.openAiApiEnabled);
