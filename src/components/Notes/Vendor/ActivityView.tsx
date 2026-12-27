@@ -1,142 +1,133 @@
-/* eslint-disable react-memo/require-usememo, react-memo/require-memo, react/jsx-sort-props */
 'use client';
-
+/* eslint-disable react-memo/require-memo, react-memo/require-usememo -- a plain list, drawn again when it changes */
 import {Activity, FileText, Flag, Gavel, ListTodo, NotebookPen, Siren} from 'lucide-react';
-import React, {useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useState} from 'react';
 
+import Segments from '../shell/Segments';
+import {timeAgo} from '../shell/time';
+import styles from './page.module.css';
+import {Bones, Failed} from './parts';
 import {ActivityItem, fetchActivity} from './vendorApi';
-import styles from './VendorPage.module.css';
 
-export const ACTIVITY_FILTERS = [
-  ['all', 'All'],
-  ['note', 'Notes'],
-  ['task', 'Tasks'],
-  ['document', 'Documents'],
-  ['decision', 'Decisions'],
-  ['attention', 'Attention'],
+const FILTERS = [
+  {id: 'all', label: 'All'},
+  {id: 'note', label: 'Notes'},
+  {id: 'task', label: 'Tasks'},
+  {id: 'document', label: 'Documents'},
+  {id: 'decision', label: 'Decisions'},
+  {id: 'attention', label: 'Attention'},
 ] as const;
+type Filter = (typeof FILTERS)[number]['id'];
 
-const ICONS: Record<ActivityItem['type'], typeof Activity> = {
-  note: NotebookPen,
-  task: ListTodo,
-  document: FileText,
-  decision: Gavel,
-  attention: Siren,
-  project: Flag,
-};
+const ICONS: Record<ActivityItem['type'], typeof Activity> = {attention: Siren, decision: Gavel, document: FileText, note: NotebookPen, project: Flag, task: ListTodo};
 
-export function ActivityIcon({type}: {type: ActivityItem['type']}) {
-  const Icon = ICONS[type] || Activity;
-  return (
-    <span className={styles.activityIcon} data-type={type}>
-      <Icon size={12} />
-    </span>
-  );
-}
-
+const dayOf = (iso: string) => new Date(iso).toDateString();
 function dayLabel(iso: string) {
-  const d = new Date(iso);
-  const today = new Date();
   const yesterday = new Date();
-  yesterday.setDate(today.getDate() - 1);
-  if (d.toDateString() === today.toDateString()) return 'Today';
-  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
-  return d.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'});
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (dayOf(iso) === new Date().toDateString()) return 'Today';
+  if (dayOf(iso) === yesterday.toDateString()) return 'Yesterday';
+  return new Date(iso).toLocaleDateString('en-US', {day: 'numeric', month: 'short', weekday: 'short', year: 'numeric'});
 }
-
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'});
 
-export function ActivityRow({item, onJump, showDate}: {item: ActivityItem; onJump?: (item: ActivityItem) => void; showDate?: boolean}) {
+/** One thing that happened. Where it can be opened, the line opens it. */
+export function ActivityRow({isUnderDay, item, onJump}: {isUnderDay?: boolean; item: ActivityItem; onJump?: (item: ActivityItem) => void}) {
+  const Icon = ICONS[item.type] || Activity;
   const content = (
     <>
-      <ActivityIcon type={item.type} />
-      <span className={styles.activityText}>
-        <span>{item.label}</span>
-        {item.title && <strong> — {item.title}</strong>}
+      <Icon />
+      <span className={styles.what}>
+        {item.label}
+        {item.title && (
+          <>
+            : <b>{item.title}</b>
+          </>
+        )}
       </span>
-      <time>{showDate ? `${dayLabel(item.createdAt)}, ${timeOf(item.createdAt)}` : timeOf(item.createdAt)}</time>
+      <time className={styles.side} dateTime={item.createdAt}>
+        {isUnderDay ? timeOf(item.createdAt) : timeAgo(item.createdAt)}
+      </time>
     </>
   );
-  return onJump && item.refId ? (
-    <button className={styles.activityRow} onClick={() => onJump(item)} type="button">
-      {content}
-    </button>
-  ) : (
-    <div className={styles.activityRow}>{content}</div>
+  return (
+    <li>
+      {onJump && item.refId ? (
+        <button className={styles.row} onClick={() => onJump(item)} type="button">
+          {content}
+        </button>
+      ) : (
+        <div className={styles.row}>{content}</div>
+      )}
+    </li>
   );
 }
 
-/** Full activity history with type filters, newest first, grouped by day. */
-export default function ActivityView({
-  sectionId,
-  refreshKey,
-  onJump,
-}: {
-  sectionId: string;
-  refreshKey: number;
+interface Props {
+  /** Vendors and people have no decisions */
+  hasDecisions?: boolean;
   onJump?: (item: ActivityItem) => void;
-}) {
-  const [filter, setFilter] = useState<string>('all');
-  const [items, setItems] = useState<ActivityItem[] | null>(null);
+  /** Changes when something happened */
+  refreshKey: number;
+  sectionId: string;
+}
+
+/** Everything that happened, newest first, under the day it happened. */
+export default function ActivityView({hasDecisions = false, onJump, refreshKey, sectionId}: Props) {
+  const [filter, setFilter] = useState<Filter>('all');
   const [limit, setLimit] = useState(60);
-  const [error, setError] = useState('');
+  const [list, setList] = useState<{error?: string; filter: Filter; items: ActivityItem[] | null}>({filter: 'all', items: null});
 
-  useEffect(() => {
-    let alive = true;
-    setError('');
-    fetchActivity(sectionId, {type: filter, limit})
-      .then(list => alive && setItems(list))
-      .catch(err => alive && setError(err.message));
+  const load = useCallback(() => {
+    let isCurrent = true;
+    fetchActivity(sectionId, {limit, type: filter}).then(
+      items => isCurrent && setList({filter, items}),
+      cause => isCurrent && setList(prev => ({...prev, error: cause instanceof Error ? cause.message : 'Check your connection.', filter})),
+    );
     return () => {
-      alive = false;
+      isCurrent = false;
     };
-  }, [sectionId, filter, limit, refreshKey]);
+  }, [filter, limit, sectionId]);
+  useEffect(load, [load, refreshKey]);
 
-  let lastDay = '';
+  const days: {items: ActivityItem[]; key: string}[] = [];
+  for (const item of list.items || []) {
+    const key = dayOf(item.createdAt);
+    if (days[days.length - 1]?.key === key) days[days.length - 1].items.push(item);
+    else days.push({items: [item], key});
+  }
+
   return (
-    <section aria-label="Activity" className={`${styles.card} ${styles.wide}`} id="project-activity">
-      <div className={styles.cardHead}>
-        <h2>
-          <Activity size={17} />
-          Activity
-        </h2>
-        <div className={styles.seg} role="group" aria-label="Filter activity">
-          {ACTIVITY_FILTERS.map(([key, label]) => (
-            <button aria-pressed={filter === key} key={key} onClick={() => setFilter(key)}>
-              {label}
-            </button>
-          ))}
-        </div>
+    <section aria-label="Activity" className={styles.part}>
+      <div className={styles.bar}>
+        <Segments className={styles.slide} label="Show" onChange={setFilter} options={FILTERS.filter(f => hasDecisions || f.id !== 'decision')} value={filter} />
       </div>
-      {error ? (
-        <p className={styles.error}>{error}</p>
-      ) : items === null ? (
-        <div className={styles.empty}>Loading activity…</div>
-      ) : !items.length ? (
-        <div className={styles.empty}>
-          {filter === 'all'
-            ? 'Activity shows up here automatically as notes, tasks, documents, decisions, and attention items change.'
-            : 'No activity of this kind yet.'}
-        </div>
+      {list.error ? (
+        <Failed onRetry={load}>What happened here couldn’t be loaded. {list.error}</Failed>
+      ) : !list.items ? (
+        <Bones label="Loading activity" lines={6} />
+      ) : !days.length ? (
+        <p className={styles.empty}>
+          {filter === 'all' ? 'What happens here is written down by itself: notes, tasks, documents and what needs attention.' : 'Nothing of this kind yet.'}
+        </p>
       ) : (
-        <div className={styles.activityList}>
-          {items.map(item => {
-            const day = dayLabel(item.createdAt);
-            const header = day !== lastDay;
-            lastDay = day;
-            return (
-              <React.Fragment key={item._id}>
-                {header && <div className={styles.activityDay}>{day}</div>}
-                <ActivityRow item={item} onJump={onJump} />
-              </React.Fragment>
-            );
-          })}
-          {items.length >= limit && (
-            <button className={styles.linkButton} onClick={() => setLimit(l => l + 100)} style={{margin: '10px auto 0'}}>
-              Show older activity
+        <>
+          {days.map(day => (
+            <React.Fragment key={day.key}>
+              <h3 className={styles.day}>{dayLabel(day.items[0].createdAt)}</h3>
+              <ul className={styles.rows}>
+                {day.items.map(item => (
+                  <ActivityRow isUnderDay item={item} key={item._id} onJump={onJump} />
+                ))}
+              </ul>
+            </React.Fragment>
+          ))}
+          {list.items.length >= limit && (
+            <button className={styles.link} onClick={() => setLimit(l => l + 100)} style={{marginTop: 10}} type="button">
+              Show older
             </button>
           )}
-        </div>
+        </>
       )}
     </section>
   );

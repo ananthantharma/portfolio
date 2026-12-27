@@ -1,0 +1,785 @@
+/* The editor of notes and tasks. Colours and the written text itself: src/globalStyles.scss */
+.editor {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--n-surface);
+  color: var(--n-text);
+  font-size: 13px;
+}
+
+/* ── Toolbar ──────────────────────────────────────────────────────────────── */
+.toolbarBox {
+  position: relative;
+  z-index: var(--z-sticky);
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--n-line);
+  background: var(--n-surface);
+  container: tools / inline-size;
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  height: 38px;
+  padding: 0 9px;
+}
+.tool {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 4px;
+  border-radius: 7px;
+  color: var(--n-muted);
+  font-size: 13px;
+  font-weight: 500;
+  transition:
+    background-color 0.12s var(--n-ease),
+    color 0.12s var(--n-ease);
+}
+.tool svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+.tool:hover {
+  background: var(--n-hover);
+  color: var(--n-ink);
+}
+.tool:active {
+  background: var(--n-press);
+}
+.tool[aria-pressed='true'],
+.tool[aria-expanded='true'] {
+  background: var(--n-active);
+  color: var(--n-active-ink);
+}
+.tool:disabled {
+  opacity: 0.4;
+  background: none;
+}
+.tool:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: -1px;
+}
+.tool .caret {
+  width: 10px;
+  height: 10px;
+  margin-right: -2px;
+  opacity: 0.75;
+  stroke-width: 2.6;
+}
+.styleTool {
+  justify-content: space-between;
+  width: 92px;
+  padding-left: 7px;
+}
+.fontTool {
+  justify-content: space-between;
+  width: 88px;
+  padding-left: 8px;
+}
+.styleTool span,
+.fontTool span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.size {
+  min-width: 18px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+/* A letter and a pen with the current colour under them */
+.ink svg:first-child {
+  height: 15px;
+  margin-bottom: 3px;
+}
+.ink i {
+  position: absolute;
+  bottom: 4px;
+  left: 6px;
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+}
+.divider {
+  flex-shrink: 0;
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background: var(--n-line-strong);
+}
+.gap {
+  flex: 1;
+}
+/* What leaves the row first is also in the “Aa” and “+” menus */
+.roomy {
+  display: none;
+}
+@container tools (min-width: 900px) {
+  .roomy {
+    display: inline-flex;
+  }
+}
+@container tools (max-width: 763px) {
+  .extra {
+    display: none;
+  }
+}
+@container tools (max-width: 699px) {
+  .more {
+    display: none;
+  }
+}
+/* Too narrow for the rest: everything is there again, and the row slides */
+@container tools (max-width: 639px) {
+  .toolbar {
+    padding-right: 18px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    mask-image: linear-gradient(to left, transparent, #000 18px);
+    scrollbar-width: none !important;
+  }
+  .gap {
+    display: none;
+  }
+  .extra,
+  .more {
+    display: inline-flex;
+  }
+}
+@media (pointer: coarse) {
+  .toolbar {
+    height: 46px;
+    padding: 0 18px 0 6px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    mask-image: linear-gradient(to left, transparent, #000 18px);
+    scrollbar-width: none !important;
+  }
+  .toolbar .extra,
+  .toolbar .more {
+    display: inline-flex;
+  }
+  .tool {
+    min-width: 40px;
+    height: 40px;
+  }
+  .tool svg {
+    width: 18px;
+    height: 18px;
+  }
+  .ink i {
+    bottom: 8px;
+    left: 9px;
+    width: 16px;
+  }
+}
+
+/* ── Panels that hang from the toolbar ────────────────────────────────────── */
+.panel {
+  padding: 10px;
+}
+.panel button:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: 1px;
+}
+.panel footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--n-line);
+}
+.panel footer label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--n-text);
+  cursor: pointer;
+}
+.panel footer input {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+.panel footer button {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 7px;
+  color: var(--n-text);
+  font-weight: 500;
+}
+.panel footer button:first-child {
+  margin-left: -4px;
+}
+.panel footer button:hover {
+  background: var(--n-hover);
+  color: var(--n-ink);
+}
+.panel footer small {
+  color: var(--n-faint);
+  font-size: 12px;
+}
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(6, 26px);
+  gap: 5px;
+}
+.swatches button {
+  height: 26px;
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1px rgba(20, 38, 27, 0.14);
+}
+.swatches button:hover {
+  box-shadow:
+    inset 0 0 0 1px rgba(20, 38, 27, 0.14),
+    0 0 0 2px var(--n-line-strong);
+}
+.swatches button[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px var(--n-surface),
+    0 0 0 4px var(--n-accent);
+}
+.tableSize {
+  display: grid;
+  grid-template-columns: repeat(8, 20px);
+}
+.tableSize button {
+  height: 20px;
+  padding: 1.5px;
+}
+.tableSize button::before {
+  content: '';
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--n-surface);
+  box-shadow: inset 0 0 0 1px var(--n-line-strong);
+}
+.tableSize button[data-on='true']::before {
+  background: var(--n-active);
+  box-shadow: inset 0 0 0 1px var(--n-accent);
+}
+.panel p {
+  margin-top: 8px;
+  color: var(--n-muted);
+  font-size: 12px;
+  text-align: center;
+}
+.sizes {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--n-muted);
+}
+.sizes span {
+  flex: 1;
+}
+.sizes output {
+  width: 30px;
+  color: var(--n-ink);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.sizes button,
+.toggles button {
+  height: 30px;
+  border-radius: 7px;
+  color: var(--n-text);
+  font-size: 15px;
+}
+.sizes button {
+  width: 30px;
+  background: var(--n-hover);
+}
+.sizes button:hover,
+.toggles button:hover {
+  background: var(--n-press);
+}
+.toggles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+  margin: 8px 0;
+}
+.toggles button {
+  display: grid;
+  background: var(--n-hover);
+  place-items: center;
+}
+.toggles button[aria-pressed='true'] {
+  background: var(--n-active);
+  color: var(--n-active-ink);
+}
+.toggles svg {
+  width: 16px;
+  height: 16px;
+}
+.fonts {
+  display: grid;
+  width: 200px;
+  margin: 0 -4px;
+}
+.fonts button {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 7px;
+  text-align: left;
+}
+.fonts button:hover {
+  background: var(--n-hover);
+}
+.fonts button[aria-pressed='true'] {
+  background: var(--n-active);
+  color: var(--n-active-ink);
+}
+.linkBox {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: min(380px, calc(100vw - 16px));
+  padding: 6px;
+}
+.linkBox input {
+  flex: 1;
+  min-width: 0;
+}
+.linkBox > :last-child {
+  margin-left: 2px;
+}
+
+/* ── Find and replace ─────────────────────────────────────────────────────── */
+.find {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 14px;
+  width: min(400px, calc(100% - 16px));
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--n-surface);
+  box-shadow: var(--n-shadow-pop);
+  animation: drop 0.16s var(--n-ease);
+}
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+.find > div {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.find > div + div {
+  gap: 6px;
+  margin-top: 6px;
+}
+.find > div + div input {
+  flex: 1;
+  min-width: 0;
+}
+.findField {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  margin-right: 3px;
+}
+.findField input {
+  padding-right: 64px;
+}
+.findField output {
+  position: absolute;
+  top: 0;
+  right: 10px;
+  color: var(--n-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 32px;
+  pointer-events: none;
+}
+@media (max-width: 600px) {
+  .find {
+    right: 8px;
+  }
+}
+
+/* ── The text ─────────────────────────────────────────────────────────────── */
+.scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.sheet {
+  position: relative;
+  min-height: 100%;
+  /* The sides belong to the text, so a click beside it lands in it */
+  --side-room: max(24px, calc(50% - 380px));
+  --top-room: 22px;
+}
+.sheet[data-width='full'] {
+  --side-room: clamp(20px, 4%, 56px);
+}
+.text {
+  min-height: 100%;
+  padding: var(--top-room) var(--side-room) 140px;
+  font-family: var(--font-notes, var(--font-outfit, Outfit), Inter, system-ui, sans-serif);
+}
+.hint {
+  position: absolute;
+  top: var(--top-room);
+  right: var(--side-room);
+  left: var(--side-room);
+  color: var(--n-faint);
+  font-family: var(--font-notes, var(--font-outfit, Outfit), Inter, system-ui, sans-serif);
+  font-size: 16px;
+  line-height: 1.65;
+  pointer-events: none;
+  user-select: none;
+}
+/* Like a sheet of paper on a desk */
+.scroll[data-width='page'] {
+  padding: 24px 16px;
+  background: var(--n-bg);
+}
+.sheet[data-width='page'] {
+  max-width: 816px;
+  min-height: 1056px;
+  margin: 0 auto;
+  border-radius: 3px;
+  background: var(--n-surface);
+  box-shadow:
+    0 1px 3px rgba(20, 38, 27, 0.1),
+    0 10px 30px -14px rgba(20, 38, 27, 0.24);
+  --side-room: 72px;
+  --top-room: 72px;
+}
+.sheet[data-width='page'] .text {
+  min-height: 1056px;
+}
+@media (max-width: 600px) {
+  .sheet,
+  .sheet[data-width] {
+    --side-room: 18px;
+    --top-room: 16px;
+  }
+  .scroll[data-width='page'] {
+    padding: 8px 6px;
+  }
+}
+
+/* ── Row under the text ───────────────────────────────────────────────────── */
+.foot {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  padding: 0 14px 0 10px;
+  border-top: 1px solid var(--n-line);
+  background: var(--n-surface);
+}
+.foot > :first-child:not(.count) {
+  flex: 1;
+  min-width: 0;
+}
+.count {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--n-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 600px) {
+  .count {
+    display: none;
+  }
+  .foot:not(:has(> :not(.count, [data-empty='true']))) {
+    display: none;
+  }
+}
+
+/* ── Small bars over chosen text and tables ───────────────────────────────── */
+.float {
+  position: fixed;
+  z-index: var(--z-menu);
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--n-surface);
+  box-shadow: var(--n-shadow-pop);
+  font-size: 13px;
+  animation: appear 0.12s ease-out;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.floatLabel {
+  padding: 0 2px 0 7px;
+  color: var(--n-faint);
+  font-size: 12px;
+}
+@media (max-width: 480px) {
+  .floatLabel {
+    display: none;
+  }
+}
+
+/* ── “/” menu ─────────────────────────────────────────────────────────────── */
+.slash {
+  position: relative;
+  z-index: var(--z-menu);
+  width: 248px;
+  max-height: 320px;
+  margin-top: 26px;
+  padding: 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 12px;
+  background: var(--n-surface);
+  color: var(--n-text);
+  box-shadow: var(--n-shadow-pop);
+  font-size: 13px;
+  scrollbar-width: thin;
+}
+.slash div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.slash div[aria-selected='true'] {
+  background: var(--n-active);
+  color: var(--n-active-ink);
+}
+.slash svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--n-faint);
+}
+.slash [aria-selected='true'] svg {
+  color: inherit;
+}
+.slash small {
+  flex: 1;
+  overflow: hidden;
+  color: var(--n-faint);
+  font-size: 12px;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Pictures in the text ─────────────────────────────────────────────────── */
+.picture {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  margin: 4px 0;
+  line-height: 0;
+  user-select: none;
+}
+.picture img {
+  display: block;
+  max-width: 100%;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.picture[data-picked='true'] img {
+  outline: 2px solid var(--n-accent);
+  outline-offset: 2px;
+}
+/* Narrower on a tiny picture, or it would cover it */
+.grip {
+  position: absolute;
+  top: 0;
+  right: calc(min(16px, 50%) / -2);
+  bottom: 0;
+  display: grid;
+  width: min(16px, 50%);
+  cursor: ew-resize;
+  opacity: 0;
+  place-items: center;
+  touch-action: none;
+  transition: opacity 0.14s var(--n-ease);
+}
+.grip::before {
+  content: '';
+  width: 6px;
+  height: min(44px, 50%);
+  border: 1.5px solid var(--n-surface);
+  border-radius: 4px;
+  background: var(--n-accent);
+}
+.picture:hover .grip,
+.picture[data-picked='true'] .grip {
+  opacity: 1;
+}
+
+/* ── Drawings in the text ─────────────────────────────────────────────────── */
+.drawing {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin: 10px 0;
+  font-size: 13px;
+  user-select: none;
+}
+.drawingArea {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--n-line);
+  border-radius: 10px;
+  background: #fff;
+  line-height: 0;
+}
+.drawing[data-open='true'] .drawingArea {
+  border-color: var(--n-accent);
+}
+.drawing canvas {
+  max-width: 100%;
+  cursor: pointer;
+}
+.drawing[data-open='true'] canvas {
+  cursor: crosshair;
+  touch-action: none;
+}
+.drawingGrip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 22px;
+  height: 22px;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.drawingGrip::before {
+  content: '';
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 9px;
+  height: 9px;
+  border: solid var(--n-accent);
+  border-width: 0 2px 2px 0;
+  border-radius: 0 0 4px;
+}
+.drawingTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px;
+  max-width: 100%;
+  margin-top: 6px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--n-surface);
+  box-shadow: var(--n-shadow-pop);
+}
+.dot {
+  display: grid;
+  width: 24px;
+  height: 28px;
+  border-radius: 7px;
+  color: var(--n-muted);
+  place-items: center;
+}
+.dot i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+.dot:hover {
+  background: var(--n-hover);
+}
+.dot[aria-pressed='true'] {
+  background: var(--n-active);
+  color: var(--n-active-ink);
+}
+@media (pointer: coarse) {
+  .dot {
+    width: 36px;
+    height: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .find,
+  .float {
+    animation: none;
+  }
+  .tool,
+  .grip {
+    transition: none;
+  }
+}
+
+/* ── Emoji ────────────────────────────────────────────────────────────────── */
+.emojiPicker {
+  width: 296px;
+}
+.emojiList {
+  height: 268px;
+  margin: 8px -4px -4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.emojiList section {
+  /* Drawn when scrolled into view */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 420px;
+}
+.emojiList h3 {
+  padding: 6px 4px 4px;
+  color: var(--n-faint);
+  font-size: 12px;
+  font-weight: 550;
+}
+.emojiList p {
+  padding: 24px 12px;
+  color: var(--n-muted);
+  text-align: center;
+}
+.emojis {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+}
+.emojis button {
+  height: 34px;
+  border-radius: 8px;
+  font-size: 20px;
+  line-height: 1;
+}
+.emojis button:hover {
+  background: var(--n-hover);
+}

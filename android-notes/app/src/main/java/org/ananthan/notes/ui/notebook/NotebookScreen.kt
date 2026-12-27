@@ -1,42 +1,36 @@
 package org.ananthan.notes.ui.notebook
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import org.ananthan.notes.ui.common.AddButton
 import org.ananthan.notes.ui.common.EmptyState
-import org.ananthan.notes.ui.common.GroupHeader
-import org.ananthan.notes.ui.common.PageCard
-import org.ananthan.notes.ui.common.PaintedRow
-import org.ananthan.notes.ui.common.RowGroup
-import org.ananthan.notes.ui.common.PaintedHeaderScreen
-import org.ananthan.notes.ui.common.RowPad
-import org.ananthan.notes.ui.common.ShimmerCard
-import org.ananthan.notes.ui.common.StatusChip
-import org.ananthan.notes.ui.common.full
+import org.ananthan.notes.ui.common.Frame
+import org.ananthan.notes.ui.common.FrameTop
+import org.ananthan.notes.ui.common.ListRow
+import org.ananthan.notes.ui.common.PageRow
+import org.ananthan.notes.ui.common.RowBones
+import org.ananthan.notes.ui.common.SectionLabel
+import org.ananthan.notes.ui.common.StatusStrip
+import org.ananthan.notes.ui.common.Tile
+import org.ananthan.notes.ui.common.iconFor
 import org.ananthan.notes.ui.common.parseHexColor
-import org.ananthan.notes.ui.common.wash
-
-@Composable
-fun NewPageButton(onClick: () -> Unit) = ExtendedFloatingActionButton(
-    onClick = onClick,
-    containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
-    shape = RoundedCornerShape(50),
-    icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("New page") },
-)
 
 @Composable
 fun NotebookScreen(
@@ -47,32 +41,42 @@ fun NotebookScreen(
     onOpenPage: (String) -> Unit,
     onNewPage: () -> Unit,
 ) {
-    val id = ui.notebook?.id ?: "notebook"
-    val tint = wash(parseHexColor(ui.notebook?.color), id)
-    val kind = ui.notebook?.kind?.takeIf { it != "standard" }?.let { "$it notebook" } ?: "Notebook"
-    PaintedHeaderScreen(ui.notebook?.name ?: "Notebook", id, tint, onBack, ui.refreshing, onRefresh, subtitle = kind,
-        floating = { NewPageButton(onNewPage) }) {
-        if (ui.offline) full { Box(RowPad.padding(top = 12.dp)) { StatusChip(Icons.Outlined.CloudOff, "Offline — showing what's saved on this phone") } }
-        if (!ui.loaded && ui.sections.isEmpty() && ui.pages.isEmpty()) {
-            repeat(3) { full { Box(RowPad) { ShimmerCard() } } }
-            return@PaintedHeaderScreen
-        }
+    val nb = ui.notebook
+    val color = parseHexColor(nb?.color)
+    val line = listOfNotNull(
+        nb?.kind?.takeIf { it != "standard" }?.let { "${it.replaceFirstChar { c -> c.uppercase() }} notebook" },
+        ui.sections.size.takeIf { it > 0 }?.let { if (it == 1) "1 section" else "$it sections" },
+        ui.pages.size.takeIf { it > 0 }?.let { if (it == 1) "1 page" else "$it pages" },
+    ).joinToString(" · ")
+    NotesList(nb?.name ?: "Notebook", line, lead = nb?.let { { Tile(it.name, size = 32.dp, color = color, icon = iconFor(it.icon)) } }, onBack, ui.refreshing, onRefresh, ui.offline, onNewPage) {
+        if (!ui.loaded && ui.sections.isEmpty() && ui.pages.isEmpty()) { item(key = "bones") { RowBones() }; return@NotesList }
+        // People, vendors and projects are kept as sections: they get a round tile or their own letters
+        val people = nb?.kind == "people"
         if (ui.sections.isNotEmpty()) {
-            full { GroupHeader("Sections", RowPad, description = sectionsLine(ui.sections.size)) }
-            full {
-                RowGroup(ui.sections, RowPad) { s ->
-                    PaintedRow(s.name, s.id, wash(parseHexColor(s.color) ?: parseHexColor(ui.notebook?.color), s.id), onClick = { onOpenSection(s.id) })
-                }
+            if (ui.pages.isNotEmpty()) item(key = "sections") { SectionLabel("Sections", count = ui.sections.size) }
+            items(ui.sections, key = { "s-${it.id}" }) { s ->
+                ListRow(s.name, lead = { Tile(s.name, color = parseHexColor(s.color) ?: color.takeIf { !people }, icon = iconFor(s.icon), round = people) }, onClick = { onOpenSection(s.id) },
+                    end = { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.outline) })
             }
         }
         if (ui.pages.isNotEmpty()) {
-            full { GroupHeader("Pages", RowPad, description = "Notes kept directly in this notebook.") }
-            ui.pages.forEach { p -> full(key = p.id) { Box(RowPad) { PageCard(p, onClick = { onOpenPage(p.id) }, accent = tint) } } }
+            if (ui.sections.isNotEmpty()) item(key = "pages") { SectionLabel("Pages", count = ui.pages.size) }
+            items(ui.pages, key = { "p-${it.id}" }) { p -> PageRow(p, { onOpenPage(p.id) }) }
         }
-        if (ui.loaded && ui.sections.isEmpty() && ui.pages.isEmpty()) {
-            full { EmptyState(Icons.Outlined.FolderOpen, "This notebook is empty", "Tap New page to write the first note.") }
-        }
+        if (ui.loaded && ui.sections.isEmpty() && ui.pages.isEmpty()) item(key = "empty") { EmptyState(Icons.Outlined.FolderOpen, "This notebook is empty", "Tap the green button to write the first note.") }
     }
 }
 
-private fun sectionsLine(n: Int) = if (n == 1) "One section." else "$n sections."
+/** A notebook, a section or a list of pages: its name at the top, rows under it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NotesList(title: String, line: String, lead: (@Composable () -> Unit)?, onBack: () -> Unit, refreshing: Boolean, onRefresh: () -> Unit, offline: Boolean, onNewPage: (() -> Unit)?, content: LazyListScope.() -> Unit) {
+    Frame(top = { FrameTop(title, line = AnnotatedString(line), onBack = onBack, lead = lead) }, floating = { if (onNewPage != null) AddButton(Icons.Outlined.Add, "New page", onNewPage) }) { bottom ->
+        PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = bottom + if (onNewPage == null) 16.dp else 84.dp)) {
+                if (offline) item(key = "offline") { StatusStrip(Icons.Outlined.CloudOff, "Offline — showing what's saved on this phone") }
+                content()
+            }
+        }
+    }
+}

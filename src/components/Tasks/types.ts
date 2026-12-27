@@ -1,6 +1,8 @@
 // Client-side types + helpers for Ananthan's Tasks app (/tasks).
 // Mirrors the ToDo mongoose model without importing mongoose into the client.
 
+import {dayText, weekday} from '../Notes/shell/time';
+
 export interface Subtask {
   _id?: string;
   title: string;
@@ -44,6 +46,8 @@ export interface Task {
   vendorSectionId?: TaskVendor | string | null;
   /** More vendors, projects or people it's linked to; vendorSectionId is the main one (it groups the task) */
   alsoLinkedTo?: (TaskVendor | string)[] | null;
+  /** The note's tab it was made from */
+  tabId?: string;
   tabName?: string;
   order?: number;
   aiGenerated?: boolean;
@@ -69,6 +73,12 @@ export interface Task {
   completedAt?: string | null;
   createdAt: string;
   updatedAt: string;
+}
+/** Your tasks, and how many that were completed longer ago were left out */
+export interface TaskList {
+  doneWindowDays: number;
+  olderDoneCount: number;
+  tasks: Task[];
 }
 
 export interface TaskVendor {
@@ -202,6 +212,17 @@ export function startOfDay(d: Date): Date {
   return c;
 }
 
+/**
+ * A due date is a day. This site saves five in the afternoon of it. Older tasks from the phone app have midnight in
+ * London, which is the evening before in America: those are put at five on the day that was meant.
+ */
+export function withDay<T extends {dueDate?: string | null}>(task: T): T {
+  const at = new Date(task.dueDate || NaN);
+  // Five in the afternoon can be midnight in London too, on the west coast in summer
+  if (at.getTime() % 86_400_000 !== 0 || at.getHours() === 17) return task;
+  return {...task, dueDate: new Date(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate(), 17).toISOString()};
+}
+
 export function daysUntil(due: string | undefined): number | null {
   if (!due) return null;
   const today = startOfDay(new Date()).getTime();
@@ -238,8 +259,8 @@ export function formatDue(due: string | undefined): string {
   if (d === 1) return 'Tomorrow';
   if (d === -1) return 'Yesterday';
   if (d < 0) return `${-d}d overdue`;
-  if (d <= 7) return new Date(due).toLocaleDateString(undefined, {weekday: 'short'});
-  return new Date(due).toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
+  const date = new Date(due);
+  return d <= 7 ? weekday(date).slice(0, 3) : dayText(date);
 }
 
 export function formatMinutes(min: number | undefined): string {
@@ -357,32 +378,44 @@ export function parseQuickAdd(input: string): ParsedQuickAdd {
 }
 
 /**
- * The sidebar's quick add: understands "!high / !med / !low", "#tags", and a date at the very end
- * ("… tomorrow", "… fri", "… next week", "… in 3 days"). Words inside the title are left alone.
+ * One typed line: understands "!high / !med / !low", "#tags", and a date at the very end ("… tomorrow",
+ * "… fri", "… next week", "… in 3 days"). Words inside the title are left alone. `hasExtras`: also
+ * "@category" and "~30m", as in the Tasks view (beside a note, "@name" is just part of the title).
  */
-export function parseQuickLine(input: string): {title: string; priority: Task['priority']; dueDate: string | null; tags: string[]} {
-  let text = input.trim();
-  let dueDate: string | null = null;
-  const tail = text.match(/\s(today|tomorrow|tmr|next week|in \d+\s*d(?:ays?)?|in \d+\s*w(?:eeks?)?|sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?)$/i);
-  if (tail && tail.index) {
-    const parsed = parseQuickAdd(`x ${tail[1]}`);
-    if (parsed.dueDate) {
-      dueDate = parsed.dueDate;
-      text = text.slice(0, tail.index);
-    }
-  }
-  let priority: Task['priority'] = 'None';
-  const tags: string[] = [];
-  text = ` ${text}`
+export function parseQuickLine(input: string, hasExtras = false): ParsedQuickAdd {
+  const out: ParsedQuickAdd = {category: null, dueDate: null, estimatedTime: null, priority: 'None', tags: [], title: ''};
+  let text = ` ${input}`
     .replace(/\s!(high|hi|h|medium|med|m|low|lo|l)\b/i, (_, p: string) => {
-      priority = /^h/i.test(p) ? 'High' : /^m/i.test(p) ? 'Medium' : 'Low';
+      out.priority = /^h/i.test(p) ? 'High' : /^m/i.test(p) ? 'Medium' : 'Low';
       return ' ';
     })
     .replace(/\s#([\w-]+)/g, (_, tag: string) => {
-      tags.push(tag);
+      out.tags.push(tag);
       return ' ';
     });
-  return {title: text.replace(/\s+/g, ' ').trim(), priority, dueDate, tags};
+  if (hasExtras) {
+    text = text
+      .replace(/\s@([\w-]+)/, (_, name: string) => {
+        out.category = name;
+        return ' ';
+      })
+      .replace(/\s~(?:(\d+)h)?(?:(\d+)m)?\b/i, (all, hours: string, minutes: string) => {
+        out.estimatedTime = Number(hours || 0) * 60 + Number(minutes || 0) || null;
+        return out.estimatedTime ? ' ' : all;
+      });
+  }
+  text = text.trim();
+  // The date is looked for last, so it counts before "!high #tag" as well as after it
+  const tail = text.match(/(?:\s(?:due|by|on)){0,2}\s(today|tomorrow|tmr|next week|in \d+\s*d(?:ays?)?|in \d+\s*w(?:eeks?)?|sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?)$/i);
+  if (tail && tail.index) {
+    const parsed = parseQuickAdd(`x ${tail[1]}`);
+    if (parsed.dueDate) {
+      out.dueDate = parsed.dueDate;
+      text = text.slice(0, tail.index);
+    }
+  }
+  out.title = text.replace(/\s+/g, ' ').trim();
+  return out;
 }
 
 // ── Recurrence ────────────────────────────────────────────────────────────────

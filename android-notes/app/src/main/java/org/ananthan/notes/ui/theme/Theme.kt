@@ -1,94 +1,155 @@
 package org.ananthan.notes.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 
-/** Named colours of the calm "paper" look, for art and accents beyond Material roles. */
-object Paper {
-    val Cream = Color(0xFFF6EFE6)
-    val Terracotta = Color(0xFFC8664F)
-    val Coral = Color(0xFFE3876F)
-    val Sage = Color(0xFF7E9F92)
-    val Sand = Color(0xFFD5B483)
-    val Mist = Color(0xFF8FA9BE)
-    val Ink = Color(0xFF3F3A36)
-    val Stone = Color(0xFF8B827A)
-    /** Soft colours used for art when a notebook has no colour of its own. */
-    val washes = listOf(Color(0xFFD98C7A), Color(0xFF8FB3A8), Color(0xFF7E9DC0), Color(0xFFD7B27E), Color(0xFFB49AC4), Color(0xFF9DB48A))
-}
-
-/** Warm cream paper, white cards, terracotta accent. */
-val PaperLight = lightColorScheme(
-    primary = Color(0xFFB4533D),
+/** The website's notes page on a phone: white pages in a soft green frame, one deep green accent. */
+val LightColors = lightColorScheme(
+    primary = Color(0xFF2C5F43),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFF7DDD3),
-    onPrimaryContainer = Color(0xFF4A1C10),
-    secondary = Color(0xFF4F7568),
+    primaryContainer = Color(0xFFE1EBE3),
+    onPrimaryContainer = Color(0xFF1C4230),
+    secondary = Color(0xFF3D6650),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFDCE9E2),
-    onSecondaryContainer = Color(0xFF173329),
-    tertiary = Color(0xFF8A6A35),
+    secondaryContainer = Color(0xFFE8F1EA),
+    onSecondaryContainer = Color(0xFF1C4230),
+    tertiary = Color(0xFF8A5300),
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFF1E2C6),
-    onTertiaryContainer = Color(0xFF2E2108),
-    background = Paper.Cream,
-    onBackground = Color(0xFF2F2A26),
-    surface = Paper.Cream,
-    onSurface = Color(0xFF2F2A26),
-    surfaceVariant = Color(0xFFECE2D6),
-    onSurfaceVariant = Color(0xFF625951),
+    tertiaryContainer = Color(0xFFFDF2DC),
+    onTertiaryContainer = Color(0xFF6B4100),
+    background = Color(0xFFF3F6F3),
+    onBackground = Color(0xFF17201A),
+    surface = Color.White,
+    onSurface = Color(0xFF17201A),
+    surfaceVariant = Color(0xFFEFF3EF),
+    onSurfaceVariant = Color(0xFF505B53),
+    surfaceTint = Color.White,
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFFFFCF8),
-    surfaceContainer = Color(0xFFF1E9DE),
-    surfaceContainerHigh = Color(0xFFEDE4D8),
-    surfaceContainerHighest = Color(0xFFE6DCCE),
-    outline = Color(0xFF9C9188),
-    outlineVariant = Color(0xFFE3D9CD),
-    error = Color(0xFFB3261E),
-    errorContainer = Color(0xFFF9DEDA),
-    onErrorContainer = Color(0xFF410E0B),
+    surfaceContainerLow = Color(0xFFF7FAF7),
+    surfaceContainer = Color.White,
+    surfaceContainerHigh = Color.White,
+    surfaceContainerHighest = Color(0xFFE6ECE7),
+    outline = Color(0xFF5E6961),
+    outlineVariant = Color(0xFFE4E9E4),
+    error = Color(0xFFB42318),
+    onError = Color.White,
+    errorContainer = Color(0xFFFDECEB),
+    onErrorContainer = Color(0xFF8E1B12),
+    inverseSurface = Color(0xFF1C2620),
+    inverseOnSurface = Color(0xFFF1F5F2),
+    inversePrimary = Color(0xFF9FD3B3),
+    scrim = Color(0xFF0C140F),
 )
 
-/** Warm charcoal evening version. */
-val PaperDark = darkColorScheme(
-    primary = Color(0xFFEFA48F),
-    onPrimary = Color(0xFF4A1C10),
-    primaryContainer = Color(0xFF6E3324),
-    onPrimaryContainer = Color(0xFFFFDBD0),
-    secondary = Color(0xFFA6CBBC),
-    onSecondary = Color(0xFF12302A),
-    secondaryContainer = Color(0xFF2E4A40),
-    onSecondaryContainer = Color(0xFFDCE9E2),
-    tertiary = Color(0xFFE2C38D),
-    onTertiary = Color(0xFF3A2A0C),
-    tertiaryContainer = Color(0xFF574420),
-    onTertiaryContainer = Color(0xFFF1E2C6),
-    background = Color(0xFF1C1916),
-    onBackground = Color(0xFFEDE5DC),
-    surface = Color(0xFF1C1916),
-    onSurface = Color(0xFFEDE5DC),
-    surfaceVariant = Color(0xFF3A342E),
-    onSurfaceVariant = Color(0xFFCFC4B8),
-    surfaceContainerLowest = Color(0xFF26221E),
-    surfaceContainerLow = Color(0xFF29241F),
-    surfaceContainer = Color(0xFF2E2924),
-    surfaceContainerHigh = Color(0xFF38322C),
-    surfaceContainerHighest = Color(0xFF433C35),
-    outline = Color(0xFF9A8F85),
-    outlineVariant = Color(0xFF4A423B),
-    errorContainer = Color(0xFF8C1D18),
-    onErrorContainer = Color(0xFFF9DEDA),
+/** The same page at night: green-black, not grey. */
+val DarkColors = darkColorScheme(
+    primary = Color(0xFF93CDA8),
+    onPrimary = Color(0xFF0D2B1B),
+    primaryContainer = Color(0xFF24402F),
+    onPrimaryContainer = Color(0xFFD2EADB),
+    secondary = Color(0xFFA9C9B5),
+    onSecondary = Color(0xFF12291C),
+    secondaryContainer = Color(0xFF21342A),
+    onSecondaryContainer = Color(0xFFD2EADB),
+    tertiary = Color(0xFFE5B466),
+    onTertiary = Color(0xFF3A2600),
+    tertiaryContainer = Color(0xFF3D2F14),
+    onTertiaryContainer = Color(0xFFF6DDAF),
+    background = Color(0xFF0E1310),
+    onBackground = Color(0xFFE7EDE8),
+    surface = Color(0xFF151B17),
+    onSurface = Color(0xFFE7EDE8),
+    surfaceVariant = Color(0xFF1F2721),
+    onSurfaceVariant = Color(0xFFABB6AE),
+    surfaceTint = Color(0xFF151B17),
+    surfaceContainerLowest = Color(0xFF1A211C),
+    surfaceContainerLow = Color(0xFF1A211C),
+    surfaceContainer = Color(0xFF1F2721),
+    surfaceContainerHigh = Color(0xFF1F2721),
+    surfaceContainerHighest = Color(0xFF2C362F),
+    outline = Color(0xFF8F9C93),
+    outlineVariant = Color(0xFF28312B),
+    error = Color(0xFFF4A095),
+    onError = Color(0xFF4A0F08),
+    errorContainer = Color(0xFF452019),
+    onErrorContainer = Color(0xFFFAD5CF),
+    inverseSurface = Color(0xFFE7EDE8),
+    inverseOnSurface = Color(0xFF17201A),
+    inversePrimary = Color(0xFF2C5F43),
+    scrim = Color.Black,
+)
+
+/** Colours that mean something of their own, next to Material's roles. The website uses the same ones. */
+@Immutable
+class Tones(
+    /** Borders of fields, buttons and chips. */
+    val edge: Color,
+    /** Gains, paid, saved. */
+    val up: Color,
+    val upSoft: Color,
+    /** Pending, soon. */
+    val due: Color,
+    val dueSoft: Color,
+    val star: Color,
+    val high: Color,
+    val medium: Color,
+    val low: Color,
+    val info: Color,
+    val infoSoft: Color,
+)
+
+val LightTones = Tones(
+    edge = Color(0xFFD3DAD4),
+    up = Color(0xFF26734A), upSoft = Color(0xFFE4F2E9),
+    due = Color(0xFF8A5300), dueSoft = Color(0xFFFDF2DC),
+    star = Color(0xFFC27C0E),
+    high = Color(0xFFCF3A2C), medium = Color(0xFFB26F08), low = Color(0xFF356DBB),
+    info = Color(0xFF2458A6), infoSoft = Color(0xFFE9F0FB),
+)
+
+val DarkTones = Tones(
+    edge = Color(0xFF364039),
+    up = Color(0xFF8CCBA4), upSoft = Color(0xFF1F3A2A),
+    due = Color(0xFFE5B466), dueSoft = Color(0xFF3A2D14),
+    star = Color(0xFFE9B44C),
+    high = Color(0xFFF08A7D), medium = Color(0xFFE0A84E), low = Color(0xFF8DB7EE),
+    info = Color(0xFF9DBEF0), infoSoft = Color(0xFF1D2C44),
+)
+
+private val LocalTones = staticCompositionLocalOf { LightTones }
+private val LocalIsDark = staticCompositionLocalOf { false }
+
+val MaterialTheme.tones: Tones @Composable get() = LocalTones.current
+val MaterialTheme.isDark: Boolean @Composable get() = LocalIsDark.current
+
+val NotesShapes = Shapes(
+    extraSmall = RoundedCornerShape(12.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(22.dp),
 )
 
 /** The same palette on every phone (Android's wallpaper colours are not used). */
-fun paperScheme(dark: Boolean): ColorScheme = if (dark) PaperDark else PaperLight
+fun notesColors(dark: Boolean): ColorScheme = if (dark) DarkColors else LightColors
 
 @Composable
 fun NotesTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = paperScheme(dark), typography = NotesTypography, content = content)
+    val colors = notesColors(dark)
+    // The ink for words that don't stand on a Surface: without it they are black, also in the dark
+    CompositionLocalProvider(LocalTones provides if (dark) DarkTones else LightTones, LocalIsDark provides dark, LocalContentColor provides colors.onSurface) {
+        MaterialTheme(colorScheme = colors, typography = NotesTypography, shapes = NotesShapes, content = content)
+    }
 }

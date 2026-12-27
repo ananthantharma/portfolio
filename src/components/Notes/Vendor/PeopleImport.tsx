@@ -1,97 +1,105 @@
-/* eslint-disable react-memo/require-usememo, react-memo/require-memo, react/jsx-sort-props */
 'use client';
-
-import axios from 'axios';
+/* eslint-disable react-memo/require-memo, react-memo/require-usememo -- one line, and a short list in a window */
+import {UserPlus} from 'lucide-react';
 import React, {useState} from 'react';
 
+import {server} from '@/lib/notes/server';
 import {INoteSection} from '@/models/NoteSection';
 
-import {reloadStaffList, useStaffList} from '../../Tasks/TaskExtras';
-import p from './PersonPage.module.css';
+import {reloadStaffList, StaffMember, useStaffList} from '../../Tasks/TaskExtras';
+import {Face} from '../Contacts/parts';
+import ui from '../shell/ui.module.css';
+import FormWindow from './FormWindow';
+import styles from './page.module.css';
 
-/** On a People notebook: turn the people you've assigned work to into person pages, in one go. */
-export default function PeopleImport({categoryId, existingNames, onAdded}: {categoryId: string; existingNames: string[]; onAdded: (sections: INoteSection[]) => void}) {
-  const staff = useStaffList();
-  const [open, setOpen] = useState(false);
-  const [chosen, setChosen] = useState<Set<string> | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const taken = new Set(existingNames.map(n => n.trim().toLowerCase()));
-  const candidates = (staff || []).filter(s => !s.sectionId && !taken.has(s.name.trim().toLowerCase()));
-  if (!candidates.length) return null;
-  const selected = chosen || new Set(candidates.map(c => c._id));
-
-  if (!open) {
-    return (
-      <div className={p.importPanel}>
-        <h3>Bring in the people you assign work to</h3>
-        <p>
-          {candidates.length} {candidates.length === 1 ? 'person you’ve' : 'people you’ve'} assigned tasks to {candidates.length === 1 ? 'doesn’t' : 'don’t'} have a page yet. Their tasks
-          show up on their page once it’s added.
-        </p>
-        <div className={p.importActions}>
-          <button onClick={() => setOpen(true)} type="button">
-            Choose people
-          </button>
-        </div>
-      </div>
-    );
+const HIDDEN = 'PEOPLE_IMPORT_HIDDEN';
+const hiddenIds = (): string[] => {
+  try {
+    return JSON.parse(localStorage.getItem(HIDDEN) || '[]');
+  } catch {
+    return [];
   }
+};
+const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
 
-  const add = async () => {
-    setSaving(true);
-    setError('');
+interface Props {
+  categoryId: string;
+  existingNames: string[];
+  onAdded: (sections: INoteSection[]) => void;
+}
+
+function Choose({categoryId, onAdded, onClose, who}: Omit<Props, 'existingNames'> & {onClose: () => void; who: StaffMember[]}) {
+  const [left, setLeft] = useState<Set<string>>(new Set());
+  const chosen = who.filter(person => !left.has(person._id));
+  const submit = async () => {
     const added: INoteSection[] = [];
     try {
-      for (const person of candidates.filter(c => selected.has(c._id))) {
-        const response = await axios.post('/api/notes/sections', {name: person.name.slice(0, 60), categoryId});
-        added.push(response.data.data);
-      }
-      setOpen(false);
-      setChosen(null);
+      for (const person of chosen) added.push(await server.post<INoteSection>('/api/notes/sections', {categoryId, name: person.name.slice(0, 60)}));
     } catch {
-      setError('Some people couldn’t be added. Try again.');
+      throw new Error(added.length ? 'Some of them couldn’t be added. Try again.' : 'They couldn’t be added. Try again.');
     } finally {
-      // The staff list links each new page to the person (by name), so their tasks follow
+      // The list of people links each new page to its person by name, so their tasks follow
       if (added.length) {
         onAdded(added);
         await reloadStaffList();
       }
-      setSaving(false);
     }
   };
-
   return (
-    <div className={p.importPanel}>
-      <h3>Add people you assign work to</h3>
-      <p>Each one gets a person page. Tasks already assigned to them appear there.</p>
-      <div className={p.importList}>
-        {candidates.map(c => (
-          <label className={p.importItem} key={c._id}>
-            <input
-              checked={selected.has(c._id)}
-              onChange={e => {
-                const next = new Set(selected);
-                if (e.target.checked) next.add(c._id);
-                else next.delete(c._id);
-                setChosen(next);
-              }}
-              type="checkbox"
-            />
-            {c.name}
-            {c.role && <small style={{color: '#8b9384'}}>{c.role}</small>}
-          </label>
+    <FormWindow isChanged={false} isDisabled={!chosen.length} onClose={onClose} onSubmit={submit} submitLabel={`Add ${people(chosen.length)}`} subtitle="Each gets a page. Tasks assigned to them show there." title="Add people" what="people" width="400px">
+      <ul className={styles.choices}>
+        {who.map(person => (
+          <li key={person._id}>
+            <label>
+              <input
+                checked={!left.has(person._id)}
+                onChange={e => {
+                  const next = new Set(left);
+                  if (e.target.checked) next.delete(person._id);
+                  else next.add(person._id);
+                  setLeft(next);
+                }}
+                type="checkbox"
+              />
+              <Face contact={{name: person.name}} size={26} />
+              <span>{person.name}</span>
+              {person.role && <small>{person.role}</small>}
+            </label>
+          </li>
         ))}
-      </div>
-      {error && <p style={{color: '#9a3e2c'}}>{error}</p>}
-      <div className={p.importActions}>
-        <button disabled={saving || !selected.size} onClick={() => void add()} type="button">
-          {saving ? 'Adding…' : `Add ${selected.size} ${selected.size === 1 ? 'person' : 'people'}`}
-        </button>
-        <button onClick={() => setOpen(false)} type="button">
-          Cancel
-        </button>
-      </div>
-    </div>
+      </ul>
+    </FormWindow>
+  );
+}
+
+/** On a People notebook: gives the people you assign work to a page of their own, in one go. */
+export default function PeopleImport({categoryId, existingNames, onAdded}: Props) {
+  const staff = useStaffList();
+  const [hidden, setHidden] = useState(hiddenIds);
+  const [isOpen, setIsOpen] = useState(false);
+  const taken = new Set(existingNames.map(name => name.trim().toLowerCase()));
+  const who = (staff || []).filter(person => !person.sectionId && !hidden.includes(person._id) && !taken.has(person.name.trim().toLowerCase()));
+  if (!who.length) return null;
+  const hide = () => {
+    const next = [...hidden, ...who.map(person => person._id)];
+    setHidden(next);
+    try {
+      localStorage.setItem(HIDDEN, JSON.stringify(next));
+    } catch {
+      // storage unavailable: it is back the next time
+    }
+  };
+  return (
+    <section aria-label="People without a page" className={styles.invite}>
+      <UserPlus />
+      <p>{who.length === 1 ? '1 person you assign work to doesn’t have a page yet' : `${who.length} people you assign work to don’t have a page yet`}</p>
+      <button className={ui.btn} onClick={hide} type="button">
+        Not now
+      </button>
+      <button className={`${ui.btn} ${ui.outline}`} onClick={() => setIsOpen(true)} type="button">
+        Choose people
+      </button>
+      {isOpen && <Choose categoryId={categoryId} onAdded={onAdded} onClose={() => setIsOpen(false)} who={who} />}
+    </section>
   );
 }

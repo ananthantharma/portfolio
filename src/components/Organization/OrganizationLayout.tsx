@@ -24,6 +24,7 @@ import {useSession} from 'next-auth/react';
 import React, {useCallback,useEffect, useState} from 'react';
 
 import {BadgeSettingsProvider} from '../Notes/BadgeSettingsContext';
+import {Feedback} from '../Notes/shell/feedback';
 // Reusing modlas from Notes
 import UserProfileMenu from '../UserProfileMenu';
 import OrgTasksView from './OrgTasksView';
@@ -32,26 +33,26 @@ import OrgTasksView from './OrgTasksView';
 // the note editor and the Word and spreadsheet readers)
 const SourcingEventModal = dynamic(() => import('../Notes/SourcingEventModal'), {ssr: false});
 const SourcingListModal = dynamic(() => import('../Notes/SourcingListModal'), {ssr: false});
-const ExecutiveModal = dynamic(() => import('../Notes/ExecutiveModal'), {ssr: false});
+const ExecutiveModal = dynamic(() => import('../Notes/ai/ExecutiveEmail'), {ssr: false});
 const SimpleRewriteModal = dynamic(() => import('../Notes/SimpleRewriteModal'), {ssr: false});
 const SimpleRewriteOpenAIModal = dynamic(() => import('../Notes/SimpleRewriteOpenAIModal'), {ssr: false});
-const StandaloneRewriteModal = dynamic(() => import('../StandaloneRewriteModal'), {ssr: false});
-const ImageExtractionModal = dynamic(() => import('../Notes/ImageExtractionModal'), {ssr: false});
-const AssessmentModal = dynamic(() => import('../Notes/AssessmentModal'), {ssr: false});
-const UnifiedAIChatModal = dynamic(() => import('../Notes/UnifiedAIChatModal'), {ssr: false});
+const StandaloneRewriteModal = dynamic(() => import('../Notes/ai/Rewrite'), {ssr: false});
+const ImageExtractionModal = dynamic(() => import('../Notes/ai/ImageToText'), {ssr: false});
+const AssessmentModal = dynamic(() => import('../Notes/ai/DocumentAssessment'), {ssr: false});
+const AssistantWindow = dynamic(() => import('../Notes/Assistant/AssistantWindow'), {ssr: false});
 const TableAppModal = dynamic(() => import('../Notes/HighPerformanceTable/TableAppModal').then(m => m.TableAppModal), {ssr: false});
-const FlaggedItemsModal = dynamic(() => import('../Notes/FlaggedItemsModal'), {ssr: false});
-const ToDoListModal = dynamic(() => import('../Notes/ToDoListModal'), {ssr: false});
+const MarkedWindow = dynamic(() => import('../Notes/Marked/MarkedWindow'), {ssr: false});
+const RemindersWindow = dynamic(() => import('../Notes/Reminders/RemindersWindow'), {ssr: false});
 const OrgDashboard = dynamic(() => import('./OrgDashboard'), {ssr: false});
 const OrgNotesView = dynamic(() => import('./OrgNotesView'), {ssr: false});
 const OrgContactsView = dynamic(() => import('./OrgContactsView'), {ssr: false});
 const OrgCalendarView = dynamic(() => import('./OrgCalendarView'), {ssr: false});
 const OrgFilesView = dynamic(() => import('./OrgFilesView'), {ssr: false});
 const OrgAISidebar = dynamic(() => import('./OrgAISidebar'), {ssr: false});
-const BadgeSettingsModal = dynamic(() => import('../Notes/BadgeSettingsModal').then(m => m.BadgeSettingsModal), {ssr: false});
+const BadgeSettingsWindow = dynamic(() => import('../Notes/Settings/BadgeSettingsWindow'), {ssr: false});
 const CommandPalette = dynamic(() => import('../Notes/CommandPalette'), {ssr: false});
-const ContactListModal = dynamic(() => import('../Notes/ContactListModal'), {ssr: false});
-const BookmarkListModal = dynamic(() => import('../Notes/BookmarkListModal'), {ssr: false});
+const ContactsWindow = dynamic(() => import('../Notes/Contacts/ContactsWindow'), {ssr: false});
+const BookmarksWindow = dynamic(() => import('../Notes/Bookmarks/BookmarksWindow'), {ssr: false});
 
 export type ViewType = 'dashboard' | 'notes' | 'contacts' | 'calendar' | 'files' | 'tasks';
 
@@ -702,20 +703,20 @@ export default function OrganizationLayout() {
             {currentView === 'files' && (
               <OrgFilesView categories={categories} currentPageId={selectedPageId} pages={pages} sections={sections} />
             )}
-            {currentView === 'tasks' && <OrgTasksView />}
+            {currentView === 'tasks' && <OrgTasksView onNavigate={handleJumpToTask} />}
           </main>
         </div>
 
         {/* Modals from Notes layout */}
-        <ToDoListModal
+        <RemindersWindow
           isDirectCreateOpen={isDirectTaskCreateOpen}
           isOpen={isToDoListOpen}
           onClose={() => setIsToDoListOpen(false)}
           onCloseDirectCreate={() => setIsDirectTaskCreateOpen(false)}
           onNavigate={task => (task ? handleJumpToTask(task) : undefined)}
         />
-        <ContactListModal isOpen={isContactListOpen} onClose={() => setIsContactListOpen(false)} />
-        <BookmarkListModal isOpen={isBookmarksOpen} onClose={() => setIsBookmarksOpen(false)} />
+        <ContactsWindow isOpen={isContactListOpen} onClose={() => setIsContactListOpen(false)} />
+        <BookmarksWindow isOpen={isBookmarksOpen} onClose={() => setIsBookmarksOpen(false)} />
 
         <SimpleRewriteModal isOpen={isSimpleRewriteOpen} onClose={() => setIsSimpleRewriteOpen(false)} />
         <SimpleRewriteOpenAIModal
@@ -726,27 +727,27 @@ export default function OrganizationLayout() {
         <ImageExtractionModal isOpen={isImageExtractOpen} onClose={() => setIsImageExtractOpen(false)} />
         <AssessmentModal isOpen={isAssessmentOpen} onClose={() => setIsAssessmentOpen(false)} />
 
-        <UnifiedAIChatModal
+        <AssistantWindow
           geminiApiKey={geminiApiKey}
           isOpen={isAIChatOpen}
           onClose={() => setIsAIChatOpen(false)}
           openaiApiKey={openaiApiKey}
         />
 
-        <FlaggedItemsModal
+        <MarkedWindow
           fetchItems={fetchFlaggedTasks}
           icon="flag"
           isOpen={isKeyTasksOpen}
           onClose={() => setIsKeyTasksOpen(false)}
-          onSelectTask={handleJumpToTask}
+          onSelect={handleJumpToTask}
           title="Key Tasks"
         />
-        <FlaggedItemsModal
+        <MarkedWindow
           fetchItems={fetchImportantTasks}
           icon="important"
           isOpen={isImportantOpen}
           onClose={() => setIsImportantOpen(false)}
-          onSelectTask={handleJumpToTask}
+          onSelect={handleJumpToTask}
           title="Important Items"
         />
 
@@ -770,7 +771,8 @@ export default function OrganizationLayout() {
         <SourcingListModal isOpen={isSourcingListOpen} onClose={() => setIsSourcingListOpen(false)} />
 
         <TableAppModal isOpen={isTableAppOpen} onClose={() => setIsTableAppOpen(false)} />
-        <BadgeSettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
+        <BadgeSettingsWindow isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
+        <Feedback />
 
         {/* AI Chat Sidebar */}
         <OrgAISidebar

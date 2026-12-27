@@ -69,17 +69,21 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const {summary, description, start, end} = body;
+    const {summary, description, location, start, end} = body;
 
     if (!summary || !start || !end) {
       return NextResponse.json({error: 'summary, start, and end are required'}, {status: 400});
     }
 
+    // A whole day is only a date, without a time
+    const moment = (at: {date?: string; dateTime?: string; timeZone?: string}) =>
+      at.date ? {date: at.date} : {dateTime: at.dateTime, timeZone: at.timeZone || 'UTC'};
     const eventBody = {
       summary,
       description: description || '',
-      start: {dateTime: start.dateTime, timeZone: start.timeZone || 'UTC'},
-      end: {dateTime: end.dateTime, timeZone: end.timeZone || 'UTC'},
+      ...(location ? {location} : {}),
+      start: moment(start),
+      end: moment(end),
     };
 
     const res = await fetch(CALENDAR_BASE, {

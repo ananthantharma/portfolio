@@ -1,5 +1,6 @@
 package org.ananthan.notes.data
 
+import kotlinx.coroutines.CompletableDeferred
 import org.ananthan.notes.api.ApiException
 import org.ananthan.notes.api.AuthExpiredException
 import org.ananthan.notes.api.DraftTask
@@ -18,6 +19,8 @@ class FakeFiles(private val tasks: FakeTasks) : FilesRemote {
     var offline = false
     var signedOut = false
     var driveOff = false
+    /** Set it to keep an upload waiting until it completes. */
+    var holdPiece: CompletableDeferred<Unit>? = null
     var captureReply = DraftTask("Captured")
     var captureFails: Exception? = null
     val captures = mutableListOf<Triple<String?, String?, String?>>()
@@ -46,6 +49,7 @@ class FakeFiles(private val tasks: FakeTasks) : FilesRemote {
 
     override suspend fun sendDrivePiece(uploadUrl: String, bytes: ByteArray, from: Long, total: Long): DriveFile? {
         gate()
+        holdPiece?.await()
         val (name, out) = open[uploadUrl]!!
         pieces += from to bytes.size
         out.write(bytes)

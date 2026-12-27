@@ -23,7 +23,50 @@ import {
 import Link from 'next/link';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 
-import {DEFAULT_MODEL, MODEL_OPTIONS, ModelOption, Provider, RiskBadge, useDropdown} from './ContractRedlineAnalyzer';
+import {DEFAULT_MODEL, MODEL_OPTIONS, ModelOption, Provider} from './ai/ask';
+
+const RiskBadge: React.FC<{level: string}> = ({level}) => {
+  // Normalize to title-case so we match regardless of AI casing (high / HIGH / High)
+  const normalized =
+    level.charAt(0).toUpperCase() + level.slice(1).toLowerCase();
+
+  const map: Record<string, {pill: string; dot: string}> = {
+    High: {
+      pill: 'bg-rose-100 text-rose-700 border-rose-200',
+      dot: 'bg-rose-500 shadow-[0_0_8px_2px_rgba(239,68,68,0.5)] animate-pulse',
+    },
+    Medium: {
+      pill: 'bg-amber-100 text-amber-700 border-amber-200',
+      dot: 'bg-amber-400 shadow-[0_0_8px_2px_rgba(251,191,36,0.5)]',
+    },
+    Low: {
+      pill: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+      dot: 'bg-emerald-400 shadow-[0_0_8px_2px_rgba(52,211,153,0.5)]',
+    },
+  };
+
+  const {pill, dot} = map[normalized] ?? map['Medium'];
+
+  return (
+    <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border font-bold text-[12px] ${pill}`}>
+      <span className={`inline-block w-2.5 h-2.5 rounded-full flex-shrink-0 ${dot}`} />
+      {normalized} Risk
+    </div>
+  );
+};
+
+function useDropdown() {
+  const [isOpen, setIsOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setIsOpen(false);
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
+  return {isOpen, setIsOpen, ref};
+}
 
 // ─── Risk tolerance (Input D) ────────────────────────────────────────────────
 
@@ -461,7 +504,7 @@ export default function ContractRedlineStudio() {
   const clauses = result?.redraft?.clauses || [];
 
   return (
-    <div className="h-full flex flex-col bg-slate-50/60">
+    <div className="h-full flex flex-col overflow-y-auto lg:overflow-visible bg-slate-50/60">
       {/* Header */}
       <div className="flex items-center justify-between gap-3 px-5 py-2.5 border-b border-slate-200 bg-white flex-shrink-0">
         <div className="flex items-center gap-3 min-w-0">
@@ -516,7 +559,7 @@ export default function ContractRedlineStudio() {
       </div>
 
       {/* Two panes: inputs on the left, results use the rest of the screen */}
-      <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
+      <div className="flex-1 lg:min-h-0 flex flex-col lg:flex-row">
         <aside className="lg:w-[400px] xl:w-[440px] 2xl:w-[500px] flex-shrink-0 flex flex-col border-b lg:border-b-0 lg:border-r border-slate-200 bg-white lg:min-h-0">
           <div className="flex-1 lg:overflow-y-auto p-4 flex flex-col gap-4">
             {/* A — screenshot */}

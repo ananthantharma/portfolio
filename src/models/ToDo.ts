@@ -1,5 +1,7 @@
 import mongoose, {Document, Model, Schema} from 'mongoose';
 
+import {dueForStore} from '@/lib/taskDay';
+
 import {INotePage} from './NotePage';
 
 export interface IToDo extends Document {
@@ -76,7 +78,7 @@ const ToDoSchema = new Schema<IToDo>(
       enum: ['High', 'Medium', 'Low', 'None'],
       default: 'None',
     },
-    dueDate: {type: Date, default: null},
+    dueDate: {type: Date, default: null, set: dueForStore},
     category: {type: String},
     notes: {type: String},
     isCompleted: {type: Boolean, default: false},
@@ -150,6 +152,9 @@ ToDoSchema.index({userEmail: 1, isCompleted: 1, sourcePageId: 1}); // active tod
 ToDoSchema.index({userEmail: 1, sourcePageId: 1});                  // todos lookup by page
 
 export default (mongoose.models.ToDo as Model<IToDo>) || mongoose.model<IToDo>('ToDo', ToDoSchema);
+
+// The note a task belongs to; someone else's drops out
+export const ownNote = (userEmail: string) => ({path: 'sourcePageId', select: 'title', match: {userEmail}});
 
 // Populates a task's vendors (the main one and any others) with just what the pills need; foreign sections drop out
 export const VENDOR_POPULATE = (userEmail: string) => [

@@ -1,0 +1,43 @@
+/* The colours (--n-…) and layers (--z-…) used here are in src/globalStyles.scss. */
+.notes-root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--n-bg);
+  color: var(--n-text);
+
+  /* Widths of the frame; the script in layout.tsx changes them to what this browser last used */
+  --side: 56px;
+  --list: 256px;
+  --tasks-usual: 340px;
+  --tasks: var(--tasks-usual);
+}
+@media (min-width: 1500px) {
+  .notes-root {
+    --side: 232px;
+  }
+}
+@media (max-width: 1439px) {
+  .notes-root {
+    --tasks-usual: 320px;
+  }
+}
+
+/* Thin, quiet scrollbars inside the notes page */
+.notes-root * {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(60, 80, 66, 0.24) transparent;
+}
+
+.notes-root ::selection {
+  background: #cfe3d4;
+}
+
+/* Phones and tablets zoom in on fields with small text; 16px keeps the page still. Titles are larger anyway. */
+@media (pointer: coarse) {
+  .notes-root input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([data-title]),
+  .notes-root textarea:not([data-title]),
+  .notes-root select {
+    font-size: 16px !important;
+  }
+}

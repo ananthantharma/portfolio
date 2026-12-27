@@ -1,0 +1,151 @@
+/* The AI assistant: its heading and the list of chats */
+.heading {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  min-width: 0;
+}
+.heading > span {
+  flex-shrink: 0;
+}
+/* The name of the chat starts where the chat does */
+.heading[data-rail='true'] > span {
+  min-width: 172px;
+}
+.heading b {
+  overflow: hidden;
+  color: var(--n-muted);
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.heading b svg {
+  display: inline;
+  width: 15px;
+  height: 15px;
+  margin-right: 7px;
+  vertical-align: -2.5px;
+}
+/* Only when it takes a while */
+.heading small {
+  flex-shrink: 0;
+  color: var(--n-faint);
+  font-size: 12.5px;
+  font-weight: 450;
+  letter-spacing: 0;
+  animation: late 0.16s ease-out 0.6s backwards;
+}
+@keyframes late {
+  from {
+    opacity: 0;
+  }
+}
+.toggle.toggle[aria-expanded='true'] {
+  background: none;
+  color: var(--n-muted);
+}
+.toggle.toggle:hover {
+  background: var(--n-hover);
+  color: var(--n-ink);
+}
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* ── The chats ────────────────────────────────────────────────────────────── */
+.rail.rail {
+  flex-basis: 224px;
+}
+.rail ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.find {
+  height: 30px;
+  margin-top: 8px;
+}
+.rail.rail li svg[role='img'] {
+  width: 13px;
+  height: 13px;
+}
+.mark {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  margin-right: 1px;
+  border-radius: 50%;
+  background: var(--n-accent);
+}
+.mark[data-kind='unsaved'] {
+  background: var(--n-star);
+}
+.mark[data-kind='busy'] {
+  animation: breathe 1.2s ease-in-out infinite;
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+/* "More" takes the place of the marks */
+@media (min-width: 761px) {
+  .rail li:hover > button:first-child,
+  .rail li:has(> button:last-child:focus-visible) > button:first-child {
+    padding-right: 30px;
+  }
+  .rail li:hover .mark,
+  .rail li:hover svg[role='img'] {
+    display: none;
+  }
+}
+.lines {
+  display: grid;
+  gap: 12px;
+  padding: 18px 8px;
+}
+.lines i {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--n-press);
+  animation: breathe 1.4s ease-in-out infinite;
+}
+.lines i:nth-child(2) {
+  width: 76%;
+}
+.lines i:nth-child(3) {
+  width: 54%;
+}
+.rail [role='alert'] button {
+  margin-top: 8px;
+}
+
+/* ── Phones ───────────────────────────────────────────────────────────────── */
+@media (max-width: 760px) {
+  .heading > span:not(:last-child) {
+    display: none;
+  }
+  .heading b {
+    color: var(--n-ink);
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .find.find {
+    height: 44px;
+  }
+  .find input {
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .heading small,
+  .mark,
+  .lines i {
+    animation: none !important;
+  }
+}

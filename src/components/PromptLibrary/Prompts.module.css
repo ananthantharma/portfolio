@@ -1,0 +1,487 @@
+/* The Prompt library: one slim line for each prompt, and a pane to read it, fill it in or change it */
+.window {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.new {
+  margin: 0 6px;
+}
+
+/* ── The list ─────────────────────────────────────────────────────────────── */
+.choose {
+  flex-shrink: 1;
+  min-width: 0;
+}
+.choose > span {
+  min-width: 0;
+  padding: 2px 1px 2px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.scroll.scroll {
+  padding: 0 10px 24px;
+  outline: none;
+}
+.scroll h4 {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  background: var(--n-surface);
+  color: var(--n-muted);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.scroll h4 svg {
+  width: 13px;
+  height: 13px;
+  color: var(--n-faint);
+}
+.scroll section + section {
+  margin-top: 8px;
+}
+.list li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 8px;
+  height: 36px;
+  padding: 0 12px 0 8px;
+  border-radius: 9px;
+  color: var(--n-muted);
+  cursor: default;
+}
+.line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.line > button {
+  flex: 0 1 auto;
+  max-width: 68%;
+  padding: 2px 1px 2px 0;
+  overflow: hidden;
+  color: var(--n-ink);
+  font-size: 13.5px;
+  font-weight: 550;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+}
+.line > button:focus-visible {
+  outline: none;
+}
+.list li:has(> .line > button:focus-visible) {
+  box-shadow: inset 0 0 0 2px var(--n-accent);
+}
+.line > svg {
+  flex-shrink: 0;
+  width: 13px;
+  height: 13px;
+  color: var(--n-faint);
+}
+.line > svg[data-star] {
+  fill: var(--n-star);
+  color: var(--n-star);
+}
+.about {
+  flex: 1;
+  min-width: 0;
+  padding: 0 1px 0 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.meta {
+  max-width: 128px;
+  padding-right: 1px;
+  overflow: hidden;
+  color: var(--n-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.list li:hover {
+  background: var(--n-panel);
+}
+.list li[data-on='true'] {
+  background: var(--n-active);
+}
+.list li[data-on='true'] .line > button,
+.list li[data-on='true'] .about,
+.list li[data-on='true'] .meta {
+  color: var(--n-active-ink);
+}
+.list mark {
+  border-radius: 3px;
+  background: #fbe7b2;
+  color: var(--n-ink);
+}
+/* They fade in over the end of the line */
+.acts {
+  --on: var(--n-panel);
+  position: absolute;
+  right: 4px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 1px;
+  min-width: 96px;
+  padding-left: 28px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, transparent, var(--on) 26px);
+  opacity: 0;
+  pointer-events: none;
+}
+.acts > * {
+  pointer-events: auto;
+}
+.list li[data-on='true'] .acts {
+  --on: var(--n-active);
+}
+.list li:hover .acts,
+.acts:focus-within {
+  opacity: 1;
+}
+/* Less room: the name says more than what it is about */
+@container main (max-width: 420px) {
+  .meta {
+    display: none;
+  }
+  .line > button {
+    max-width: 78%;
+  }
+}
+.more {
+  display: flex;
+  margin: 12px auto;
+}
+.loading {
+  display: grid;
+  gap: 6px;
+  padding: 4px 8px;
+}
+.loading i {
+  height: 30px;
+  border-radius: 9px;
+  background: var(--n-hover);
+  animation: wait 1.4s ease-in-out infinite;
+}
+.loading i:nth-child(even) {
+  animation-delay: 0.2s;
+}
+@keyframes wait {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* ── One prompt ───────────────────────────────────────────────────────────── */
+/* Prompts are read here, so it is wider than the panes of other windows */
+@media (min-width: 1101px) {
+  .pane.pane {
+    flex-basis: clamp(420px, 42%, 680px);
+  }
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  .pane.pane {
+    width: min(520px, 100%);
+  }
+}
+.category {
+  flex-shrink: 1;
+  min-width: 0;
+  margin-left: -12px;
+  padding: 0 9px 0 8px;
+  color: var(--n-muted);
+}
+.category > span {
+  min-width: 0;
+  padding: 2px 1px 2px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pane [data-what='pinned'][aria-pressed='true'] svg {
+  fill: currentColor;
+}
+.pane [data-what='favorite'][aria-pressed='true'] svg {
+  fill: var(--n-star);
+  color: var(--n-star);
+}
+.read {
+  flex: 1;
+  min-height: 0;
+  padding: 2px 18px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.read h3 {
+  color: var(--n-ink);
+  font-size: 17px;
+  font-weight: 620;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.description {
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.used {
+  margin-top: 3px;
+  color: var(--n-faint);
+  font-size: 12.5px;
+}
+.blanks {
+  margin-top: 14px;
+}
+.blanks h4 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 28px;
+  color: var(--n-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.blanks h4 button {
+  height: 26px;
+  margin-right: -8px;
+  padding: 0 8px;
+  color: var(--n-muted);
+}
+.blanks > div {
+  display: grid;
+  gap: 8px;
+}
+.blanks label {
+  display: grid;
+  grid-template-columns: minmax(64px, 104px) minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+}
+.blanks label > span {
+  padding-top: 7px;
+  color: var(--n-muted);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.blanks textarea {
+  display: block;
+  min-height: 34px;
+  max-height: 220px;
+  padding: 6px 10px;
+  resize: none;
+}
+.text {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--n-panel);
+  color: var(--n-ink);
+  font-size: 13.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.text mark {
+  border-radius: 4px;
+  background: var(--n-accent-soft);
+  color: var(--n-active-ink);
+  box-decoration-break: clone;
+  cursor: pointer;
+}
+.text mark[data-empty='true'] {
+  padding: 1px 3px;
+  background: var(--n-warn-soft);
+  color: var(--n-warn);
+}
+.nothing {
+  color: var(--n-muted);
+}
+.pane > footer small {
+  color: var(--n-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* It says "Copied" for a moment, and nothing beside it moves */
+.copy {
+  min-width: 122px;
+}
+
+/* ── The form ─────────────────────────────────────────────────────────────── */
+.hint {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--n-accent-soft);
+  color: var(--n-active-ink);
+  text-wrap: pretty;
+}
+.needed.needed {
+  color: var(--n-danger);
+}
+.pane [aria-invalid='true'] {
+  border-color: var(--n-danger);
+}
+.wrong {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--n-danger-soft);
+  color: var(--n-danger);
+  text-wrap: pretty;
+}
+.long.long {
+  display: flex;
+  flex: 1 0 220px;
+  flex-direction: column;
+}
+.long.long > span:first-child {
+  align-items: center;
+}
+.long button {
+  height: 26px;
+  margin: -4px -4px 0 0;
+  padding: 0 8px;
+  color: var(--n-muted);
+  font-size: 12.5px;
+}
+.long textarea {
+  flex: 1;
+  resize: none;
+}
+.found {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin-top: -6px;
+  color: var(--n-muted);
+  font-size: 12.5px;
+}
+.found mark {
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--n-accent-soft);
+  color: var(--n-active-ink);
+  overflow-wrap: anywhere;
+}
+.found small {
+  margin-left: auto;
+  color: var(--n-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Fingers and phones ───────────────────────────────────────────────────── */
+@media (pointer: coarse), (max-width: 760px) {
+  /* What it is about goes under the name, and copying is always one tap */
+  .list li {
+    grid-template-columns: 16px minmax(0, 1fr) 40px;
+    gap: 0 10px;
+    height: 56px;
+    padding-right: 4px;
+  }
+  .line {
+    flex-wrap: wrap;
+    gap: 0 6px;
+  }
+  .line > button {
+    max-width: calc(100% - 44px);
+    padding: 0 1px 0 0;
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  .about {
+    flex: 1 0 100%;
+    padding-left: 0;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .meta {
+    display: none;
+  }
+  .acts,
+  .list li[data-on='true'] .acts {
+    position: static;
+    min-width: 0;
+    padding: 0;
+    background: none;
+    opacity: 1;
+  }
+  .acts button {
+    width: 40px;
+    height: 40px;
+  }
+  .acts button + button {
+    display: none;
+  }
+  .blanks h4,
+  .blanks h4 button,
+  .long button,
+  .more {
+    height: 40px;
+  }
+  .text mark[data-empty='true'] {
+    padding: 3px 5px;
+  }
+}
+@media (max-width: 760px) {
+  /* Also with the keyboard in it: a phone zooms in on smaller letters */
+  .search.search input:focus {
+    font-size: 16px;
+  }
+  .new {
+    margin: 0 2px;
+  }
+  .scroll.scroll {
+    padding: 0 6px 32px;
+  }
+  .category {
+    margin-left: -8px;
+  }
+  .read {
+    padding: 4px 16px 24px;
+  }
+  .read h3 {
+    font-size: 19px;
+  }
+  .blanks label {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .blanks label > span {
+    padding-top: 4px;
+  }
+  .blanks textarea {
+    min-height: 42px;
+    padding: 8px 10px;
+    font-size: 16px;
+  }
+  .text {
+    font-size: 15px;
+  }
+  /* The number of characters makes room for the two buttons */
+  .pane:not(form) > footer small {
+    display: none;
+  }
+  .pane:not(form) > footer > button {
+    flex: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading i {
+    animation: none;
+  }
+}

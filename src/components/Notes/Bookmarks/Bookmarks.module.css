@@ -1,0 +1,818 @@
+/* The Bookmarks window: what is saved, in four layouts, and the pane to change one */
+.window {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.star {
+  color: var(--n-star);
+  fill: currentColor;
+}
+
+/* ── Above the list ───────────────────────────────────────────────────────── */
+.offer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 7px 7px 7px 12px;
+  border-radius: 10px;
+  background: var(--n-accent-soft);
+  color: var(--n-active-ink);
+}
+.offer > svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+.offer p {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.offer b {
+  font-weight: 600;
+}
+.quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.quick button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 176px;
+  height: 30px;
+  padding: 0 10px 0 7px;
+  border-radius: 8px;
+  background: var(--n-panel);
+  box-shadow: inset 0 0 0 1px var(--n-line);
+  color: var(--n-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  transition:
+    background-color 0.14s var(--n-ease),
+    box-shadow 0.14s var(--n-ease);
+}
+.quick button:hover {
+  background: var(--n-surface);
+  box-shadow: inset 0 0 0 1px var(--n-line-strong);
+}
+.quick span:not([style]) {
+  min-width: 0;
+  padding-right: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.loading {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(188px, 1fr));
+  gap: 12px;
+}
+.loading i {
+  height: 178px;
+  border-radius: 12px;
+  background: var(--n-hover);
+  animation: wait 1.4s ease-in-out infinite alternate;
+}
+@keyframes wait {
+  to {
+    opacity: 0.45;
+  }
+}
+
+/* ── One saved thing, the parts every layout shares ───────────────────────── */
+.items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.items > li {
+  position: relative;
+  cursor: pointer;
+  outline: none;
+}
+.items > li[data-saving='true'] {
+  cursor: default;
+}
+.title {
+  min-width: 0;
+  color: var(--n-ink);
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.35;
+  text-align: left;
+}
+.title:focus-visible,
+.page:focus-visible,
+.tags button:focus-visible,
+.quick button:focus-visible,
+.check:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: 1px;
+}
+.items time {
+  flex-shrink: 0;
+  color: var(--n-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.page {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  height: 22px;
+  padding: 0 7px 0 5px;
+  border-radius: 6px;
+  color: var(--n-text);
+  font-size: 12px;
+}
+button.page:hover {
+  background: var(--n-hover);
+  color: var(--n-ink);
+}
+.page > svg {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+}
+.page > svg[data-kind='project'] {
+  color: #6a51ad;
+}
+.page > svg[data-kind='vendor'] {
+  color: #2f6db0;
+}
+.page > svg[data-kind='person'] {
+  color: #1f7d70;
+}
+.page > span {
+  min-width: 0;
+  padding-right: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* What can be done with it, there when the mouse or the keyboard is on it */
+.tools {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  display: flex;
+  gap: 1px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--n-surface);
+  box-shadow: var(--n-shadow-sheet);
+  opacity: 0;
+  transition: opacity 0.12s var(--n-ease);
+}
+.items > li:hover > .tools,
+.items > li:focus-within > .tools {
+  opacity: 1;
+}
+.items > li[data-choosing='true'] > .tools {
+  display: none;
+}
+.check {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  opacity: 0;
+  place-items: center;
+}
+.check svg {
+  width: 19px;
+  height: 19px;
+  padding: 2px;
+  border: 1.5px solid var(--n-line-strong);
+  border-radius: 6px;
+  background: var(--n-surface);
+  color: transparent;
+  stroke-width: 3;
+}
+.check:hover svg {
+  border-color: var(--n-accent);
+}
+.items > li:hover > .check,
+.check:focus-visible,
+.items > li[data-choosing='true'] > .check {
+  opacity: 1;
+}
+.check[aria-checked='true'] svg {
+  border-color: var(--n-accent);
+  background: var(--n-accent);
+  color: #fff;
+}
+
+/* ── Cards ────────────────────────────────────────────────────────────────── */
+.items[data-layout='cards'] {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(188px, 1fr));
+  gap: 12px;
+}
+.cards,
+.moodboard {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--n-surface);
+  box-shadow: 0 0 0 1px var(--n-line);
+  transition: box-shadow 0.16s var(--n-ease);
+}
+.cards:hover,
+.moodboard:hover {
+  box-shadow:
+    0 0 0 1px var(--n-line-strong),
+    0 6px 18px -8px rgba(20, 38, 27, 0.24);
+}
+.cards[data-over='true'],
+.moodboard[data-over='true'],
+.cards[data-chosen='true'],
+.moodboard[data-chosen='true'] {
+  box-shadow: 0 0 0 2px var(--n-accent);
+}
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 8px 10px 9px;
+}
+.cards .title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.cards:hover a.title {
+  text-decoration: underline;
+  text-decoration-color: var(--n-line-strong);
+  text-underline-offset: 3px;
+}
+.text > p {
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--n-muted);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* One line of them: what doesn't fit is in the pane */
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  height: 20px;
+  margin-top: 3px;
+  overflow: hidden;
+}
+.tags > * {
+  max-width: 100%;
+  height: 20px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 5px;
+  color: var(--n-active-ink);
+  font-size: 12px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tags > .page {
+  color: var(--n-text);
+}
+.tags button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.text > footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 7px;
+  color: var(--n-faint);
+  font-size: 12px;
+}
+.text > footer > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cards > .star,
+.moodboard > .star {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 22px;
+  height: 22px;
+  padding: 4px;
+  border-radius: 7px;
+  background: var(--n-surface);
+  box-shadow: var(--n-shadow-sheet);
+}
+.cards:hover > .star,
+.cards:focus-within > .star,
+.moodboard:hover > .star,
+.moodboard:focus-within > .star {
+  visibility: hidden;
+}
+
+/* ── Moodboard: pictures in their own shape ───────────────────────────────── */
+.items[data-layout='moodboard'] {
+  columns: 196px;
+  column-gap: 12px;
+}
+.moodboard {
+  margin-bottom: 12px;
+  break-inside: avoid;
+}
+/* The whole picture is the button */
+.whole {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+}
+.whole:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: -3px;
+}
+.under {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 7px 10px;
+}
+.under .title {
+  flex: 1;
+  overflow: hidden;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── List and headlines: one line each ────────────────────────────────────── */
+.list,
+.headlines {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 10px 0 6px;
+  border-radius: 8px;
+}
+.headlines {
+  height: 30px;
+  padding-left: 8px;
+}
+.list:hover,
+.headlines:hover {
+  background: var(--n-hover);
+}
+.list[data-chosen='true'],
+.headlines[data-chosen='true'] {
+  background: var(--n-active);
+}
+.list[data-over='true'],
+.headlines[data-over='true'] {
+  background: var(--n-accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--n-accent);
+}
+.list .title,
+.headlines .title {
+  flex: 0 1 auto;
+  padding-right: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.list .star,
+.headlines .star {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  margin-left: -3px;
+}
+.list .iconBtn .star {
+  margin: 0;
+}
+.thumb,
+.mark {
+  display: grid;
+  flex-shrink: 0;
+  width: 48px;
+  height: 28px;
+  overflow: hidden;
+  border-radius: 6px;
+  place-items: center;
+}
+.mark {
+  width: 24px;
+  height: 24px;
+}
+/* The picture has no room for words: only the turning circle */
+/* On the page it is saved to there is no box to tick there, and it lines up with the headings */
+.list[data-on-page] > .thumb {
+  width: 32px;
+}
+.list[data-on-page] > span.thumb {
+  justify-items: start;
+}
+.thumb > [role='status'] {
+  gap: 0;
+  font-size: 0;
+}
+.source {
+  display: flex;
+  flex: 1;
+  gap: 10px;
+  min-width: 60px;
+  overflow: hidden;
+  color: var(--n-muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.headlines .source {
+  display: block;
+  color: var(--n-faint);
+  text-overflow: ellipsis;
+}
+.source > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--n-faint);
+  text-overflow: ellipsis;
+}
+.list > .page {
+  max-width: 150px;
+}
+.shelf {
+  display: flex;
+  flex: 0 0 116px;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--n-muted);
+  font-size: 12.5px;
+}
+.shelf i {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.shelf span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.list time,
+.headlines time {
+  width: 62px;
+  text-align: right;
+}
+.list > .tools,
+.headlines > .tools {
+  top: 5px;
+  right: 5px;
+}
+.headlines > .tools {
+  top: 1px;
+}
+/* Takes the place of the small picture */
+.list > .check {
+  top: 5px;
+  left: 15px;
+}
+.headlines > .check {
+  top: 0;
+  left: 5px;
+}
+.list:not([data-on-page]):hover > .thumb,
+.headlines:hover > .mark,
+.list[data-choosing='true'] > .thumb,
+.headlines[data-choosing='true'] > .mark {
+  opacity: 0.25;
+}
+@container main (max-width: 720px) {
+  .shelf,
+  .list:not([data-on-page]) .source > span {
+    display: none;
+  }
+}
+@container main (max-width: 520px) {
+  .headlines > .source,
+  .list > .page {
+    display: none;
+  }
+  .headlines .title {
+    flex: 1;
+  }
+  /* Two short lines: the name, and under it where it is from */
+  .list {
+    display: grid;
+    grid-template-columns: auto minmax(0, max-content) minmax(min-content, 1fr) auto;
+    column-gap: 9px;
+    height: 50px;
+  }
+  .list > .title.title {
+    grid-area: 1 / 2;
+    padding: 6px 1px 24px 0;
+    line-height: 20px;
+  }
+  .list > .star {
+    grid-area: 1 / 3;
+    align-self: start;
+    margin-top: 9px;
+  }
+  .list > .source {
+    grid-area: 1 / 2 / 2 / 4;
+    /* Its length must not take the room of the name */
+    contain: inline-size;
+    min-width: 0;
+    align-self: end;
+    margin-right: 71px;
+    padding-bottom: 6px;
+    line-height: 18px;
+    pointer-events: none;
+  }
+  .list:not([data-on-page]) .source > span {
+    display: block;
+  }
+  /* On the second line too, so the name has the first one to itself */
+  .list > time {
+    grid-area: 1 / 2 / 2 / 4;
+    place-self: end;
+    margin-left: -62px;
+    padding-bottom: 6px;
+    line-height: 18px;
+    pointer-events: none;
+  }
+}
+
+/* ── The pane ─────────────────────────────────────────────────────────────── */
+/* On its own in a window: the form is all there is */
+.alone {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+.alone > form {
+  position: static;
+  flex: 1 1 auto;
+  width: 100%;
+  border: 0;
+  box-shadow: none;
+  animation: none;
+}
+.preview {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-height: 230px;
+  overflow: hidden;
+  border-radius: 10px;
+}
+.preview:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: 2px;
+}
+.withButton {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.site {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+  margin-top: -6px;
+  color: var(--n-muted);
+  font-size: 12.5px;
+}
+.site > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.site .small {
+  flex-shrink: 0;
+  width: 60px;
+  margin-right: 6px;
+  border-radius: 6px;
+}
+.site button {
+  padding: 0 8px;
+  font-size: 12.5px;
+}
+.fileList {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.fileList > button {
+  align-self: flex-start;
+}
+.waiting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 4px 0 9px;
+  border-radius: 8px;
+  background: var(--n-hover);
+  font-size: 13px;
+}
+.waiting > svg {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  color: var(--n-muted);
+}
+.waiting > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.waiting > small {
+  padding-right: 5px;
+  color: var(--n-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.history {
+  color: var(--n-faint);
+  font-size: 12px;
+}
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ── By finger ────────────────────────────────────────────────────────────── */
+@media (pointer: coarse) {
+  .tools,
+  .items > li:hover > .tools {
+    opacity: 1;
+  }
+  .tools {
+    top: 4px;
+    right: 4px;
+    padding: 0;
+  }
+  .tools button {
+    width: 38px;
+    height: 38px;
+  }
+  .cards > .star,
+  .cards:hover > .star,
+  .cards:focus-within > .star,
+  .moodboard > .star,
+  .moodboard:hover > .star,
+  .moodboard:focus-within > .star {
+    right: auto;
+    left: 8px;
+    visibility: visible;
+  }
+  .items > li[data-choosing='true'] > .star {
+    display: none;
+  }
+  .check {
+    top: 3px;
+    left: 3px;
+    width: 40px;
+    height: 40px;
+  }
+  .check svg {
+    width: 23px;
+    height: 23px;
+    padding: 3px;
+  }
+  .cards .title {
+    font-size: 14px;
+  }
+  .under {
+    min-height: 40px;
+    padding: 0 10px;
+  }
+  .under .title {
+    line-height: 40px;
+  }
+  .list,
+  .headlines {
+    height: 50px;
+    padding-right: 46px;
+  }
+  .list .title,
+  .headlines .title {
+    font-size: 14.5px;
+    line-height: 50px;
+  }
+  .list > .tools,
+  .headlines > .tools {
+    top: 6px;
+    background: none;
+    box-shadow: none;
+  }
+  .list > .check {
+    top: 5px;
+    left: 10px;
+  }
+  .headlines > .check {
+    top: 5px;
+    left: 0;
+  }
+  .list:hover > .thumb,
+  .headlines:hover > .mark {
+    opacity: 1;
+  }
+  .quick {
+    flex-wrap: nowrap;
+    margin-right: -12px;
+    padding-right: 12px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .quick::-webkit-scrollbar {
+    display: none;
+  }
+  .quick button {
+    flex-shrink: 0;
+    height: 38px;
+    font-size: 13.5px;
+  }
+  .offer button {
+    height: 38px;
+  }
+}
+@media (max-width: 760px) {
+  .items[data-layout='cards'],
+  .loading {
+    grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+    gap: 10px;
+  }
+  .items[data-layout='moodboard'] {
+    columns: 156px;
+    column-gap: 10px;
+  }
+  .offer {
+    flex-wrap: wrap;
+  }
+  .offer p {
+    flex-basis: calc(100% - 40px);
+  }
+  .withButton a {
+    width: 40px;
+    height: 40px;
+  }
+  .site button,
+  .fileList > button {
+    height: 40px;
+  }
+  .waiting {
+    min-height: 44px;
+  }
+  .waiting button {
+    width: 40px;
+    height: 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading i {
+    animation: none;
+  }
+  .spin {
+    animation-duration: 3s;
+  }
+}

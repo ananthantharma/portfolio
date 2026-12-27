@@ -1,130 +1,142 @@
-/* eslint-disable react-memo/require-usememo, react-memo/require-memo, react/jsx-sort-props */
 'use client';
-
-import {Check, Pencil, StickyNote, X} from 'lucide-react';
+/* eslint-disable react-memo/require-memo, react-memo/require-usememo -- a text in place, drawn again only while it is written */
+import {Pencil, Plus} from 'lucide-react';
 import React, {useEffect, useRef, useState} from 'react';
 
-import styles from './VendorPage.module.css';
+import {openText, unsavedAt} from '../shell/inPlace';
+import {modKey} from '../shell/keys';
+import ui from '../shell/ui.module.css';
+import styles from './page.module.css';
 
 interface Props {
-  value: string;
-  onSave: (next: string) => Promise<void>;
-  addLabel: string;
-  placeholder: string;
-  maxLength: number;
-  // Long notes are clamped on the page until expanded
+  /** Offered while there is no text; left out, nothing is shown then */
+  addLabel?: string;
+  /** Longer texts are cut off here until asked for */
   clampLines?: number;
   editLabel?: string;
+  /** What it belongs to: nothing else on these pages has the same */
+  id: string;
+  /** Opened from somewhere else, like a button in the same line */
+  isWriting?: boolean;
+  label: string;
+  maxLength: number;
+  onSave: (next: string) => Promise<unknown>;
+  onWriting?: (is: boolean) => void;
+  placeholder: string;
+  value: string;
 }
 
-/** A note shown right on the page, editable in place (Ctrl+Enter saves, Esc cancels). */
-export default function InlineNote({value, onSave, addLabel, placeholder, maxLength, clampLines = 3, editLabel = 'Edit note'}: Props) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(value);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const [expanded, setExpanded] = useState(false);
-  const [overflows, setOverflows] = useState(false);
-  const textRef = useRef<HTMLParagraphElement>(null);
+/** A text on the page, written right there. Going somewhere else saves what was written. */
+export default function InlineNote({addLabel, clampLines = 3, editLabel = 'Edit note', id, isWriting: isOpened, label, maxLength, onSave, onWriting, placeholder, value}: Props) {
+  // It couldn't be saved the last time: then it is still open
+  const [left] = useState(() => unsavedAt(id));
+  const [isOwn, setIsOwn] = useState(!!left);
+  const isWriting = isOpened ?? isOwn;
+  const setIsWriting = onWriting || setIsOwn;
+  const [draft, setDraft] = useState(left?.text ?? value);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState(left?.error || '');
+  const [isLong, setIsLong] = useState(false);
+  const [isWhole, setIsWhole] = useState(false);
+  const text = useRef<HTMLParagraphElement>(null);
 
+  const how = useRef({label, send: onSave}).current;
+  how.label = label;
+  how.send = onSave;
+  const hand = useRef<ReturnType<typeof openText>>();
   useEffect(() => {
-    if (!editing) setDraft(value);
-  }, [value, editing]);
-
-  // Only offer "Show more" when the clamped text is actually cut off
+    const mine = openText(id, how);
+    hand.current = mine;
+    return mine.close;
+  }, [how, id]);
+  const write = (next: string) => {
+    setDraft(next);
+    hand.current?.write(next.trim() === value.trim() ? null : next.trim());
+  };
   useEffect(() => {
-    const el = textRef.current;
-    if (el && !expanded) setOverflows(el.scrollHeight > el.clientHeight + 1);
-  }, [value, expanded, editing]);
+    if (!isWriting) setDraft(value);
+  }, [isWriting, value]);
+  // Only offers more when something is really cut off
+  useEffect(() => {
+    const el = text.current;
+    if (el && !isWhole) setIsLong(el.scrollHeight > el.clientHeight + 1);
+  }, [isWhole, isWriting, value]);
 
-  const save = async () => {
-    const next = draft.trim();
-    if (next === value.trim()) {
-      setEditing(false);
-      return;
-    }
-    setSaving(true);
+  const leave = () => {
+    hand.current?.write(null);
+    setDraft(value);
     setError('');
-    try {
-      await onSave(next);
-      setEditing(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save the note.');
-    } finally {
-      setSaving(false);
-    }
+    setIsWriting(false);
+  };
+  const save = async () => {
+    if (!hand.current || draft.trim() === value.trim()) return leave();
+    setIsSaving(true);
+    setError('');
+    const problem = await hand.current.save();
+    setIsSaving(false);
+    setError(problem);
+    if (!problem) setIsWriting(false);
   };
 
-  if (editing) {
+  if (isWriting)
     return (
-      <div className={styles.inlineNoteEditor}>
+      <div className={styles.writing}>
         <textarea
-          aria-label={placeholder}
+          aria-label={label}
           autoFocus
-          disabled={saving}
+          className={ui.field}
+          disabled={isSaving}
           maxLength={maxLength}
-          onChange={e => setDraft(e.target.value)}
+          onChange={e => write(e.target.value)}
+          onFocus={e => e.currentTarget.setSelectionRange(draft.length, draft.length)}
           onKeyDown={e => {
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
               e.preventDefault();
-              save();
+              void save();
             }
-            if (e.key === 'Escape') {
-              setDraft(value);
-              setEditing(false);
-            }
+            if (e.key === 'Escape') leave();
           }}
           placeholder={placeholder}
-          rows={Math.min(8, Math.max(2, draft.split('\n').length + 1))}
+          rows={Math.min(10, Math.max(3, draft.split('\n').length + 1, Math.ceil(draft.length / 80) + 1))}
           value={draft}
         />
-        <div className={styles.inlineNoteActions}>
-          <span className={styles.muted}>Ctrl+Enter to save</span>
-          <button
-            className={styles.btn}
-            onClick={() => {
-              setDraft(value);
-              setEditing(false);
-            }}
-            type="button">
-            <X size={13} /> Cancel
+        <div>
+          <span>{modKey('Enter')} saves</span>
+          <button className={ui.btn} onClick={leave} type="button">
+            Cancel
           </button>
-          <button className={`${styles.btn} ${styles.primary}`} disabled={saving} onClick={save} type="button">
-            <Check size={13} /> {saving ? 'Saving…' : 'Save'}
+          <button className={`${ui.btn} ${ui.primary}`} disabled={isSaving} onClick={() => void save()} type="button">
+            {isSaving ? 'Saving…' : 'Save'}
           </button>
         </div>
-        {error && <p className={styles.error}>{error}</p>}
+        {error && (
+          <p className={styles.wrong} role="alert">
+            {error}
+          </p>
+        )}
       </div>
     );
-  }
-
-  if (!value.trim()) {
-    return (
-      <button className={styles.inlineNoteAdd} onClick={() => setEditing(true)} type="button">
-        <StickyNote size={12} /> {addLabel}
+  if (!value.trim())
+    return addLabel ? (
+      <button className={styles.link} onClick={() => setIsWriting(true)} type="button">
+        <Plus /> {addLabel}
       </button>
-    );
-  }
-
+    ) : null;
   return (
-    <div className={styles.inlineNote}>
-      <p
-        className={styles.inlineNoteText}
-        ref={textRef}
-        style={expanded ? undefined : {WebkitLineClamp: clampLines}}
-        data-clamped={!expanded}>
-        {value}
-      </p>
-      <div className={styles.inlineNoteActions}>
-        {(overflows || expanded) && (
-          <button className={styles.linkButton} onClick={() => setExpanded(v => !v)} type="button">
-            {expanded ? 'Show less' : 'Show more'}
+    <div className={styles.note}>
+      <div>
+        <p data-clamped={!isWhole} ref={text} style={isWhole ? undefined : {WebkitLineClamp: clampLines}}>
+          {value}
+        </p>
+        {(isLong || isWhole) && (
+          <button aria-expanded={isWhole} className={styles.link} onClick={() => setIsWhole(v => !v)} type="button">
+            {isWhole ? 'Show less' : 'Show more'}
           </button>
         )}
-        <button className={styles.linkButton} onClick={() => setEditing(true)} type="button">
-          <Pencil size={11} /> {editLabel}
-        </button>
       </div>
+      <button aria-label={editLabel} className={`${ui.iconBtn} ${ui.small}`} data-tip={editLabel} onClick={() => setIsWriting(true)} type="button">
+        <Pencil />
+      </button>
     </div>
   );
 }

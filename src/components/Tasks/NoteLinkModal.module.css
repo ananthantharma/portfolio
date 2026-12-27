@@ -1,0 +1,114 @@
+/* Choosing a note for a task, or starting one */
+.search {
+  position: relative;
+  flex-shrink: 0;
+  padding: 12px 14px 8px;
+}
+.search svg {
+  position: absolute;
+  top: 20px;
+  left: 24px;
+  width: 16px;
+  height: 16px;
+  color: var(--n-faint);
+  pointer-events: none;
+}
+.search input {
+  padding-left: 32px;
+}
+.list {
+  flex: 1;
+  min-height: 0;
+  padding: 0 8px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.list h3 {
+  padding: 6px 10px 4px;
+  color: var(--n-muted);
+  font-size: 12px;
+  font-weight: 550;
+}
+.list > p {
+  padding: 14px 10px;
+  color: var(--n-muted);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  text-align: left;
+}
+.row[aria-selected='true'] {
+  background: var(--n-hover);
+}
+.row:disabled {
+  opacity: 0.6;
+}
+.row > svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--n-faint);
+}
+.row > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--n-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row > small {
+  flex-shrink: 0;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--n-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.new {
+  flex-shrink: 0;
+  padding: 6px 8px;
+  border-top: 1px solid var(--n-line);
+}
+.new .row > svg,
+.new .row > span {
+  color: var(--n-accent);
+}
+.new .row > span {
+  font-weight: 500;
+}
+.error {
+  flex-shrink: 0;
+  margin: 0 14px 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--n-danger-soft);
+  color: var(--n-danger);
+}
+
+@media (pointer: coarse) {
+  .search input {
+    height: 42px;
+    font-size: 16px;
+  }
+  .search svg {
+    top: 25px;
+  }
+  .row {
+    min-height: 48px;
+    font-size: 15px;
+  }
+  .row > small {
+    font-size: 13px;
+  }
+  .new {
+    padding-bottom: calc(6px + env(safe-area-inset-bottom));
+  }
+}

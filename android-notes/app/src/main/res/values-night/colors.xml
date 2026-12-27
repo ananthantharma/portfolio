@@ -1,3 +1,4 @@
 <resources>
-    <color name="splash_bg">#121218</color>
+    <color name="window">#0E1310</color>
+    <color name="sign_field">#2C5F43</color>
 </resources>

@@ -64,7 +64,7 @@ export async function POST(req: Request) {
     const session: any = await getServerSession(authOptions);
     const drive = await getGoogleDrive(session);
     if (!drive) {
-      return NextResponse.json({error: 'Unauthorized'}, {status: 401});
+      return NextResponse.json({error: 'Google Drive isn’t connected. Sign out, then sign in with Google.'}, {status: 401});
     }
 
     // Determine content type to distinguish between JSON (initiate) and FormData (upload/chunk)

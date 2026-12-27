@@ -1,0 +1,319 @@
+/* A question on the right, and its answer over the whole width of the column */
+/* The line of buttons below an answer keeps the next question at a distance already */
+.turn {
+  padding-bottom: 6px;
+}
+/* These have no line of buttons below them */
+.turn[data-state='failed'],
+.turn[data-state='stopped'] {
+  padding-bottom: 32px;
+}
+.turn:last-child.turn {
+  padding-bottom: 0;
+}
+
+/* ── The question ─────────────────────────────────────────────────────────── */
+.question {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.bubble {
+  max-width: 86%;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: var(--n-accent-soft);
+  color: var(--n-ink);
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+.bubble p {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.bubble p[data-cut='true'] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 10;
+}
+.bubble button {
+  margin-top: 2px;
+  color: var(--n-accent);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.bubble button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.bubble button:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--n-accent);
+  outline-offset: 2px;
+}
+.lost {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--n-faint);
+  font-size: 12.5px;
+}
+.lost svg {
+  width: 14px;
+  height: 14px;
+}
+.files {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: 86%;
+}
+.picture {
+  height: 112px;
+  min-width: 64px;
+  max-width: 220px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--n-hover);
+  box-shadow: 0 0 0 1px var(--n-line);
+  cursor: zoom-in;
+}
+.picture img {
+  height: 100%;
+  object-fit: cover;
+}
+.picture:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: 2px;
+}
+.file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 10px 0 8px;
+  border-radius: 8px;
+  background: var(--n-surface);
+  box-shadow: inset 0 0 0 1px var(--n-line-strong);
+  color: var(--n-ink);
+}
+.file svg {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  color: var(--n-muted);
+}
+.file span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file small {
+  flex-shrink: 0;
+  color: var(--n-faint);
+  font-size: 12px;
+}
+
+/* ── The answer ───────────────────────────────────────────────────────────── */
+.answer.answer {
+  font-size: 15px;
+  line-height: 1.62;
+  transition: opacity 0.16s var(--n-ease);
+}
+.answer > :last-child {
+  margin-bottom: 0;
+}
+.answer h1,
+.answer h2 {
+  margin-top: 20px;
+  font-size: 17px;
+}
+.answer h3,
+.answer h4,
+.answer h5,
+.answer h6 {
+  margin-top: 16px;
+  font-size: 15.5px;
+}
+.answer > :is(h1, h2, h3, h4):first-child {
+  margin-top: 0;
+}
+.answer pre {
+  font-size: 13px;
+}
+/* A table that is wider than the column scrolls on its own */
+.answer table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.plain {
+  white-space: pre-wrap;
+}
+/* A new answer is on its way */
+.turn[data-state='busy'] .answer {
+  opacity: 0.5;
+}
+.tools {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  margin: 6px 0 0 -11px;
+  transition: opacity 0.14s var(--n-ease);
+}
+.tools button {
+  color: var(--n-muted);
+}
+.tools button:hover {
+  color: var(--n-ink);
+}
+.tools small {
+  margin-left: 8px;
+  overflow: hidden;
+  color: var(--n-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Only the latest can be asked again: what follows was said with the others in mind */
+.turn:not(:last-child) .again,
+.turn[data-state='busy'] .tools {
+  display: none;
+}
+@media (hover: hover) {
+  .turn:not(:last-child):not(:hover):not(:focus-within) .tools {
+    opacity: 0;
+  }
+}
+
+/* ── No answer (yet) ──────────────────────────────────────────────────────── */
+.busy {
+  display: grid;
+  gap: 13px;
+  padding-bottom: 8px;
+}
+.busy p {
+  color: var(--n-muted);
+}
+.busy p small {
+  margin-left: 6px;
+  color: var(--n-faint);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.busy i {
+  width: 92%;
+  height: 11px;
+  border-radius: 6px;
+  background: var(--n-press);
+  animation: breathe 1.4s ease-in-out infinite;
+}
+.busy i:nth-of-type(2) {
+  width: 78%;
+  animation-delay: 0.12s;
+}
+.busy i:nth-of-type(3) {
+  width: 54%;
+  animation-delay: 0.24s;
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+.failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 7px 8px 7px 14px;
+  border-radius: 10px;
+  background: var(--n-danger-soft);
+  color: var(--n-danger);
+}
+.failed p {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.failed button:last-child:not(:only-of-type) {
+  color: var(--n-danger);
+}
+.stopped {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--n-faint);
+}
+.stopped span {
+  margin-right: 6px;
+}
+
+/* ── Phones ───────────────────────────────────────────────────────────────── */
+@media (max-width: 760px) {
+  .bubble,
+  .files {
+    max-width: 92%;
+  }
+  .bubble {
+    font-size: 16px;
+  }
+  .bubble button {
+    min-height: 40px;
+    margin: 0 0 -8px;
+    font-size: 14px;
+  }
+  .answer.answer {
+    font-size: 16px;
+  }
+  .answer h1,
+  .answer h2 {
+    font-size: 18px;
+  }
+  .answer h3,
+  .answer h4,
+  .answer h5,
+  .answer h6 {
+    font-size: 16.5px;
+  }
+  .turn {
+    padding-bottom: 10px;
+  }
+  .turn[data-state='failed'],
+  .turn[data-state='stopped'] {
+    padding-bottom: 24px;
+  }
+  /* The reason takes the whole width, its buttons stand below it */
+  .failed {
+    padding: 10px 8px 8px 14px;
+  }
+  .failed p {
+    flex-basis: 100%;
+  }
+  .tools {
+    height: 40px;
+    margin-top: 2px;
+  }
+  .tools button,
+  .failed button,
+  .stopped button {
+    min-width: 40px;
+    height: 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .answer.answer,
+  .tools {
+    transition: none;
+  }
+  .busy i {
+    animation: none;
+  }
+}

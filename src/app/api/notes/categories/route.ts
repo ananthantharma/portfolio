@@ -3,6 +3,7 @@ import {NextResponse} from 'next/server';
 import {getServerSession} from 'next-auth';
 
 import dbConnect from '@/lib/dbConnect';
+import {listNotebooks} from '@/lib/notes/lists';
 import {DEFAULT_PEOPLE_NOTE_CLASSES, DEFAULT_PROJECT_NOTE_CLASSES, DEFAULT_VENDOR_NOTE_CLASSES} from '@/lib/vendor-constants';
 import NoteCategory from '@/models/NoteCategory';
 import {authOptions} from '@/lib/auth';
@@ -14,7 +15,7 @@ import NoteSection from '@/models/NoteSection';
 import {INoteSection} from '@/models/NoteSection';
 import ToDo from '@/models/ToDo';
 
-export async function GET() {
+export async function GET(request: Request) {
   const session = await getServerSession(authOptions);
   if (!session) {
     return NextResponse.json({error: 'Unauthorized'}, {status: 401});
@@ -24,6 +25,10 @@ export async function GET() {
   await dbConnect();
   try {
     const userEmail = session!.user!.email;
+    // The notes page gets its counts from /api/notes/stats, so it asks for the list alone
+    if (userEmail && new URL(request.url).searchParams.get('counts') === '0') {
+      return NextResponse.json({success: true, data: await listNotebooks(userEmail)});
+    }
     // Run all independent queries concurrently
     const [categories, sections, importantPages, flaggedPages, activeToDos] = await Promise.all([
       NoteCategory.find({userEmail}).sort({order: 1}),

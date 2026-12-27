@@ -1,346 +1,335 @@
-/* eslint-disable react-memo/require-memo, react-memo/require-usememo, react/jsx-sort-props */
 'use client';
-
-// Type-to-find pickers for a task: who it's assigned to (one person) and the vendors, projects or
-// people it's linked to (several, one of them the main link that groups the task).
-
+/* eslint-disable react-memo/require-memo, react-memo/require-usememo -- two fields of one form; their lists are drawn only while open */
 import {Check, ChevronDown, Pencil, Star, UserRound, X} from 'lucide-react';
-import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import React, {useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 
+import styles from './Pickers.module.css';
 import {assignable, initialsOf, linkIcon, useStaffList, useVendorOptions, VendorOption} from './TaskExtras';
 import {TaskAssignee, TaskVendor} from './types';
 
-type Item = {id: string; label: React.ReactNode; text: string; onPick: () => void; heading?: string};
+interface Item {
+  /** Starts a new part of the list */
+  heading?: string;
+  id: string;
+  label: React.ReactNode;
+  onPick: () => void;
+}
 
-const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
+const plain = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
 const matches = (query: string, ...fields: (string | undefined)[]) => {
-  const words = norm(query).split(/\s+/).filter(Boolean);
-  const hay = norm(fields.filter(Boolean).join(' '));
-  return words.every(w => hay.includes(w));
+  const text = plain(fields.filter(Boolean).join(' '));
+  return plain(query)
+    .split(/\s+/)
+    .every(word => text.includes(word));
 };
 
-/** The open list under a field: follows the field, flips up near the bottom of the screen, closes on outside clicks. */
-function Dropdown({anchor, items, active, setActive, footer, empty, onClose}: {anchor: HTMLElement | null; items: Item[]; active: number; setActive: (i: number) => void; footer?: React.ReactNode; empty: string; onClose: () => void}) {
-  const [pos, setPos] = useState<{left: number; width: number; top?: number; bottom?: number; max: number} | null>(null);
-  const list = useRef<HTMLDivElement>(null);
+/** The open list: it follows its field, opens upwards near the bottom of the screen, and closes on a press outside. */
+function Choices({active, anchor, empty, footer, id, items, onActive, onClose}: {active: number; anchor: React.RefObject<HTMLDivElement>; empty: string; footer?: React.ReactNode; id: string; items: Item[]; onActive: (i: number) => void; onClose: () => void}) {
+  const [place, setPlace] = useState<React.CSSProperties | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+
   useLayoutEffect(() => {
-    const place = () => {
-      if (!anchor) return;
-      const r = anchor.getBoundingClientRect();
-      const below = window.innerHeight - r.bottom - 8;
-      const above = r.top - 8;
-      const up = below < 220 && above > below;
-      setPos({left: r.left, width: Math.max(r.width, 240), max: Math.min(320, up ? above : below), ...(up ? {bottom: window.innerHeight - r.top + 4} : {top: r.bottom + 4})});
+    const field = anchor.current;
+    if (!field) return;
+    const follow = () => {
+      const {bottom, left, top, width: wide} = field.getBoundingClientRect();
+      // A phone's keyboard covers the end of the page
+      const view = window.visualViewport;
+      const below = (view ? view.offsetTop + view.height : window.innerHeight) - bottom - 8;
+      const above = top - 8;
+      const isUp = below < 220 && above > below;
+      const width = Math.min(Math.max(wide, 240), window.innerWidth - 16);
+      setPlace({
+        left: Math.max(8, Math.min(left, window.innerWidth - width - 8)),
+        maxHeight: Math.min(320, isUp ? above : below),
+        width,
+        ...(isUp ? {bottom: window.innerHeight - top + 4} : {top: bottom + 4}),
+      });
     };
-    place();
-    window.addEventListener('resize', place);
-    window.addEventListener('scroll', place, true);
+    follow();
+    // Links wrap onto more lines while the list is open
+    const observer = new ResizeObserver(follow);
+    observer.observe(field);
+    window.addEventListener('scroll', follow, true);
+    window.addEventListener('resize', follow);
+    window.visualViewport?.addEventListener('resize', follow);
     return () => {
-      window.removeEventListener('resize', place);
-      window.removeEventListener('scroll', place, true);
+      observer.disconnect();
+      window.removeEventListener('scroll', follow, true);
+      window.removeEventListener('resize', follow);
+      window.visualViewport?.removeEventListener('resize', follow);
     };
   }, [anchor]);
   useEffect(() => {
-    const away = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (!anchor?.contains(t) && !list.current?.contains(t)) onClose();
+    const away = (e: PointerEvent) => {
+      if (e.target instanceof Node && !anchor.current?.contains(e.target) && !box.current?.contains(e.target)) onClose();
     };
-    document.addEventListener('mousedown', away);
-    return () => document.removeEventListener('mousedown', away);
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
   }, [anchor, onClose]);
   useEffect(() => {
-    list.current?.querySelector(`[data-i="${active}"]`)?.scrollIntoView({block: 'nearest'});
+    box.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({block: 'nearest'});
   }, [active]);
-  if (!pos) return null;
+
+  if (!place) return null;
   return createPortal(
-    <div
-      className="fixed z-[400] flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-[13px] text-slate-700 shadow-[0_12px_32px_-8px_rgba(15,23,42,0.3)]"
-      onMouseDown={e => e.preventDefault()}
-      ref={list}
-      role="listbox"
-      style={{left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom, maxHeight: pos.max, fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'}}>
-      <div className="min-h-0 flex-1 overflow-y-auto p-1">
-        {!items.length && <p className="px-2.5 py-2 text-[12.5px] text-slate-400">{empty}</p>}
+    // The keyboard stays in the field while you choose
+    <div className={styles.list} onMouseDown={e => e.preventDefault()} ref={box} style={place}>
+      <div className={styles.options} id={id} role="listbox">
+        {!items.length && <p>{empty}</p>}
         {items.map((item, i) => (
           <React.Fragment key={item.id}>
-            {item.heading && <p className="px-2.5 pb-1 pt-2 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-slate-400">{item.heading}</p>}
-            <button
-              aria-selected={i === active}
-              className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left ${i === active ? 'bg-[#eef4e7] text-slate-900' : 'hover:bg-slate-50'}`}
-              data-i={i}
-              onClick={item.onPick}
-              onMouseEnter={() => setActive(i)}
-              role="option"
-              type="button">
+            {item.heading && <h4>{item.heading}</h4>}
+            <button aria-selected={i === active} className={styles.option} id={`${id}-${i}`} onClick={item.onPick} onPointerMove={() => i !== active && onActive(i)} role="option" tabIndex={-1} type="button">
               {item.label}
             </button>
           </React.Fragment>
         ))}
       </div>
-      {footer && <div className="border-t border-slate-100 p-1">{footer}</div>}
+      {footer && <div className={styles.foot}>{footer}</div>}
     </div>,
     document.body,
   );
 }
 
-/** Arrow keys, Enter and Escape for a field with a dropdown. */
-function useKeys(open: boolean, setOpen: (o: boolean) => void, items: Item[], active: number, setActive: (i: number) => void) {
-  return (e: React.KeyboardEvent) => {
+/** What both fields share: typing opens the list, the arrow keys move in it, Enter picks and Esc closes it. */
+function useChoices() {
+  const [isOpen, setIsOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+  const field = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const listId = useId();
+  const close = () => {
+    setIsOpen(false);
+    setQuery('');
+  };
+  useEffect(() => setActive(0), [isOpen, query]);
+
+  const onKeyDown = (e: React.KeyboardEvent, items: Item[]) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
-      if (!open) return setOpen(true);
-      if (!items.length) return;
-      setActive((active + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length);
-    } else if (e.key === 'Enter') {
-      if (!open || !items[active]) return;
+      if (!isOpen) setIsOpen(true);
+      else if (items.length) setActive((active + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length);
+    } else if (e.key === 'Enter' && isOpen && items[active] && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       items[active].onPick();
-    } else if (e.key === 'Escape' && open) {
-      // Closes the list, not the task
+    } else if (e.key === 'Escape' && isOpen) {
+      // Closes the list, not the window it is in
       e.preventDefault();
       e.stopPropagation();
-      setOpen(false);
-    }
+      close();
+    } else if (e.key === 'Tab') close();
   };
+  const inputProps = {
+    'aria-activedescendant': isOpen ? `${listId}-${active}` : undefined,
+    'aria-autocomplete': 'list' as const,
+    'aria-controls': listId,
+    'aria-expanded': isOpen,
+    autoComplete: 'off',
+    className: styles.input,
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+      setQuery(e.target.value);
+      setIsOpen(true);
+    },
+    onFocus: () => setIsOpen(true),
+    ref: input,
+    role: 'combobox',
+    value: query,
+  };
+  const arrow = (label: string) => (
+    <button
+      aria-label={isOpen ? 'Close the list' : label}
+      className={styles.arrow}
+      data-open={isOpen}
+      onClick={() => {
+        if (isOpen) close();
+        else if (document.activeElement === input.current) setIsOpen(true);
+        else input.current?.focus();
+      }}
+      onMouseDown={e => e.preventDefault()}
+      tabIndex={-1}
+      type="button">
+      <ChevronDown />
+    </button>
+  );
+  const list = {active, anchor: field, id: listId, onActive: setActive, onClose: close};
+  return {arrow, close, field, input, inputProps, isOpen, list, onKeyDown, query, setQuery};
 }
 
-const field =
-  'flex min-h-[34px] w-full min-w-0 flex-wrap items-center gap-1.5 rounded-lg border border-[#dfe5d8] bg-white px-2 py-1 transition focus-within:border-[#8fb08a] focus-within:ring-[3px] focus-within:ring-[#dfead9]';
-const bare = 'min-w-[80px] flex-1 border-0 bg-transparent p-0.5 text-[13px] text-slate-800 shadow-none outline-none placeholder:text-slate-400 focus:shadow-none';
-
-export const PersonBubble = ({name, small = false}: {name: string; small?: boolean}) => (
-  <span className={`inline-flex max-w-full items-center gap-1.5 rounded-full border border-[#bfe3dc] bg-[#e9f6f3] text-[#145c52] ${small ? 'py-[1px] pl-[2px] pr-2 text-[11.5px]' : 'py-0.5 pl-0.5 pr-2.5 text-[12.5px]'} font-medium`} title={`Assigned to ${name}`}>
-    <span className={`flex shrink-0 items-center justify-center rounded-full bg-[#1f8a7a] font-bold text-white ${small ? 'h-[18px] w-[18px] text-[8px]' : 'h-6 w-6 text-[9.5px]'}`}>{initialsOf(name)}</span>
-    <span className="truncate">{name}</span>
-  </span>
+const Face = ({name}: {name: string}) => (
+  <i aria-hidden className={styles.face}>
+    {initialsOf(name)}
+  </i>
 );
 
 /** Who the task is assigned to: type to find someone, or open the list. */
-export function PersonPicker({id, value, onChange, onEditList}: {id?: string; value: TaskAssignee | null | undefined; onChange: (person: TaskAssignee | null) => void; onEditList: () => void}) {
+export function PersonPicker({id, onChange, onEditList, value}: {id?: string; onChange: (person: TaskAssignee | null) => void; onEditList: () => void; value: TaskAssignee | null | undefined}) {
   const all = useStaffList();
-  const people = assignable(all);
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const [active, setActive] = useState(0);
-  const box = useRef<HTMLDivElement>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const {arrow, close, field, input, inputProps, isOpen, list, onKeyDown, query} = useChoices();
+  const isNameShown = !!value && !isOpen;
 
-  const close = () => {
-    setOpen(false);
-    setQuery('');
-  };
   const pick = (person: TaskAssignee | null) => {
     onChange(person);
     close();
     input.current?.blur();
   };
   const items: Item[] = [
-    ...(value && !query ? [{id: '__none', text: 'Not assigned', label: <span className="text-slate-500">Not assigned</span>, onPick: () => pick(null)}] : []),
-    ...people
+    ...(value && !query ? [{id: '__none', label: <span>Not assigned</span>, onPick: () => pick(null)}] : []),
+    ...assignable(all)
       .filter(p => matches(query, p.name, p.role, p.email))
       .map(p => ({
         id: p._id,
-        text: p.name,
         label: (
           <>
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#1f8a7a] text-[9.5px] font-bold text-white">{initialsOf(p.name)}</span>
-            <span className="min-w-0 flex-1 truncate">
-              {p.name}
-              {p.role && <span className="ml-1.5 text-[11.5px] text-slate-400">{p.role}</span>}
-            </span>
-            {value?.staffId === p._id && <Check className="h-3.5 w-3.5 text-[#46674d]" />}
+            <Face name={p.name} />
+            <span>{p.name}</span>
+            {p.role && <small>{p.role}</small>}
+            {value?.staffId === p._id && <Check className={styles.check} />}
           </>
         ),
-        onPick: () => pick({staffId: p._id, name: p.name, email: p.email || ''}),
+        onPick: () => pick({email: p.email || '', name: p.name, staffId: p._id}),
       })),
   ];
-  useEffect(() => setActive(0), [query, open]);
-  const onKeyDown = useKeys(open, o => (o ? setOpen(true) : close()), items, active, setActive);
 
   return (
-    <div className="min-w-0 flex-1" ref={box}>
-      <div className={field} onClick={() => input.current?.focus()}>
-        {value && !open && <PersonBubble name={value.name} />}
-        {!value && !open && <UserRound className="ml-0.5 h-3.5 w-3.5 text-slate-400" />}
-        <input
-          aria-autocomplete="list"
-          aria-expanded={open}
-          className={`${bare} ${value && !open ? 'w-0 min-w-0 flex-[0_0_0px] opacity-0' : ''}`}
-          id={id}
-          onChange={e => {
-            setQuery(e.target.value);
-            setOpen(true);
-          }}
-          onFocus={() => setOpen(true)}
-          onKeyDown={onKeyDown}
-          placeholder={all === null ? 'Loading…' : value ? `${value.name}: type to change` : 'Type a name, or choose…'}
-          ref={input}
-          role="combobox"
-          value={query}
-        />
-        {value && !open && (
-          <button aria-label="Unassign" className="ml-auto rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={e => (e.stopPropagation(), onChange(null))} title="Not assigned" type="button">
-            <X className="h-3.5 w-3.5" />
-          </button>
+    <div className={styles.box}>
+      <div className={styles.field} onClick={() => input.current?.focus()} ref={field}>
+        {isNameShown ? (
+          <span className={styles.person}>
+            <Face name={value.name} />
+            <span>{value.name}</span>
+          </span>
+        ) : (
+          <UserRound className={styles.hint} />
         )}
-        <button
-          aria-label={open ? 'Close the list' : 'Show everyone'}
-          className={`${value && !open ? '' : 'ml-auto'} rounded p-0.5 text-slate-400 hover:text-slate-700`}
-          onClick={e => {
-            e.stopPropagation();
-            if (open) close();
-            else input.current?.focus();
-          }}
-          tabIndex={-1}
-          type="button">
-          <ChevronDown className={`h-4 w-4 transition ${open ? 'rotate-180' : ''}`} />
-        </button>
+        <input {...inputProps} data-idle={isNameShown} id={id} onKeyDown={e => onKeyDown(e, items)} placeholder={all === null ? 'Loading…' : value ? `Instead of ${value.name}…` : 'Type a name'} />
       </div>
-      {open && (
-        <Dropdown
-          active={active}
-          anchor={box.current}
-          empty={query ? `No one called “${query}”` : 'No one in the list yet'}
+      <div className={styles.ends}>
+        {isNameShown ? (
+          <button aria-label="Unassign" data-tip="Not assigned" onClick={() => onChange(null)} type="button">
+            <X />
+          </button>
+        ) : (
+          arrow('Show everyone')
+        )}
+      </div>
+      {isOpen && (
+        <Choices
+          {...list}
+          empty={query ? `No one is called “${query}”` : 'No one in the list yet'}
           footer={
-            <button className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] font-semibold text-[#46674d] hover:bg-[#eef4e7]" onClick={() => (close(), onEditList())} type="button">
-              <Pencil className="h-3.5 w-3.5" /> Add or edit people…
+            <button
+              onClick={() => {
+                close();
+                onEditList();
+              }}
+              type="button">
+              <Pencil />
+              Add or edit people
             </button>
           }
           items={items}
-          onClose={close}
-          setActive={setActive}
         />
       )}
     </div>
   );
 }
 
-const KIND_ORDER: VendorOption['kind'][] = ['project', 'vendor', 'person'];
-const KIND_HEADING: Record<string, string> = {project: 'Projects', vendor: 'Vendors', person: 'People'};
+const KINDS: [VendorOption['kind'], string][] = [
+  ['project', 'Projects'],
+  ['vendor', 'Vendors'],
+  ['person', 'People'],
+];
 
 /**
  * The vendors, projects and people a task is linked to. Type to find, or open the list; pick several.
- * The first one you pick is the main link (it decides where the task is grouped); the star makes another one main.
+ * The first one you pick is the main link (the task is grouped under it); the star makes another one main.
  */
-export function LinkPicker({id, main, extras, onChange}: {id?: string; main: TaskVendor | null; extras: TaskVendor[]; onChange: (main: TaskVendor | null, extras: TaskVendor[]) => void}) {
+export function LinkPicker({extras, id, main, onChange}: {extras: TaskVendor[]; id?: string; main: TaskVendor | null; onChange: (main: TaskVendor | null, extras: TaskVendor[]) => void}) {
   const options = useVendorOptions();
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const [active, setActive] = useState(0);
-  const box = useRef<HTMLDivElement>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const {arrow, field, input, inputProps, isOpen, list, onKeyDown, query, setQuery} = useChoices();
 
   const byId = new Map((options || []).map(o => [o._id, o]));
-  const selected = [...(main ? [main] : []), ...extras];
-  const chosen = new Set(selected.map(v => v._id));
+  const chosen = [...(main ? [main] : []), ...extras];
+  const chosenIds = new Set(chosen.map(v => v._id));
   const nameOf = (v: TaskVendor) => byId.get(v._id)?.name || v.name || 'Linked';
-  const kindOf = (v: TaskVendor) => byId.get(v._id)?.kind;
 
-  const add = (o: VendorOption) => {
-    const v = {_id: o._id, name: o.name, categoryId: o.categoryId};
-    if (main) onChange(main, [...extras, v]);
-    else onChange(v, extras);
+  const add = ({_id, categoryId, name}: VendorOption) => {
+    const link = {_id, categoryId, name};
+    if (main) onChange(main, [...extras, link]);
+    else onChange(link, extras);
     setQuery('');
     input.current?.focus();
   };
   const remove = (v: TaskVendor) => {
     if (main?._id === v._id) onChange(extras[0] || null, extras.slice(1));
-    else onChange(main, extras.filter(x => x._id !== v._id));
+    else
+      onChange(
+        main,
+        extras.filter(x => x._id !== v._id),
+      );
   };
   const makeMain = (v: TaskVendor) => onChange(v, [...(main ? [main] : []), ...extras.filter(x => x._id !== v._id)]);
 
-  const available = (options || []).filter(o => !chosen.has(o._id) && matches(query, o.name, o.notebook, KIND_HEADING[o.kind]));
-  const items: Item[] = KIND_ORDER.flatMap(kind =>
-    available
-      .filter(o => o.kind === kind)
-      .map((o, i) => {
-        const Icon = linkIcon(o.kind);
-        return {
-          id: o._id,
-          text: o.name,
-          heading: i === 0 ? KIND_HEADING[kind] : undefined,
-          label: (
-            <>
-              <Icon className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-              <span className="min-w-0 flex-1 truncate">{o.name}</span>
-              <span className="max-w-[40%] shrink-0 truncate text-[11px] text-slate-400">{o.notebook}</span>
-            </>
-          ),
-          onPick: () => add(o),
-        };
-      }),
-  );
-  useEffect(() => setActive(0), [query, open]);
-  const close = () => {
-    setOpen(false);
-    setQuery('');
-  };
-  const keys = useKeys(open, o => (o ? setOpen(true) : close()), items, active, setActive);
-  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    // Backspace in an empty field removes the last link
-    if (e.key === 'Backspace' && !query && selected.length) return remove(selected[selected.length - 1]);
-    keys(e);
-  };
+  const items: Item[] = KINDS.flatMap(([kind, heading]) => {
+    const Icon = linkIcon(kind);
+    return (options || [])
+      .filter(o => o.kind === kind && !chosenIds.has(o._id) && matches(query, o.name, o.notebook, heading))
+      .map((o, i) => ({
+        heading: i ? undefined : heading,
+        id: o._id,
+        label: (
+          <>
+            <Icon className={styles.kind} data-kind={kind} />
+            <span>{o.name}</span>
+            {/* Only worth saying when the notebook isn't simply called after what it holds */}
+            {o.notebook && o.notebook !== heading && <small>{o.notebook}</small>}
+          </>
+        ),
+        onPick: () => add(o),
+      }));
+  });
 
   return (
-    <div className="min-w-0 flex-1" ref={box}>
-      <div className={field} onClick={() => input.current?.focus()}>
-        {selected.map(v => {
+    <div className={styles.box}>
+      <div className={styles.field} onClick={() => input.current?.focus()} ref={field}>
+        {chosen.map(v => {
           const isMain = main?._id === v._id;
-          const Icon = linkIcon(kindOf(v));
+          const kind = byId.get(v._id)?.kind;
+          const Icon = linkIcon(kind);
+          const name = nameOf(v);
           return (
-            <span
-              className={`inline-flex max-w-full items-center gap-1 rounded-full border py-0.5 pl-2 pr-1 text-[12px] font-medium ${isMain ? 'border-[#b9cdb0] bg-[#eef4e7] text-[#2f4c33]' : 'border-slate-200 bg-slate-50 text-slate-600'}`}
-              key={v._id}
-              title={isMain ? 'Main link: the task is grouped under this' : undefined}>
-              <Icon className="h-3 w-3 shrink-0 opacity-70" />
-              <span className="truncate">{nameOf(v)}</span>
-              {isMain ? (
-                <span className="ml-0.5 inline-flex items-center gap-0.5 rounded-full bg-[#46674d] px-1.5 text-[10px] font-semibold leading-[16px] text-white">
-                  <Star className="h-2.5 w-2.5 fill-current" /> Main
-                </span>
-              ) : (
-                <button aria-label={`Make ${nameOf(v)} the main link`} className="rounded-full p-0.5 text-slate-400 hover:bg-white hover:text-amber-500" onClick={e => (e.stopPropagation(), makeMain(v))} title="Make this the main link (groups the task here)" type="button">
-                  <Star className="h-3 w-3" />
-                </button>
-              )}
-              <button aria-label={`Remove ${nameOf(v)}`} className="rounded-full p-0.5 text-slate-400 hover:bg-white hover:text-rose-600" onClick={e => (e.stopPropagation(), remove(v))} title="Remove" type="button">
-                <X className="h-3 w-3" />
+            <span className={styles.chip} data-main={isMain} key={v._id}>
+              <Icon className={styles.kind} data-kind={kind} />
+              <span>{name}</span>
+              {isMain
+                ? chosen.length > 1 && <em data-tip="The task is grouped under this one">Main</em>
+                : main && (
+                    <button aria-label={`Make ${name} the main link`} data-tip="Group the task under this one" onClick={() => makeMain(v)} type="button">
+                      <Star />
+                    </button>
+                  )}
+              <button aria-label={`Remove ${name}`} data-tip="Remove" onClick={() => remove(v)} type="button">
+                <X />
               </button>
             </span>
           );
         })}
         <input
-          aria-autocomplete="list"
-          aria-expanded={open}
-          className={bare}
+          {...inputProps}
           id={id}
-          onChange={e => {
-            setQuery(e.target.value);
-            setOpen(true);
+          onKeyDown={e => {
+            // Backspace in an empty field removes the last link
+            if (e.key === 'Backspace' && !query && chosen.length) remove(chosen[chosen.length - 1]);
+            else onKeyDown(e, items);
           }}
-          onFocus={() => setOpen(true)}
-          onKeyDown={onKeyDown}
-          placeholder={options === null ? 'Loading…' : selected.length ? 'Add another…' : 'Type to find a vendor, project or person…'}
-          ref={input}
-          role="combobox"
-          value={query}
+          placeholder={options === null ? 'Loading…' : chosen.length ? 'Add another' : 'Vendor, project or person'}
         />
-        <button
-          aria-label={open ? 'Close the list' : 'Show all vendors, projects and people'}
-          className="ml-auto rounded p-0.5 text-slate-400 hover:text-slate-700"
-          onClick={e => {
-            e.stopPropagation();
-            if (open) close();
-            else input.current?.focus();
-          }}
-          tabIndex={-1}
-          type="button">
-          <ChevronDown className={`h-4 w-4 transition ${open ? 'rotate-180' : ''}`} />
-        </button>
       </div>
-      {open && <Dropdown active={active} anchor={box.current} empty={query ? `Nothing matches “${query}”` : options?.length ? 'Everything is already linked' : 'No vendors, projects or people yet'} items={items} onClose={close} setActive={setActive} />}
+      <div className={styles.ends}>{arrow('Show all vendors, projects and people')}</div>
+      {isOpen && <Choices {...list} empty={query ? `Nothing matches “${query}”` : options?.length ? 'Everything is linked already' : 'No vendors, projects or people yet'} items={items} />}
     </div>
   );
 }

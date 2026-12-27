@@ -1,0 +1,200 @@
+/* The recorder: one stage that stays where it is, whatever it shows, and one row of buttons under it */
+.body {
+  flex: 1;
+  min-height: 0;
+  padding: 16px 20px 18px;
+  overflow-y: auto;
+}
+.body > section:first-child {
+  min-height: 206px;
+}
+
+/* ── The stage ────────────────────────────────────────────────────────────── */
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 20px;
+}
+.line small {
+  flex-shrink: 0;
+  color: var(--n-faint);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--n-muted);
+  font-weight: 550;
+}
+.state > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.state i {
+  flex-shrink: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--n-line-strong);
+}
+.state svg {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  margin-right: -2px;
+  stroke-width: 2.6;
+}
+.state[data-is='recording'] {
+  color: var(--n-danger);
+}
+.state[data-is='recording'] i {
+  background: var(--n-danger);
+  animation: blink 1.6s ease-in-out infinite;
+}
+.state[data-is='paused'] {
+  color: var(--n-warn);
+}
+.state[data-is='paused'] i {
+  background: var(--n-star);
+}
+.state[data-is='done'] {
+  color: var(--n-ink);
+}
+.state[data-is='done'] i {
+  background: var(--n-star);
+}
+.state[data-is='saved'] {
+  color: var(--n-accent);
+}
+@keyframes blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+.time {
+  display: block;
+  color: var(--n-ink);
+  font-size: 44px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 54px;
+}
+.time[data-empty] {
+  color: var(--n-faint);
+}
+.wave {
+  display: block;
+  width: 100%;
+  height: 52px;
+  margin-top: 4px;
+  color: var(--n-accent);
+}
+div[data-is='paused'] > .wave {
+  color: var(--n-star);
+}
+.words {
+  margin-top: 10px;
+  color: var(--n-muted);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.words + .words {
+  margin-top: 6px;
+}
+.words b {
+  color: var(--n-ink);
+  font-weight: 550;
+}
+
+/* ── Something to say ─────────────────────────────────────────────────────── */
+.remark {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 7px 7px 7px 12px;
+  border-radius: 9px;
+  background: var(--n-warn-soft);
+  color: var(--n-warn);
+}
+.remark[data-error='true'] {
+  background: var(--n-danger-soft);
+  color: var(--n-danger);
+}
+.remark p {
+  flex: 1;
+  min-width: 0;
+  text-wrap: pretty;
+}
+.remark button {
+  color: inherit;
+}
+
+/* ── The row of buttons ───────────────────────────────────────────────────── */
+.foot {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 11px 14px 11px 18px;
+  border-top: 1px solid var(--n-line);
+}
+.foot > [role='radiogroup'] {
+  margin-right: auto;
+}
+.main.main {
+  height: 34px;
+  padding: 0 14px;
+}
+.main.main[aria-busy='true'] {
+  opacity: 0.7;
+}
+.stop.stop {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+}
+@media (max-width: 600px) {
+  .foot {
+    flex-wrap: wrap;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  }
+  .foot > [role='radiogroup'] {
+    width: 100%;
+    margin: 0;
+  }
+  .foot > [role='radiogroup'] button {
+    flex: 1;
+    height: 38px;
+    font-size: 14px;
+  }
+  .main.main {
+    flex: 1;
+    height: 46px;
+    font-size: 15px;
+  }
+  .time {
+    font-size: 56px;
+    line-height: 68px;
+  }
+  .wave {
+    height: 72px;
+  }
+  .remark button {
+    min-width: 40px;
+    height: 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .state i {
+    animation: none !important;
+  }
+}

@@ -8,50 +8,12 @@ import {logActivity} from '@/lib/projectActivity';
 import NoteCategory from '@/models/NoteCategory'; // Ensure registration
 import NotePage from '@/models/NotePage';
 import NoteSection from '@/models/NoteSection'; // Ensure registration
-import ToDo from '@/models/ToDo';
+import {statusFor} from '@/lib/apiError';
 import {authOptions} from '@/lib/auth';
-import {ensureSearchText, literalPattern, pageText, saveSearchText} from '@/lib/notes/searchText';
+import {inNotebook, inSection, LIST_FIELDS, listPages, summarizePage} from '@/lib/notes/lists';
+import {ensureSearchText, literalPattern, saveSearchText} from '@/lib/notes/searchText';
 
 export const dynamic = 'force-dynamic';
-
-/**
- * A list entry without the note bodies. `text` keeps the words (for previews and vendor search);
- * `summary: true` tells the app to load the full note before opening it in the editor.
- */
-function summarizePage(page: any, text?: string) {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const {content: _legacy, searchText: _s, searchTextAt: _a, ...rest} = page;
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const tabs = (Array.isArray(page.tabs) ? page.tabs : []).map(({content: _c, ...tab}: any) => tab);
-  return text === undefined ? {...rest, tabs, summary: true} : {...rest, tabs, text, summary: true};
-}
-
-// List queries leave the note bodies in the database (pasted pictures make them megabytes each)
-const LIST_FIELDS = '-content -tabs.content';
-const LIST_FIELDS_WITH_TEXT = LIST_FIELDS + ' +searchText +searchTextAt';
-const stamp = (value: any) => (value ? new Date(value).getTime() : 0);
-
-/**
- * Words for each listed page without loading its body: each page keeps a copy of its words
- * (`searchText`) stamped with the `updatedAt` it was made from. Pages edited since, or never
- * copied, are read in full once and their copy refreshed.
- */
-async function attachText(pages: any[]) {
-  const stale = pages.filter(p => typeof p.searchText !== 'string' || stamp(p.searchTextAt) !== stamp(p.updatedAt));
-  const fresh = new Map<string, string>();
-  if (stale.length) {
-    const full = await NotePage.find({_id: {$in: stale.map(p => p._id)}}).select('tabs content updatedAt').lean();
-    await Promise.allSettled(
-      full.map((page: any) => {
-        const text = pageText(page);
-        fresh.set(String(page._id), text);
-        // Straight to the collection so saving the copy doesn't count as an edit (updatedAt stays put)
-        return NotePage.collection.updateOne({_id: page._id}, {$set: {searchText: text, searchTextAt: page.updatedAt || null}});
-      }),
-    );
-  }
-  return pages.map(p => summarizePage(p, fresh.get(String(p._id)) ?? p.searchText ?? ''));
-}
 
 export async function GET(request: Request) {
   const session = await getServerSession(authOptions);
@@ -77,10 +39,9 @@ export async function GET(request: Request) {
   // summary=titles: titles and details only (search results, flagged lists)
   const summaryParam = searchParams.get('summary');
   const summary = summaryParam === '1' || summaryParam === 'titles';
-  const withText = summaryParam === '1';
 
   try {
-    const query: Record<string, unknown> = {userEmail};
+    let query: Record<string, unknown> = {userEmail};
     if (search) {
       // What was typed is matched as plain text (a stray "(" or "*" used to break search)
       const searchRegex = literalPattern(search);
@@ -94,6 +55,7 @@ export async function GET(request: Request) {
             NotePage.find({title: searchRegex, userEmail}).sort({order: 1}).populate({
               path: 'sectionId',
               select: 'categoryId name',
+              match: {userEmail},
             });
           let pages: any[] | null = null;
           if (summary) {
@@ -109,7 +71,7 @@ export async function GET(request: Request) {
 
         if (searchSectionNamesOnly) {
           // Search Sections
-          const sections = await NoteSection.find({name: searchRegex, userEmail}).populate('categoryId');
+          const sections = await NoteSection.find({name: searchRegex, userEmail}).populate({path: 'categoryId', match: {userEmail}});
           results = [
             ...results,
             ...sections.map(s => ({
@@ -175,82 +137,18 @@ export async function GET(request: Request) {
     } else if (isImportant) {
       query.$or = [{isImportant: true}, {'tabs.isImportant': true}];
     } else if (sectionId) {
-      query.sectionId = sectionId;
+      query = inSection(userEmail, sectionId);
     } else if (categoryId) {
       // Pages living directly under a category (no section)
-      query.categoryId = categoryId;
-      query.sectionId = null;
+      query = inNotebook(userEmail, categoryId);
     }
 
-    const listQuery = () =>
-      NotePage.find(query)
-        .sort({order: 1})
-        .populate({
-          path: 'sectionId',
-          select: 'categoryId name', // Populate categoryId to allow full navigation
-        })
-        .populate({
-          path: 'categoryId',
-          select: 'name', // For category-level pages
-        });
-
-    let pages: any[] | null = null;
-    let bodiesLoaded = false;
-    if (summary) {
-      try {
-        pages = (await listQuery().select(withText ? LIST_FIELDS_WITH_TEXT : LIST_FIELDS)).map(p => p.toObject());
-      } catch (projectionError) {
-        console.error('Pages: list projection failed, loading whole pages:', projectionError);
-      }
-    }
-    if (!pages) {
-      pages = (await listQuery()).map(p => p.toObject());
-      bodiesLoaded = true;
-    }
-
-    // Aggregate active To-Do counts
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const pageIds = pages.map((p: any) => p._id);
-    const activeToDos = await ToDo.find({
-      userEmail,
-      isCompleted: false,
-      sourcePageId: {$in: pageIds},
-    }).select('sourcePageId');
-
-    const pageToDoCounts: Record<string, number> = {};
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    activeToDos.forEach((todo: any) => {
-      const pid = todo.sourcePageId?.toString();
-      if (pid) {
-        pageToDoCounts[pid] = (pageToDoCounts[pid] || 0) + 1;
-      }
-    });
-
-    const counted = pages.map(p => ({...p, todoCount: pageToDoCounts[p._id.toString()] || 0}));
-    let pagesWithCount: any[] = counted;
-    if (summary && withText) {
-      let attached: any[] | null = bodiesLoaded ? counted.map(p => summarizePage(p, pageText(p))) : null;
-      if (!attached) {
-        try {
-          attached = await attachText(counted);
-        } catch (textError) {
-          console.error('Pages: stored text unavailable, reading whole pages:', textError);
-        }
-      }
-      if (!attached) {
-        const full = new Map((await listQuery()).map(p => [String(p._id), pageText(p.toObject())]));
-        attached = counted.map(p => summarizePage(p, full.get(String(p._id)) ?? ''));
-      }
-      pagesWithCount = attached;
-    } else if (summary) {
-      pagesWithCount = counted.map(p => summarizePage(p));
-    }
-
-    return NextResponse.json({success: true, data: pagesWithCount});
+    const data = await listPages(userEmail, query, summaryParam === '1' ? 'text' : summary ? 'titles' : null);
+    return NextResponse.json({success: true, data});
   } catch (error) {
     console.error('API Error:', error);
     const errorMessage = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({success: false, error: errorMessage}, {status: 400});
+    return NextResponse.json({success: false, error: errorMessage}, {status: statusFor(error)});
   }
 }
 
@@ -290,6 +188,6 @@ export async function POST(request: Request) {
     return NextResponse.json({success: true, data: page}, {status: 201});
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({success: false, error: errorMessage}, {status: 400});
+    return NextResponse.json({success: false, error: errorMessage}, {status: statusFor(error)});
   }
 }

@@ -1,53 +1,40 @@
 package org.ananthan.notes.ui.stocks
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.ShowChart
-import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,18 +44,38 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
-import org.ananthan.notes.stocks.SearchResult
-import org.ananthan.notes.stocks.money
-import org.ananthan.notes.stocks.pct
-import org.ananthan.notes.ui.common.EmptyState
-import org.ananthan.notes.ui.common.GroupHeader
-import org.ananthan.notes.ui.common.RowGroup
-import org.ananthan.notes.ui.common.StatusChip
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import org.ananthan.notes.stocks.NO_PORTFOLIO
+import org.ananthan.notes.stocks.SearchResult
+import org.ananthan.notes.stocks.TxnInput
+import org.ananthan.notes.stocks.currencyOf
+import org.ananthan.notes.stocks.money
+import org.ananthan.notes.stocks.pct
+import org.ananthan.notes.ui.common.AddButton
+import org.ananthan.notes.ui.common.ButtonShape
+import org.ananthan.notes.ui.common.EmptyState
+import org.ananthan.notes.ui.common.Frame
+import org.ananthan.notes.ui.common.FrameTop
+import org.ananthan.notes.ui.common.Line
+import org.ananthan.notes.ui.common.RowBones
+import org.ananthan.notes.ui.common.SearchField
+import org.ananthan.notes.ui.common.SectionLabel
+import org.ananthan.notes.ui.common.Segments
+import org.ananthan.notes.ui.common.Sheet
+import org.ananthan.notes.ui.common.StatusStrip
+import org.ananthan.notes.ui.common.TopTool
+import org.ananthan.notes.ui.theme.figures
 
 data class StocksActions(
     val onRefresh: () -> Unit = {},
@@ -83,7 +90,7 @@ data class StocksActions(
     val onPortfolio: (String?) -> Unit = {},
     val onChart: (String) -> Unit = {},
     val onAllTrades: () -> Unit = {},
-    val onEditTrade: (String, org.ananthan.notes.stocks.TxnInput) -> Unit = { _, _ -> },
+    val onEditTrade: (String, TxnInput) -> Unit = { _, _ -> },
     val onDeleteTrade: (String) -> Unit = {},
 )
 
@@ -91,68 +98,56 @@ data class StocksActions(
 @Composable
 fun StocksScreen(ui: StocksUi, actions: StocksActions) {
     var adding by rememberSaveable { mutableStateOf(false) }
-    var showingTrade by rememberSaveable { mutableStateOf<String?>(null) }
-    var editingTrade by rememberSaveable { mutableStateOf<String?>(null) }
-    var deletingTrade by remember { mutableStateOf<org.ananthan.notes.stocks.Txn?>(null) }
-    val snack = remember { SnackbarHostState() }
-    LaunchedEffect(ui.message) { ui.message?.let { snack.showSnackbar(it); actions.onMessageShown() } }
+    val open = rememberOpenTrade()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(ui.message) { ui.message?.let { snackbar.showSnackbar(it); actions.onMessageShown() } }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snack) },
-        floatingActionButton = {
-            if (ui.status == StocksStatus.Ready) ExtendedFloatingActionButton(onClick = { adding = true }, shape = RoundedCornerShape(50),
-                containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
-                icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("Add stock") })
+    Frame(
+        top = {
+            FrameTop("Stocks", line = AnnotatedString(marketLine(ui))) {
+                if (ui.status == StocksStatus.Ready) {
+                    if (ui.refreshing) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(20.dp).semantics { contentDescription = "Updating prices" }, strokeWidth = 2.dp) }
+                    else TopTool(Icons.Outlined.Refresh, "Update prices now", actions.onUpdatePrices)
+                }
+            }
         },
-    ) { padding ->
-        PullToRefreshBox(isRefreshing = ui.refreshing, onRefresh = actions.onRefresh, modifier = Modifier.padding(padding)) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 110.dp)) {
-                item { Header(ui, actions.onUpdatePrices) }
-                if (ui.offline) item { Box(Modifier.padding(top = 10.dp)) { StatusChip(Icons.Rounded.CloudOff, "Offline — showing the last prices seen") } }
+        floating = { if (ui.status == StocksStatus.Ready) AddButton(Icons.Outlined.Add, "Add a stock", { adding = true }) },
+        snackbar = snackbar,
+    ) { bottom ->
+        PullToRefreshBox(isRefreshing = ui.refreshing, onRefresh = actions.onRefresh) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = bottom + 84.dp)) {
+                if (ui.offline) item(key = "offline") { StatusStrip(Icons.Outlined.CloudOff, "Offline — showing the last prices seen") }
                 when (ui.status) {
-                    StocksStatus.Loading -> item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 40.dp)) }
-                    StocksStatus.NoAccess -> item {
+                    StocksStatus.Loading -> item(key = "bones") { RowBones(8) }
+                    StocksStatus.NoAccess -> item(key = "none") {
                         EmptyState(Icons.Outlined.Lock, "Stocks isn't turned on", "Your account doesn't have the Stocks feature. Turn it on for your account on the website, then pull down to refresh.")
                     }
-                    StocksStatus.Failed -> item {
-                        EmptyState(Icons.Outlined.ShowChart, "Couldn't load your stocks", "Pull down to try again.")
-                    }
+                    StocksStatus.Failed -> item(key = "failed") { EmptyState(Icons.AutoMirrored.Outlined.ShowChart, "Couldn't load your stocks", "Pull down to try again.") }
                     StocksStatus.Ready -> {
-                        items(ui.alerts, key = { "a-${it.symbol}-${it.alert.id}" }) { a -> AlertCard(a, ui, actions) }
-                        item { PortfolioChips(ui.portfolios, ui.portfolio, actions.onPortfolio, Modifier.padding(top = 12.dp)) }
-                        item { Portfolio(ui, actions) }
+                        items(ui.alerts, key = { "a-${it.symbol}-${it.alert.id}" }) { a -> AlertRow(a, ui, actions, Modifier.animateItem()) }
+                        item(key = "portfolios") { PortfolioChips(ui.portfolios, ui.portfolio, actions.onPortfolio, Modifier.padding(vertical = 4.dp)) }
+                        item(key = "worth") { Portfolio(ui, actions) }
                         if (ui.holdings.isNotEmpty()) {
-                            item { GroupHeader("Holdings") }
-                            item {
-                                RowGroup(ui.holdings) { r ->
-                                    StockLine(r.symbol, r.name, { actions.onOpen(r.symbol) }) {
-                                        Text(money(r.position.value, currency = ui.display), style = MaterialTheme.typography.titleSmall)
-                                        ChangeText(r.position.gain, r.position.gainPct.takeIf { r.position.cost > 0 }, ui.display)
-                                    }
+                            item(key = "holdings") { SectionLabel("Holdings", count = ui.holdings.size) }
+                            items(ui.holdings, key = { "h-${it.symbol}" }) { r ->
+                                StockLine(r.symbol, r.name, { actions.onOpen(r.symbol) }) {
+                                    Amount(money(r.position.value, currency = ui.display))
+                                    ChangeText(r.position.gain, r.position.gainPct.takeIf { r.position.cost > 0 }, ui.display)
                                 }
                             }
                         }
-                        item { GroupHeader("Recent trades", action = if (ui.trades.isEmpty()) "Add or import" else "All ${ui.trades.size}", onAction = actions.onAllTrades) }
-                        if (ui.trades.isEmpty()) item {
-                            Text("Record buys and sells to see your gains, or import a history from another app.", style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        } else item {
-                            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
-                                    ui.trades.take(4).forEach { t -> TradeRow(t, showSymbol = true) { showingTrade = t.id } }
-                                }
-                            }
+                        item(key = "trades") { SectionLabel("Recent trades", action = if (ui.trades.isEmpty()) "Add or import" else "All ${ui.trades.size}", onAction = actions.onAllTrades) }
+                        if (ui.trades.isEmpty()) item(key = "no-trades") {
+                            Text("Record buys and sells to see your gains, or import a history from another app.", style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                         }
-                        item { GroupHeader("Watchlist", action = "Add", onAction = { adding = true }) }
-                        if (ui.watchlist.isEmpty()) item {
-                            EmptyState(Icons.Outlined.ShowChart, "Your watchlist is empty", "Tap Add stock to follow a company.")
-                        } else item {
-                            RowGroup(ui.watchlist) { r ->
-                                StockLine(r.symbol, r.name, { actions.onOpen(r.symbol) },
-                                    middle = { Sparkline(r.trend, Modifier.padding(horizontal = 10.dp).width(56.dp).height(26.dp)) }) {
-                                    Text(r.quote?.let { money(it.c, currency = r.currency) } ?: "—", style = MaterialTheme.typography.titleSmall)
-                                    Text(pct(r.quote?.dp), style = MaterialTheme.typography.labelMedium, color = gainColor(r.quote?.dp))
-                                }
+                        items(ui.trades.take(4), key = { "t-${it.id}" }) { t -> TradeRow(t, showSymbol = true) { open.show(t.id) } }
+                        item(key = "watchlist") { SectionLabel("Watchlist", count = ui.watchlist.size.takeIf { it > 0 }, action = "Add", onAction = { adding = true }) }
+                        if (ui.watchlist.isEmpty()) item(key = "no-stocks") { EmptyState(Icons.AutoMirrored.Outlined.ShowChart, "Nothing on your watchlist", "Add a company to follow its price here.") }
+                        items(ui.watchlist, key = { "w-${it.symbol}" }) { r ->
+                            StockLine(r.symbol, r.name, { actions.onOpen(r.symbol) }, middle = { Sparkline(r.trend, Modifier.padding(start = 12.dp).width(52.dp).height(24.dp)) }) {
+                                Amount(r.quote?.let { money(it.c, currency = r.currency) } ?: "—")
+                                Text(pct(r.quote?.dp), style = MaterialTheme.typography.labelMedium.figures, color = gainColor(r.quote?.dp))
                             }
                         }
                     }
@@ -161,115 +156,91 @@ fun StocksScreen(ui: StocksUi, actions: StocksActions) {
         }
     }
     if (adding) AddStockSheet(ui, actions, onDismiss = { adding = false; actions.onSearch("") })
-    ui.allTrades.firstOrNull { it.id == showingTrade }?.let { t ->
-        TradeDetailSheet(t, ui.allTrades, ui.quotes[t.symbol], ui.names[t.symbol], onEdit = { showingTrade = null; editingTrade = t.id },
-            onDelete = { showingTrade = null; deletingTrade = t }, onDismiss = { showingTrade = null })
-    }
-    ui.allTrades.firstOrNull { it.id == editingTrade }?.let { t ->
-        TradeEditor(t, t.symbol, tickers(ui), ui.portfolios, null, onDismiss = { editingTrade = null }) { actions.onEditTrade(t.id, it); editingTrade = null }
-    }
-    deletingTrade?.let { t -> ConfirmDeleteTrade(t, onDelete = { actions.onDeleteTrade(t.id); deletingTrade = null }, onKeep = { deletingTrade = null }) }
+    TradeSheets(open, ui.allTrades, ui.quotes, ui.names, tickers(ui), ui.portfolios, actions.onEditTrade, actions.onDeleteTrade)
 }
 
+/** "Market open · prices from 22 Dec, 3:00 PM" */
+private fun marketLine(ui: StocksUi): String {
+    val at = ui.updatedAt?.let { runCatching { Instant.parse(it).atZone(ZoneId.systemDefault()) }.getOrNull() }
+    val time = at?.format(DateTimeFormatter.ofPattern(if (at.toLocalDate() == LocalDate.now()) "h:mm a" else "d MMM, h:mm a"))
+    return listOfNotNull(when (ui.marketOpen) { true -> "Market open"; false -> "Market closed"; null -> null }, time?.let { "prices from $it" })
+        .joinToString(" · ").replaceFirstChar { it.uppercase() }
+}
+
+/** A price alert that went off; it stays until you put it away. */
 @Composable
-private fun Header(ui: StocksUi, onUpdate: () -> Unit) {
-    Row(Modifier.statusBarsPadding().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            val market = when (ui.marketOpen) { true -> "MARKET OPEN"; false -> "MARKET CLOSED"; null -> "STOCKS" }
-            Text(market, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-            Text("Stocks", style = MaterialTheme.typography.headlineMedium)
-            ui.updatedAt?.let { at ->
-                val t = runCatching { Instant.parse(at).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("d MMM, h:mm a")) }.getOrNull()
-                if (t != null) Text("Prices updated $t", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        if (ui.status == StocksStatus.Ready) IconButton(onClick = onUpdate, enabled = !ui.refreshing) {
-            if (ui.refreshing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Outlined.Refresh, "Update prices now")
-        }
+private fun AlertRow(a: TriggeredAlert, ui: StocksUi, actions: StocksActions, modifier: Modifier) {
+    val c = MaterialTheme.colorScheme
+    val cur = ui.watchlist.firstOrNull { it.symbol == a.symbol }?.currency ?: currencyOf(a.symbol)
+    Row(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(ButtonShape).background(c.primaryContainer).clickable { actions.onOpen(a.symbol) }.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.NotificationsActive, null, Modifier.size(19.dp), tint = c.onPrimaryContainer)
+        Text("${a.symbol} went ${a.alert.direction} ${money(a.alert.price, currency = cur)}" + (a.alert.triggeredPrice?.let { ", to ${money(it, currency = cur)}" } ?: ""),
+            style = MaterialTheme.typography.labelLarge, color = c.onPrimaryContainer, modifier = Modifier.weight(1f).padding(start = 10.dp, top = 8.dp, bottom = 8.dp))
+        IconButton({ actions.onDismissAlert(a.symbol, a.alert.id) }, Modifier.size(44.dp)) { Icon(Icons.Outlined.Close, "Dismiss the alert", Modifier.size(18.dp), tint = c.onPrimaryContainer) }
     }
 }
 
-@Composable
-private fun AlertCard(a: TriggeredAlert, ui: StocksUi, actions: StocksActions) {
-    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-        onClick = { actions.onOpen(a.symbol) }) {
-        Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.NotificationsActive, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-            Spacer(Modifier.width(10.dp))
-            val cur = ui.watchlist.firstOrNull { it.symbol == a.symbol }?.currency ?: "USD"
-            Text("${a.symbol} went ${a.alert.direction} ${money(a.alert.price, currency = cur)}" + (a.alert.triggeredPrice?.let { " — ${money(it, currency = cur)}" } ?: ""),
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.weight(1f))
-            IconButton(onClick = { actions.onDismissAlert(a.symbol, a.alert.id) }) { Icon(Icons.Outlined.Close, "Dismiss alert") }
-        }
-    }
-}
-
+/** What it is all worth, how that changed, and the chart. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Portfolio(ui: StocksUi, actions: StocksActions) {
     val t = ui.totals ?: return
     if (ui.holdings.isEmpty() && t.realized == 0.0 && t.dividends == 0.0) return
-    Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)), modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
-        Column(Modifier.padding(18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text((ui.portfolio?.let(::portfolioLabel)?.uppercase() ?: "PORTFOLIO") + " VALUE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                CurrencySwitch(ui.display, actions.onDisplay)
+    val quiet = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp)) {
+        Row {
+            Column(Modifier.weight(1f)) {
+                Text(when (ui.portfolio) { null -> "Portfolio value"; NO_PORTFOLIO -> "Value outside a portfolio"; else -> "${ui.portfolio} value" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(money(t.value, currency = ui.display), style = MaterialTheme.typography.displaySmall.figures)
             }
-            Text(money(t.value, currency = ui.display), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Light)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ChangeText(t.dayChange, t.dayChangePct, ui.display)
-                Text(" today", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Total gain ", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(money(t.totalReturn, sign = true, currency = ui.display), style = MaterialTheme.typography.labelLarge, color = gainColor(t.totalReturn))
-                Text("  held + sold + dividends", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
-            }
-            Spacer(Modifier.height(10.dp))
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().height(36.dp)) {
-                listOf("gain" to "Gain / loss", "value" to "Value").forEachIndexed { i, (k, label) ->
-                    SegmentedButton(ui.chart == k, { actions.onChart(k) }, SegmentedButtonDefaults.itemShape(i, 2)) { Text(label, style = MaterialTheme.typography.labelMedium) }
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            if (ui.chart == "gain") GainChart(ui.history.map { it.date to it.gain }, { money(it, currency = ui.display) }, height = 150.dp)
-            else LineChart(ui.history.map { it.date to it.value }, { money(it, currency = ui.display) },
-                second = ui.history.map { it.cost }, secondLabel = "invested", height = 150.dp)
-            RangeChips(ui.range, actions.onRange, Modifier.padding(top = 8.dp))
-            Spacer(Modifier.height(8.dp))
-            StatGrid(listOf(
-                Triple("Unrealised gain", "${money(t.gain, sign = true, currency = ui.display)} (${pct(t.gainPct)})", gainColor(t.gain)),
-                Triple("Invested", money(t.cost, currency = ui.display), null),
-                Triple("Realised gain", money(t.realized, sign = true, currency = ui.display), gainColor(t.realized)),
-                Triple("Dividends", money(t.dividends, currency = ui.display), null),
-            ))
-            if (ui.usdcad != null) Text("US\$1 = C\$${"%.4f".format(ui.usdcad)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+            CurrencySwitch(ui.display, actions.onDisplay)
         }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            ChangeText(t.dayChange, t.dayChangePct, ui.display)
+            Text("today", style = quiet)
+        }
+        FlowRow(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(money(t.totalReturn, sign = true, currency = ui.display), style = MaterialTheme.typography.labelMedium.figures, color = gainColor(t.totalReturn))
+            Text("in total: held, sold and dividends", style = quiet)
+        }
+        Segments(listOf("gain", "value"), ui.chart, actions.onChart, Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp), small = true) { if (it == "gain") "Gain or loss" else "Value" }
+        if (ui.chart == "gain") GainChart(ui.history.map { it.date to it.gain }, ui.display, height = 160.dp)
+        else LineChart(ui.history.map { it.date to it.value }, ui.display, second = ui.history.map { it.cost }, secondLabel = "invested", height = 160.dp)
+        RangeChips(ui.range, actions.onRange, Modifier.padding(top = 4.dp, bottom = 6.dp))
+        Line()
+        StatGrid(listOf(
+            Triple("Gain on what you hold", "${money(t.gain, sign = true, currency = ui.display)} (${pct(t.gainPct)})", gainColor(t.gain)),
+            Triple("Invested", money(t.cost, currency = ui.display), null),
+            Triple("Gain on what you sold", money(t.realized, sign = true, currency = ui.display), gainColor(t.realized)),
+            Triple("Dividends", money(t.dividends, currency = ui.display), null),
+        ))
+        Line()
+        if (ui.usdcad != null) Text("US\$1 = C\$${"%.4f".format(ui.usdcad)}", style = MaterialTheme.typography.labelMedium.figures, color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(top = 8.dp))
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Find a company and follow it; one you follow already opens. */
 @Composable
-private fun AddStockSheet(ui: StocksUi, actions: StocksActions, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).imePadding().navigationBarsPadding().padding(bottom = 16.dp)) {
-            Text("Add a stock", style = MaterialTheme.typography.headlineSmall)
-            Text("US and Canadian listings, by ticker or company name.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(ui.query, actions.onSearch, Modifier.fillMaxWidth(), placeholder = { Text("Apple, SHOP.TO…") }, singleLine = true,
-                leadingIcon = { Icon(Icons.Outlined.Search, null) }, shape = RoundedCornerShape(50))
-            if (ui.searching) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
-            Spacer(Modifier.height(10.dp))
-            val following = ui.watchlist.map { it.symbol }.toSet()
-            if (ui.results.isNotEmpty()) RowGroup(ui.results.take(12)) { r ->
-                StockLine(r.symbol, r.name.ifBlank { null } ?: r.exchange, { if (r.symbol !in following) { actions.onAdd(r); onDismiss() } }) {
-                    if (r.symbol in following) Text("Following", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
-                    else Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) { Icon(Icons.Outlined.Add, "Add ${r.symbol}", Modifier.padding(6.dp).size(18.dp), tint = MaterialTheme.colorScheme.onPrimary) }
-                }
+private fun AddStockSheet(ui: StocksUi, actions: StocksActions, onDismiss: () -> Unit) =
+    Sheet(onDismiss, "Add a stock", "US and Canadian listings, by ticker or company name.") { AddStockBody(ui, actions, onDismiss) }
+
+@Composable
+internal fun ColumnScope.AddStockBody(ui: StocksUi, actions: StocksActions, onDone: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    SearchField(ui.query, actions.onSearch, "Apple, SHOP.TO…", Modifier.focusRequester(focus))
+    Box(Modifier.fillMaxWidth().padding(top = 6.dp).height(2.dp)) { if (ui.searching) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp)) }
+    val following = ui.watchlist.map { it.symbol }.toSet()
+    // The rows bring their own room at the sides
+    Column(Modifier.layout { m, box -> val side = 20.dp.roundToPx(); val p = m.measure(box.copy(minWidth = box.maxWidth + 2 * side, maxWidth = box.maxWidth + 2 * side)); layout(box.maxWidth, p.height) { p.place(-side, 0) } }) {
+        ui.results.take(12).forEach { r ->
+            val mine = r.symbol in following
+            StockLine(r.symbol, r.name.ifBlank { null } ?: r.exchange, { if (mine) actions.onOpen(r.symbol) else actions.onAdd(r); onDone() }) {
+                if (mine) Text("Following", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+                else Icon(Icons.Outlined.Add, "Add ${r.symbol}", Modifier.size(22.dp), tint = c.primary)
             }
-            else if (ui.query.isNotBlank() && !ui.searching) Text("No matches yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(Arrangement.spacedBy(0.dp).spacing))
         }
     }
+    if (ui.results.isEmpty() && ui.query.isNotBlank() && !ui.searching) Text("Nothing found for “${ui.query.trim()}”.", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
 }

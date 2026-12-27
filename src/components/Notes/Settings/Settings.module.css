@@ -1,0 +1,210 @@
+/* The settings for the dots: a legend whose parts can be changed */
+.form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 8px 18px 0;
+  overflow-y: auto;
+}
+.heads,
+.row {
+  display: grid;
+  flex-shrink: 0;
+  align-items: center;
+  column-gap: 10px;
+  grid-template-columns: 14px 76px minmax(0, 1fr) 112px 136px;
+}
+.heads {
+  height: 26px;
+  color: var(--n-faint);
+  font-size: 12.5px;
+}
+.heads span:first-child {
+  grid-column: 2 / 4;
+}
+.heads span:not(:first-child) {
+  padding-left: 10px;
+}
+.row {
+  min-height: 42px;
+  padding: 5px 0;
+  border-top: 1px solid var(--n-line);
+}
+.row b {
+  color: var(--n-ink);
+  font-weight: 600;
+}
+.dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.badge {
+  display: grid;
+  place-items: center;
+}
+.when {
+  color: var(--n-muted);
+}
+.when input {
+  display: inline-block;
+  width: 46px;
+  height: 28px;
+  margin: 0 6px;
+  padding: 0 4px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.when input[aria-invalid='true'] {
+  border-color: var(--n-danger);
+}
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px 0 10px;
+  border-radius: 8px;
+  color: var(--n-text);
+  text-align: left;
+  transition: background-color 0.14s var(--n-ease);
+}
+.choice:hover,
+.choice[aria-expanded='true'] {
+  background: var(--n-hover);
+  color: var(--n-ink);
+}
+.choice:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: -1px;
+}
+.choice span {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
+.choice svg {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  color: var(--n-faint);
+}
+.steady {
+  padding-left: 10px;
+  color: var(--n-faint);
+}
+.problem {
+  padding: 3px 0 4px;
+  color: var(--n-danger);
+  font-size: 12.5px;
+  grid-column: 3 / -1;
+}
+.error {
+  margin-top: 10px;
+  padding: 7px 11px;
+  border-radius: 9px;
+  background: var(--n-danger-soft);
+  color: var(--n-danger);
+}
+.foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  margin: 8px -18px 0;
+  padding: 11px 14px 11px 18px;
+  border-top: 1px solid var(--n-line);
+  background: var(--n-surface);
+}
+.foot p {
+  flex: 1;
+  min-width: 0;
+  color: var(--n-faint);
+}
+.loading {
+  display: grid;
+  gap: 24px;
+  padding: 26px 18px 30px;
+}
+.loading i {
+  height: 12px;
+  border-radius: 6px;
+  background: var(--n-hover);
+}
+.loading i:nth-child(even) {
+  width: 82%;
+}
+@media (max-width: 600px) {
+  .form {
+    padding: 4px 16px 0;
+  }
+  .heads {
+    display: none;
+  }
+  .heads + .row {
+    border-top: 0;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    padding: 10px 0;
+  }
+  .row b,
+  .when {
+    font-size: 15px;
+  }
+  .when {
+    margin-left: auto;
+    white-space: nowrap;
+  }
+  .when input {
+    width: 56px;
+    height: 40px;
+    font-size: 16px;
+  }
+  .choice {
+    flex: 0 1 calc(50% - 5px);
+    order: 2;
+    height: 40px;
+    background: var(--n-hover);
+    font-size: 14px;
+  }
+  .steady {
+    display: none;
+  }
+  .problem {
+    flex-basis: 100%;
+    order: 1;
+    padding: 0;
+    font-size: 14px;
+    text-align: right;
+  }
+  .foot {
+    flex-wrap: wrap;
+    margin: auto -16px 0;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  }
+  .foot p {
+    flex-basis: 100%;
+  }
+  .foot button {
+    flex: 1;
+    height: 44px;
+    font-size: 15px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .badge i {
+    animation: none !important;
+  }
+  .choice {
+    transition: none;
+  }
+}

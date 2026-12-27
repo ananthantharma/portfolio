@@ -91,6 +91,28 @@ class RecordsSyncTest {
         assertTrue(list().single().synced)
     }
 
+    @Test fun knowsWhatTheWebsiteDoesNotHaveYet() = runTest(dispatcher) {
+        suspend fun waiting() = repo.pendingCount().first()
+        web.web("name" to "Priya Shah", "company" to "Acme")
+        repo.sync(K, web)
+        assertEquals("what came from the website isn't waiting", 0, waiting())
+        val id = repo.create(K, buildJsonObject { put("name", "Sam Lee"); put("company", "Globex") })
+        assertEquals("new", 1, waiting())
+        repo.sync(K, web)
+        assertEquals("sent", 0, waiting())
+        repo.update(id, buildJsonObject { put("phone", "222") })
+        assertEquals("changed", 1, waiting())
+        repo.sync(K, web)
+        assertEquals("sent again", 0, waiting())
+        repo.delete(id)
+        assertEquals("deleted here, still there", 1, waiting())
+        clock += 60_000
+        repo.sync(K, web)
+        assertEquals("deleted there too", 0, waiting())
+        repo.delete(repo.create(K, buildJsonObject { put("name", "Never mind") }))
+        assertEquals("made and deleted here: nothing to send", 0, waiting())
+    }
+
     @Test fun offlineWaitsThenGoes() = runTest(dispatcher) {
         repo.create(K, buildJsonObject { put("name", "A"); put("company", "B") })
         web.offline = true

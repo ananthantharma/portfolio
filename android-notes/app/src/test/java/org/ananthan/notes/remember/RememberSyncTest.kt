@@ -116,6 +116,27 @@ class RememberSyncTest {
         assertEquals(web.items.keys.single(), repo.items().first().single().serverId)
     }
 
+    @Test fun knowsWhatTheWebsiteDoesNotHaveYet() = runTest(dispatcher) {
+        suspend fun waiting() = repo.pendingCount().first()
+        web.webItem("From the laptop")
+        repo.sync()
+        assertEquals("what came from the website isn't waiting", 0, waiting())
+        val mine = repo.addNote("Call the plumber")!!
+        assertEquals("new", 1, waiting())
+        repo.sync()
+        assertEquals("sent", 0, waiting())
+        repo.setText(mine.id, "Call the plumber on Monday")
+        assertEquals("reworded", 1, waiting())
+        repo.sync()
+        repo.delete(mine.id)
+        assertEquals("deleted here, still there", 1, waiting())
+        clock += RememberRepository.UNDO_WINDOW_MS + 1
+        repo.sync()
+        assertEquals("deleted there too", 0, waiting())
+        repo.delete(repo.addNote("Never mind")!!.id)
+        assertEquals("made and deleted here: nothing to send", 0, waiting())
+    }
+
     @Test fun itemsParkedOnTheWebsiteAppear() = runTest(dispatcher) {
         web.webItem("From the laptop")
         repo.sync()

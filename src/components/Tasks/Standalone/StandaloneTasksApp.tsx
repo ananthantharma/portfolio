@@ -50,6 +50,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
+import {Feedback} from '../../Notes/shell/feedback';
 import {planTask} from '../aiSubtasks';
 import {api} from '../api';
 import type {CaptureSeed} from '../CaptureModal';
@@ -2074,7 +2075,7 @@ function StandaloneTasksInner() {
         {/* Modals & Portals */}
         {menu && (
           <TaskQuickMenu
-            at={{x: menu.x, y: menu.y}}
+            anchor={{x: menu.x, y: menu.y}}
             onClose={() => setMenu(null)}
             onNotice={setNotice}
             task={tasks.find(t => t._id === menu.task._id) || menu.task}
@@ -2211,6 +2212,7 @@ function StandaloneTasksInner() {
           />
         )}
       </div>
+      <Feedback />
     </div>
   );
 }

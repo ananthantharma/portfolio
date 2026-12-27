@@ -1,0 +1,79 @@
+/* What unfolds under a line or in a card */
+.more {
+  display: grid;
+  gap: 4px 28px;
+  min-width: 0;
+  cursor: auto;
+}
+.rest {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 3px;
+}
+.rest p {
+  max-height: 190px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--n-text);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.rest p a {
+  color: var(--n-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.files a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 26px;
+  padding: 0 9px 0 7px;
+  border-radius: 7px;
+  background: var(--n-surface);
+  box-shadow: inset 0 0 0 1px var(--n-line-strong);
+  color: var(--n-text);
+  font-size: 12.5px;
+}
+.files a:hover {
+  background: var(--n-panel);
+  color: var(--n-ink);
+}
+.files svg {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  color: var(--n-muted);
+}
+.files span {
+  min-width: 0;
+  padding-right: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.more a:focus-visible {
+  border-radius: 6px;
+  outline: 2px solid var(--n-accent);
+  outline-offset: 1px;
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .rest p {
+    font-size: 14.5px;
+  }
+  .files a {
+    height: 40px;
+    padding: 0 12px 0 10px;
+    font-size: 14px;
+  }
+}

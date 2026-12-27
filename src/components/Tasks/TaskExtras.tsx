@@ -3,9 +3,10 @@
 
 // Shared bits for every task card: neon glow toggles, the vendor pill, and the vendor picker.
 
-import {Building2, Check, Copy, Droplet, Flame, FolderKanban, Leaf, Plus, Tag, UserRound, X} from 'lucide-react';
+import {Building2, Check, Copy, Droplet, Flame, FolderKanban, Leaf, UserRound} from 'lucide-react';
 import React, {useContext, useEffect, useMemo, useState} from 'react';
-import {createPortal} from 'react-dom';
+
+import type {Sent} from '@/lib/notes/preload';
 
 import {api, notifyTasksChanged} from './api';
 import styles from './TaskExtras.module.css';
@@ -82,7 +83,7 @@ export function GlowToggles({task, size = 13}: {task: Task; size?: number}) {
   );
 }
 
-async function copyToClipboard(text: string) {
+export async function copyToClipboard(text: string) {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
@@ -171,17 +172,20 @@ export interface VendorOption extends TaskVendor {
 export const linkIcon = (kind?: string) => (kind === 'project' ? FolderKanban : kind === 'person' ? UserRound : Building2);
 
 let vendorCache: Promise<VendorOption[]> | null = null;
+/** The same list, once it is here */
+let vendorState: VendorOption[] | null = null;
+const keepVendors = (list: VendorOption[]) => (vendorState = list);
 
 /** All vendors and projects (sections of vendor / project notebooks), loaded once per page visit. */
 export function useVendorOptions() {
-  const [vendors, setVendors] = useState<VendorOption[] | null>(null);
+  const [vendors, setVendors] = useState<VendorOption[] | null>(vendorState);
   useEffect(() => {
     let alive = true;
     vendorCache =
       vendorCache ||
       fetch('/api/vendors')
         .then(res => res.json())
-        .then(json => (Array.isArray(json.data) ? (json.data as VendorOption[]) : []))
+        .then(json => keepVendors(Array.isArray(json.data) ? (json.data as VendorOption[]) : []))
         .catch(() => {
           vendorCache = null;
           return [];
@@ -197,6 +201,7 @@ export function useVendorOptions() {
 /** Forget cached vendors (after a vendor is added or renamed). */
 export function refreshVendorOptions() {
   vendorCache = null;
+  vendorState = null;
 }
 
 export interface TaskGroupOption {
@@ -212,6 +217,7 @@ const setGroupState = (next: TaskGroupOption[]) => {
   groupState = [...next].sort((a, b) => a.name.localeCompare(b.name));
   groupListeners.forEach(fn => fn(groupState));
 };
+const keepGroups = (list: TaskGroupOption[]) => setGroupState(list.map(({_id, name}) => ({_id, name})));
 
 async function groupRequest<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {...init, headers: {'Content-Type': 'application/json'}});
@@ -227,7 +233,7 @@ export function useTaskGroups() {
     groupListeners.add(setGroups);
     if (!groupLoad) {
       groupLoad = groupRequest<TaskGroupOption[]>('/api/task-groups')
-        .then(list => setGroupState(list.map(({_id, name}) => ({_id, name}))))
+        .then(keepGroups)
         .catch(() => {
           groupLoad = null;
           setGroupState([]);
@@ -273,32 +279,39 @@ export function useTaskCategories(): TaskCategory[] {
   return useMemo(() => TASK_BUCKETS.slice(), [version]);
 }
 
-const saveCategories = async (items: TaskCategory[], remove?: {key: TaskBucket; moveTo: TaskBucket}) => {
-  const list = await groupRequest<TaskCategory[]>('/api/task-categories', {method: 'PUT', body: JSON.stringify({items, remove})});
+/** Changes the list as it is now: it may have been changed on another device, or never have arrived here. */
+const changeCategories = async (change: (now: TaskCategory[]) => TaskCategory[], remove?: {key: TaskBucket; moveTo: TaskBucket}) => {
+  const now = await groupRequest<TaskCategory[]>('/api/task-categories');
+  applyCategories(now);
+  const list = await groupRequest<TaskCategory[]>('/api/task-categories', {method: 'PUT', body: JSON.stringify({items: change(now), remove})});
   applyCategories(list);
   // Its tasks moved to another category
   if (remove) notifyTasksChanged();
   return list;
 };
+const isStillThere = (now: TaskCategory[], key: TaskBucket) => {
+  if (!now.some(c => c.key === key)) throw new Error('That category isn’t there any more: it was deleted on another device.');
+};
 export const CATEGORY_PALETTE = ['#46674d', '#3c7a9e', '#6a5ca8', '#a5603c', '#c4882a', '#be4b6b', '#1f8a7a', '#2f6db0', '#7a7f2a', '#64748b'];
 export const categoriesApi = {
-  add: (label: string, color: string) =>
-    saveCategories([...TASK_BUCKETS, {key: `c-${Date.now().toString(36)}`, label: label.trim(), short: label.trim(), color}]),
+  add: (label: string, color: string) => changeCategories(now => [...now, {key: `c-${Date.now().toString(36)}`, label: label.trim(), short: label.trim(), color}]),
   update: (key: TaskBucket, patch: {label?: string; color?: string}) =>
-    saveCategories(
-      TASK_BUCKETS.map(c => (c.key !== key ? c : {...c, ...(patch.color ? {color: patch.color} : {}), ...(patch.label && patch.label.trim() !== c.label ? {label: patch.label.trim(), short: patch.label.trim()} : {})})),
-    ),
+    changeCategories(now => {
+      isStillThere(now, key);
+      return now.map(c => (c.key !== key ? c : {...c, ...(patch.color ? {color: patch.color} : {}), ...(patch.label && patch.label.trim() !== c.label ? {label: patch.label.trim(), short: patch.label.trim()} : {})}));
+    }),
   /** Up (-1) or down (+1) one place; the first category is the default for new tasks. */
-  move: (key: TaskBucket, by: -1 | 1) => {
-    const list = TASK_BUCKETS.slice();
-    const i = list.findIndex(c => c.key === key);
-    const j = i + by;
-    if (i < 0 || j < 0 || j >= list.length) return Promise.resolve(list);
-    [list[i], list[j]] = [list[j], list[i]];
-    return saveCategories(list);
-  },
+  move: (key: TaskBucket, by: -1 | 1) =>
+    changeCategories(now => {
+      isStillThere(now, key);
+      const list = now.slice();
+      const i = list.findIndex(c => c.key === key);
+      const j = i + by;
+      if (j >= 0 && j < list.length) [list[i], list[j]] = [list[j], list[i]];
+      return list;
+    }),
   /** Deletes a category; its tasks move to `moveTo`. */
-  remove: (key: TaskBucket, moveTo: TaskBucket) => saveCategories(TASK_BUCKETS.filter(c => c.key !== key), {key, moveTo}),
+  remove: (key: TaskBucket, moveTo: TaskBucket) => changeCategories(now => now.filter(c => c.key !== key), {key, moveTo}),
 };
 
 export const taskGroupsApi = {
@@ -341,6 +354,7 @@ const setStaffState = (next: StaffMember[]) => {
   staffState = [...next].sort((a, b) => a.name.localeCompare(b.name));
   staffListeners.forEach(fn => fn(staffState));
 };
+const keepStaff = (list: StaffMember[]) => setStaffState(list.map(({_id, name, email, role, sectionId, categoryId, hidden}) => ({_id, name, email, role, sectionId, categoryId, hidden: !!hidden})));
 
 /** Everyone in your staff list (null while loading). */
 export function useStaffList() {
@@ -349,7 +363,7 @@ export function useStaffList() {
     staffListeners.add(setStaff);
     if (!staffLoad) {
       staffLoad = groupRequest<StaffMember[]>('/api/staff')
-        .then(list => setStaffState(list.map(({_id, name, email, role, sectionId, categoryId, hidden}) => ({_id, name, email, role, sectionId, categoryId, hidden: !!hidden}))))
+        .then(keepStaff)
         .catch(() => {
           staffLoad = null;
           setStaffState([]);
@@ -365,11 +379,47 @@ export function useStaffList() {
 /** Loads the list again (after people are added to or renamed in a People notebook). */
 export function reloadStaffList() {
   staffLoad = groupRequest<StaffMember[]>('/api/staff')
-    .then(list => setStaffState(list.map(({_id, name, email, role, sectionId, categoryId, hidden}) => ({_id, name, email, role, sectionId, categoryId, hidden: !!hidden}))))
+    .then(keepStaff)
     .catch(() => {
       staffLoad = null;
     });
   return staffLoad;
+}
+
+/**
+ * The lists that came with the page, before anything is drawn, so nothing has to be asked for.
+ * One that is still on its way is waited for; one that failed is asked for after all.
+ */
+export function takeTaskLists(sent: {categories: Sent<TaskCategory[]>; groups: Sent<TaskGroupOption[]>; staff: Sent<StaffMember[]>; vendors: Sent<VendorOption[]>}) {
+  const take = <T,>({here, later}: Sent<T>, keep: (list: T) => unknown, ask: () => Promise<T>): Promise<void> | null => {
+    if (here) {
+      keep(here);
+      return Promise.resolve();
+    }
+    return later ? later.then(async list => void keep(list || (await ask()))) : null;
+  };
+  groupLoad ??=
+    take(sent.groups, keepGroups, () => groupRequest('/api/task-groups'))?.catch(() => {
+      groupLoad = null;
+      setGroupState([]);
+    }) || null;
+  categoryLoad ??=
+    take(sent.categories, applyCategories, () => groupRequest('/api/task-categories'))?.catch(() => {
+      categoryLoad = null;
+    }) || null;
+  staffLoad ??=
+    take(sent.staff, keepStaff, () => groupRequest('/api/staff'))?.catch(() => {
+      staffLoad = null;
+      setStaffState([]);
+    }) || null;
+  vendorCache ??=
+    take(sent.vendors, keepVendors, () => groupRequest('/api/vendors'))?.then(
+      () => vendorState || [],
+      () => {
+        vendorCache = null;
+        return [];
+      },
+    ) || null;
 }
 
 /** Whether a task is assigned to this person (by their entry, or by name for older tasks without one). */
@@ -473,170 +523,5 @@ export function VendorSelect({
         ),
       )}
     </select>
-  );
-}
-
-/** Dashed "+ Group" pill on unlinked tasks: put it under a project, a vendor, or one of your own groups. */
-/** Opens the picker for what a task belongs to. `children`/`className` replace the default "+ Group" pill. */
-export function LinkVendorButton({task, children, className}: {task: Task; children?: React.ReactNode; className?: string}) {
-  const vendors = useVendorOptions();
-  const taskGroups = useTaskGroups();
-  const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [pos, setPos] = useState<{top: number; left: number} | null>(null);
-  const buttonRef = React.useRef<HTMLButtonElement>(null);
-  const panelRef = React.useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (!panelRef.current?.contains(t) && !buttonRef.current?.contains(t)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-
-  const q = query.trim().toLowerCase();
-  const matches = (vendors || []).filter(v => !q || v.name.toLowerCase().includes(q));
-  const groups: [string, VendorOption[]][] = [
-    ['Projects', matches.filter(v => v.kind === 'project')],
-    ['Vendors', matches.filter(v => v.kind === 'vendor')],
-    ['People', matches.filter(v => v.kind === 'person')],
-  ];
-
-  const groupMatches = (taskGroups || []).filter(g => !q || g.name.toLowerCase().includes(q));
-  const exactGroup = (taskGroups || []).some(g => g.name.toLowerCase() === q);
-  const currentGroup = (taskGroups || []).find(g => g._id === task.taskGroupId);
-  const currentLink = vendorOf(task);
-
-  const save = async (patch: Record<string, unknown>) => {
-    setSaving(true);
-    setError(null);
-    try {
-      await api.update(task._id, patch);
-      setOpen(false);
-      setQuery('');
-    } catch {
-      setError('Not saved. Try again.');
-    } finally {
-      setSaving(false);
-    }
-  };
-  const pick = (v: VendorOption) => save({vendorSectionId: v._id, taskGroupId: null});
-  const pickGroup = (id: string | null) => save({taskGroupId: id});
-  const createGroup = async () => {
-    setSaving(true);
-    setError(null);
-    try {
-      const group = await taskGroupsApi.create(query.trim());
-      await api.update(task._id, {taskGroupId: group._id});
-      setOpen(false);
-      setQuery('');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not create the group.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <>
-      <button
-        className={className ?? styles.linkPill}
-        onClick={e => {
-          e.stopPropagation();
-          const r = buttonRef.current?.getBoundingClientRect();
-          if (r) setPos({top: Math.min(r.bottom + 4, window.innerHeight - 330), left: Math.max(8, Math.min(r.left, window.innerWidth - 268))});
-          setOpen(v => !v);
-        }}
-        ref={buttonRef}
-        title={currentLink ? `Linked to ${currentLink.name}. Click to change.` : 'Put this task under a project, a vendor, a person, or your own group'}
-        type="button">
-        {children ?? '+ Group'}
-      </button>
-      {open &&
-        pos &&
-        createPortal(
-          <div className={styles.linkPanel} onClick={e => e.stopPropagation()} ref={panelRef} style={{top: pos.top, left: pos.left}}>
-            <input
-              aria-label="Find or create a group"
-              autoFocus
-              onChange={e => setQuery(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === 'Enter' && q && !exactGroup && !saving) void createGroup();
-              }}
-              placeholder="Find a project, vendor, person or group"
-              value={query}
-            />
-            {error && (
-              <p className={styles.linkError} role="alert">
-                {error}
-              </p>
-            )}
-            <div className={styles.linkList}>
-              {q && !exactGroup && (
-                <button className={styles.linkCreate} disabled={saving} onClick={() => void createGroup()} type="button">
-                  <Plus size={13} /> <span>Create group “{query.trim()}”</span>
-                </button>
-              )}
-              {currentLink && !q && (
-                <button disabled={saving} onClick={() => void save({vendorSectionId: null})} type="button">
-                  <X size={13} /> <span>Unlink from {currentLink.name}</span>
-                </button>
-              )}
-              {currentGroup && !q && (
-                <button disabled={saving} onClick={() => void pickGroup(null)} type="button">
-                  <X size={13} /> <span>Take out of {currentGroup.name}</span>
-                </button>
-              )}
-              {groupMatches.length > 0 && (
-                <>
-                  <div className={styles.linkGroup}>My groups</div>
-                  {groupMatches.map(g => (
-                    <button
-                      aria-pressed={g._id === task.taskGroupId}
-                      className={styles.linkMine}
-                      disabled={saving}
-                      key={g._id}
-                      onClick={() => void pickGroup(g._id)}
-                      type="button">
-                      <Tag size={13} /> <span>{g.name}</span>
-                    </button>
-                  ))}
-                </>
-              )}
-              {vendors === null && <p className={styles.linkEmpty}>Loading…</p>}
-              {vendors !== null && !matches.length && !groupMatches.length && !q && (
-                <p className={styles.linkEmpty}>Type a name to create your first group.</p>
-              )}
-              {groups.map(([label, list]) =>
-                list.length ? (
-                  <React.Fragment key={label}>
-                    <div className={styles.linkGroup}>{label}</div>
-                    {list.map(v => {
-                      const Icon = linkIcon(v.kind);
-                      return (
-                        <button disabled={saving} key={v._id} onClick={() => pick(v)} type="button">
-                          <Icon size={13} /> <span>{v.name}</span>
-                          <small>{v.notebook}</small>
-                        </button>
-                      );
-                    })}
-                  </React.Fragment>
-                ) : null,
-              )}
-            </div>
-          </div>,
-          document.body,
-        )}
-    </>
   );
 }

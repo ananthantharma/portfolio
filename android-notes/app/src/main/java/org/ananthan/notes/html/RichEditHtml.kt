@@ -42,7 +42,7 @@ object RichEditHtml {
     }
 
     fun page(html: String, dark: Boolean, script: String): String {
-        val caret = if (dark) "#F0A48F" else "#B4533D"
+        val caret = if (dark) "#93CDA8" else "#2C5F43"
         return """<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>${DisplayHtml.styles(dark)}

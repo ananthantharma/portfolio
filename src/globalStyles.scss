@@ -29,6 +29,63 @@
   --shadow-float:   0 12px 48px -12px rgba(0,0,0,0.16), 0 4px 16px -4px rgba(0,0,0,0.06);
 }
 
+/*
+ * Colours, shadows and layers of the notes page, and of its editor and tasks wherever else they
+ * appear. On :root so windows and menus drawn at the end of <body> see them too. Text colours
+ * are checked at 4.5:1 or better on every surface they are used on.
+ */
+:root {
+  /* surfaces */
+  --n-bg: #f3f6f3;
+  --n-panel: #f9fbf9;
+  --n-surface: #ffffff;
+  --n-line: #e4e9e4;
+  --n-line-strong: #d3dad4;
+
+  /* text */
+  --n-ink: #17201a;
+  --n-text: #37413a;
+  --n-muted: #505b53;
+  --n-faint: #5e6961;
+
+  /* states */
+  --n-hover: rgba(24, 46, 33, 0.055);
+  --n-press: rgba(24, 46, 33, 0.1);
+  --n-active: #e1ebe3;
+  --n-active-ink: #1c4230;
+
+  /* the green */
+  --n-accent: #2c5f43;
+  --n-accent-hover: #234d36;
+  --n-accent-soft: #e8f1ea;
+  --n-ring: rgba(44, 95, 67, 0.35);
+
+  /* meaning */
+  --n-danger: #b42318;
+  --n-danger-soft: #fdeceb;
+  --n-warn: #8a5300;
+  --n-warn-soft: #fdf2dc;
+  --n-info: #2458a6;
+  --n-info-soft: #e9f0fb;
+  --n-star: #c27c0e;
+
+  /* depth */
+  --n-shadow-sheet: 0 1px 2px rgba(20, 38, 27, 0.04), 0 0 0 1px var(--n-line);
+  --n-shadow-pop: 0 0 0 1px rgba(20, 38, 27, 0.08), 0 2px 6px rgba(20, 38, 27, 0.06), 0 16px 36px -10px rgba(20, 38, 27, 0.24);
+  --n-shadow-dialog: 0 0 0 1px rgba(20, 38, 27, 0.08), 0 28px 70px -18px rgba(20, 38, 27, 0.38);
+  --n-backdrop: rgba(20, 32, 24, 0.32);
+
+  /* layers */
+  --z-sticky: 20;
+  --z-drawer: 300;
+  --z-dialog: 400;
+  --z-menu: 500;
+  --z-toast: 600;
+  --z-tip: 700;
+
+  --n-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @layer components {
   /* ── Shared form / button components ─────────────────────────────────────── */
   .input {
@@ -134,107 +191,96 @@ th {
   font-weight: 600;
 }
 
-/* ── Lexical editor: links ───────────────────────────────────────────────────── */
+/* ── Written text (the editor of notes and tasks) ────────────────────────────── */
+/* These names end up in saved notes, so they stay as they are. The phone app knows some of them too. */
+.lex-content {
+  color: var(--n-ink);
+  font-size: 16px;
+  line-height: 1.65;
+  overflow-wrap: break-word;
+  outline: none;
+}
+.lex-content ::selection { background: #cfe3d4; }
+.lex-content > :first-child { margin-top: 0; }
+
+.lex-p { margin: 0 0 10px; }
+.lex-h1,
+.lex-h2,
+.lex-h3 { color: var(--n-ink); text-wrap: balance; }
+.lex-h1 { margin: 28px 0 10px; font-size: 26px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.25; }
+.lex-h2 { margin: 24px 0 8px; font-size: 20px; font-weight: 640; letter-spacing: -0.012em; line-height: 1.3; }
+.lex-h3 { margin: 20px 0 6px; font-size: 17px; font-weight: 640; letter-spacing: -0.006em; line-height: 1.4; }
+
+.lex-b { font-weight: 650; }
+.lex-i { font-style: italic; }
+.lex-u { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: from-font; }
+.lex-s { color: var(--n-faint); text-decoration: line-through; }
+.lex-us { text-decoration: underline line-through; text-underline-offset: 3px; }
+.lex-sup { vertical-align: super; font-size: 0.75em; }
+.lex-sub { vertical-align: sub; font-size: 0.75em; }
+.lex-inline-code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--n-hover);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+}
+
 .lexical-link {
-  color: #2563eb;          /* blue-600 */
+  color: var(--n-accent);
   text-decoration: underline;
+  text-decoration-color: rgba(44, 95, 67, 0.4);
   text-underline-offset: 3px;
   cursor: pointer;
-  transition: color 0.15s;
 }
-.lexical-link:hover {
-  color: #1d4ed8;          /* blue-700 */
-}
+.lexical-link:hover { color: var(--n-accent-hover); text-decoration-color: currentColor; }
 
-/* ── Lexical editor: table ───────────────────────────────────────────────────── */
-.lexical-table {
-  border-collapse: collapse;
-  /* auto layout allows cells to be resized via inline width styles */
-  table-layout: auto;
-  width: 100%;
-  margin: 8px 0;
-}
-
-.lexical-table-cell {
-  border: 1px solid #d1d5db;   /* gray-300 */
-  padding: 6px 10px;
-  min-width: 60px;
-  vertical-align: top;
-  text-align: start;
-  outline: none;
-  background-color: inherit;
-  /* Show column-resize cursor hint near right border via the plugin,
-     but we also give cells a position so the hover zone is clear */
-  position: relative;
-}
-
-/* Subtle right-border highlight while hovering — the plugin changes the
-   content-editable cursor to col-resize on the last 6 px of the border */
-.lexical-table-cell:not(:last-child):hover::after {
-  content: '';
-  position: absolute;
-  right: -2px;
-  top: 0;
-  bottom: 0;
-  width: 4px;
-  background: #c7d2fe;     /* indigo-200 */
-  opacity: 0;
-  transition: opacity 0.15s;
-  pointer-events: none;
-  border-radius: 2px;
-  z-index: 1;
-}
-
-.lexical-table-cell-header {
-  background-color: #f3f4f6;   /* gray-100 */
-  font-weight: 600;
-}
-/* ── Lexical editor: Word-style blocks ───────────────────────────────────────── */
 .lex-quote {
   margin: 0 0 12px;
-  border-left: 3px solid #c7d2fe;
-  padding: 2px 0 2px 16px;
-  color: #475569;
-  font-style: italic;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: var(--n-accent-soft);
+  color: var(--n-active-ink);
 }
 .lex-code-block {
   display: block;
   margin: 0 0 12px;
   padding: 12px 16px;
   border-radius: 10px;
-  background: #0f172a;
-  color: #e2e8f0;
+  background: #1c2620;
+  color: #e4ebe6;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 14px;
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-x: auto;
 }
-.lex-inline-code {
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: #f1f5f9;
-  color: #be185d;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.88em;
-}
-.lex-sup { vertical-align: super; font-size: 0.75em; }
-.lex-sub { vertical-align: sub; font-size: 0.75em; }
+.lex-code-block ::selection { background: #3d6b50; }
 .lex-hr {
   margin: 20px 0;
   border: none;
   height: 1px;
-  background: #e2e8f0;
+  background: var(--n-line-strong);
   cursor: pointer;
 }
-.lex-hr.selected { outline: 2px solid #a5b4fc; outline-offset: 4px; }
+.lex-hr.selected { outline: 2px solid var(--n-accent); outline-offset: 5px; }
+
+/* Lists */
+.lex-ul,
+.lex-ol { margin: 0 0 10px; padding-left: 24px; }
+.lex-ul { list-style: disc; }
+.lex-ol { list-style: decimal; }
+.lex-li { margin: 0 0 4px; }
+.lex-li::marker { color: var(--n-faint); }
+.lex-li > .lex-ul,
+.lex-li > .lex-ol { margin-bottom: 0; }
 
 /* Checklists: real checkboxes you can click */
 .lex-checklist { list-style: none; padding-left: 4px; }
 .lex-check {
   position: relative;
   list-style: none;
-  padding-left: 30px;
+  padding-left: 28px;
   margin-bottom: 4px;
   outline: none;
 }
@@ -242,32 +288,68 @@ th {
   content: '';
   position: absolute;
   left: 0;
-  top: 0.42em;
-  width: 18px;
-  height: 18px;
-  border: 1.5px solid #94a3b8;
+  top: 0.32em;
+  width: 17px;
+  height: 17px;
+  border: 1.5px solid #84968a;
   border-radius: 5px;
-  background: #fff;
+  background: var(--n-surface);
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s;
 }
-.lex-check-on { color: #94a3b8; text-decoration: line-through; text-decoration-color: #cbd5e1; }
-.lex-check-on::before { background: #46674d; border-color: #46674d; }
+.lex-check:hover::before { border-color: var(--n-accent); }
+.lex-check:focus-visible::before { outline: 2px solid var(--n-accent); outline-offset: 2px; }
+.lex-check-on { color: var(--n-faint); text-decoration: line-through; text-decoration-color: #a9b6ad; }
+.lex-check-on::before { background: var(--n-accent); border-color: var(--n-accent); }
 .lex-check-on::after {
   content: '';
   position: absolute;
   left: 6px;
-  top: calc(0.42em + 3px);
-  width: 6px;
-  height: 10px;
+  top: calc(0.32em + 3px);
+  width: 5px;
+  height: 9px;
   border: solid #fff;
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
-  cursor: pointer;
+  pointer-events: none;
 }
 .lex-nested-item { list-style: none; }
 .lex-nested-item::before, .lex-nested-item::after { display: none; }
 
-/* Find & replace highlights (CSS Custom Highlight API) */
+/* Tables */
+.lexical-table {
+  border-collapse: collapse;
+  /* auto layout lets a column be made wider by dragging its edge */
+  table-layout: auto;
+  width: 100%;
+  margin: 4px 0 14px;
+  font-size: 0.94em;
+  line-height: 1.5;
+}
+.lexical-table-cell {
+  position: relative;
+  min-width: 60px;
+  padding: 6px 10px;
+  border: 1px solid var(--n-line-strong);
+  background-color: inherit;
+  outline: none;
+  text-align: start;
+  vertical-align: top;
+}
+.lexical-table-cell-header { background-color: var(--n-panel); font-weight: 600; }
+.lexical-table-cell .lex-p:last-child { margin-bottom: 0; }
+.lexical-table-selection ::selection { background: transparent; }
+.lexical-table-cell-selected { box-shadow: inset 0 0 0 1.5px var(--n-accent); background-color: var(--n-accent-soft); }
+
+@media (max-width: 600px) {
+  .lex-h1 { font-size: 23px; }
+  .lex-h2 { font-size: 19px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lex-check::before { transition: none; }
+}
+
+/* Marks in the text that aren't part of it (CSS Custom Highlight API) */
+::highlight(note-chosen) { background-color: #cfe3d4; color: inherit; }
 ::highlight(note-find) { background-color: #fde68a; color: inherit; }
-::highlight(note-find-current) { background-color: #f59e0b; color: #fff; }
+::highlight(note-find-current) { background-color: #f7a531; color: #17201a; }

@@ -2,6 +2,8 @@ package org.ananthan.notes.ui.tasks
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -138,12 +140,17 @@ class TasksViewModel(
         picked.forEach { p -> runCatching { files?.queue(FileTarget.Task, id, p.name, p.mime, p.open()) } }
     }
 
+    /** The question to Gemini that is on its way */
+    private var asking: Job? = null
+
     /** Speech recognised: ask Gemini for tasks, then show them for review. */
     fun heard(text: String, link: PageLink? = null) {
         if (text.isBlank()) return
-        viewModelScope.launch {
+        asking?.cancel()
+        asking = viewModelScope.launch {
             extra.value = extra.value.copy(thinking = true)
             val result = repo.proposeFromSpeech(text, today().toString(), ZoneId.systemDefault().id)
+            ensureActive()
             val drafts = result.getOrNull()
             if (result.exceptionOrNull() is AuthExpiredException) session.markExpired()
             extra.value = extra.value.copy(
@@ -157,12 +164,13 @@ class TasksViewModel(
     /**
      * Pasted text and/or a screenshot: Gemini (through the website) proposes one task to review.
      * Offline, text still becomes a plain task; a screenshot alone can't be read, so say why.
+     * [fallbackTitle]: the task's title when Gemini can't be reached and there are no words (a parked photo).
      */
-    /** [fallbackTitle]: the task's title when Gemini can't be reached and there are no words (a parked photo). */
     fun capture(text: String, image: CapturedImage?, link: PageLink? = null, fallbackTitle: String? = null) {
         val f = files ?: return
         if (text.isBlank() && image == null) return
-        viewModelScope.launch {
+        asking?.cancel()
+        asking = viewModelScope.launch {
             extra.value = extra.value.copy(thinking = true)
             val draft = try {
                 f.capture(text, image?.bytes, image?.mime)
@@ -171,6 +179,7 @@ class TasksViewModel(
             } catch (_: IOException) {
                 null
             }
+            ensureActive()
             val said = text.trim()
             extra.value = when {
                 draft != null -> extra.value.copy(thinking = false, review = Review(said, listOf(draft), true, link, image, image != null))
@@ -233,7 +242,11 @@ class TasksViewModel(
         extra.value = extra.value.copy(review = if (left.isEmpty()) null else r.copy(drafts = left))
     }
 
-    fun dismissReview() { extra.value = extra.value.copy(review = null) }
+    /** Puts the proposed tasks away, or stops the answer that is still on its way. */
+    fun dismissReview() { asking?.cancel(); extra.value = extra.value.copy(thinking = false, review = null) }
+
+    /** Tasks that were put away are wanted after all. */
+    fun review(r: Review) { extra.value = extra.value.copy(review = r) }
 
     fun saveDrafts() {
         val r = extra.value.review ?: return

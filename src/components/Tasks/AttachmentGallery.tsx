@@ -4,7 +4,8 @@
 import {ExternalLink, ImagePlus, Paperclip, X} from 'lucide-react';
 import React, {useState} from 'react';
 
-import {driveFilePath, driveIdOf, driveViewPath} from '@/lib/driveFiles';
+import {driveFilePath, driveIdOf, driveViewPath, isInlineSafe} from '@/lib/driveFiles';
+import {saveBlob} from '@/lib/driveTransfer';
 
 import {Attachment} from './types';
 
@@ -34,14 +35,16 @@ function resolveSrc(att: Attachment, idx: number, taskId?: string): string {
 }
 
 /** Opens an attachment in a real new browser tab/window. `data:` URLs are converted to a
- * blob URL first — Chrome blocks top-level navigation straight to a data: URL. */
-async function openAttachmentInNewWindow(src: string) {
+ * blob URL first — Chrome blocks top-level navigation straight to a data: URL. That makes it a part of
+ * this site, so anything that could run (a web page, a drawing) is downloaded instead. */
+async function openAttachmentInNewWindow(src: string, name: string) {
   if (!src) return;
   if (!src.startsWith('data:')) {
     window.open(src, '_blank', 'noopener,noreferrer');
     return;
   }
   const blob = await (await fetch(src)).blob();
+  if (!isInlineSafe(blob.type)) return saveBlob(blob, name);
   const objectUrl = URL.createObjectURL(blob);
   window.open(objectUrl, '_blank', 'noopener,noreferrer');
   setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
@@ -49,7 +52,7 @@ async function openAttachmentInNewWindow(src: string) {
 
 /** Shared image/file attachment view — used by both the sidebar drawer and the large task window. */
 export default function AttachmentGallery({attachments, taskId, onRemove, compact}: AttachmentGalleryProps) {
-  const [lightbox, setLightbox] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<{name: string; src: string} | null>(null);
 
   if (attachments.length === 0) return null;
 
@@ -69,7 +72,7 @@ export default function AttachmentGallery({attachments, taskId, onRemove, compac
                 <img
                   alt={att.name}
                   className="h-full w-full cursor-zoom-in object-cover"
-                  onClick={() => setLightbox(src)}
+                  onClick={() => setLightbox({name: att.name, src})}
                   src={src}
                 />
                 <div className="absolute right-1 top-1 hidden gap-1 group-hover:flex">
@@ -77,7 +80,7 @@ export default function AttachmentGallery({attachments, taskId, onRemove, compac
                     className="rounded-full bg-black/60 p-1 text-white"
                     onClick={e => {
                       e.stopPropagation();
-                      openAttachmentInNewWindow(src);
+                      openAttachmentInNewWindow(src, att.name);
                     }}
                     title="Open in new browser window">
                     <ExternalLink className="h-3 w-3" />
@@ -113,7 +116,7 @@ export default function AttachmentGallery({attachments, taskId, onRemove, compac
                 {src ? (
                   <button
                     className="min-w-0 flex-1 truncate text-left font-medium hover:text-orange-600 hover:underline"
-                    onClick={() => openAttachmentInNewWindow(src)}
+                    onClick={() => openAttachmentInNewWindow(src, att.name)}
                     title="Open in new browser window">
                     {att.name}
                   </button>
@@ -123,7 +126,7 @@ export default function AttachmentGallery({attachments, taskId, onRemove, compac
                 {src && (
                   <button
                     className="text-slate-400 hover:text-orange-600"
-                    onClick={() => openAttachmentInNewWindow(src)}
+                    onClick={() => openAttachmentInNewWindow(src, att.name)}
                     title="Open in new browser window">
                     <ExternalLink className="h-3.5 w-3.5" />
                   </button>
@@ -147,13 +150,13 @@ export default function AttachmentGallery({attachments, taskId, onRemove, compac
             className="absolute right-4 top-4 flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-[12px] font-medium text-white hover:bg-white/20"
             onClick={e => {
               e.stopPropagation();
-              openAttachmentInNewWindow(lightbox);
+              openAttachmentInNewWindow(lightbox.src, lightbox.name);
             }}
             title="Open in new browser window">
             <ExternalLink className="h-3.5 w-3.5" /> Open in new window
           </button>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img alt="" className="max-h-full max-w-full rounded-lg object-contain shadow-2xl" src={lightbox} />
+          <img alt="" className="max-h-full max-w-full rounded-lg object-contain shadow-2xl" src={lightbox.src} />
         </div>
       )}
     </>

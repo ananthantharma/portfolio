@@ -1,47 +1,55 @@
 package org.ananthan.notes.shots
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performTouchInput
+import kotlinx.coroutines.flow.first
+import org.ananthan.notes.api.DraftTask
 import org.ananthan.notes.auth.SessionState
-import org.ananthan.notes.tasks.Subtask
-import org.ananthan.notes.tasks.TaskEntity
-import org.ananthan.notes.tasks.DONE
-import org.ananthan.notes.tasks.MyGroup
-import org.ananthan.notes.tasks.laneOptions
-import org.ananthan.notes.tasks.laneTasks
-import org.ananthan.notes.ui.common.BottomBar
+import org.ananthan.notes.files.PendingUpload
+import org.ananthan.notes.tasks.Focus
 import org.ananthan.notes.ui.common.Tab
+import org.ananthan.notes.ui.files.FileItem
+import org.ananthan.notes.ui.files.FilesList
+import org.ananthan.notes.ui.tasks.CaptureBody
+import org.ananthan.notes.ui.tasks.Listening
+import org.ananthan.notes.ui.tasks.Pasted
+import org.ananthan.notes.ui.tasks.Review
 import org.ananthan.notes.ui.tasks.TasksActions
 import org.ananthan.notes.ui.tasks.TasksScreen
 import org.ananthan.notes.ui.tasks.TasksUi
 import org.junit.Test
-import java.time.LocalDate
 
 class TasksShots : ScreenShots() {
-    private val today = LocalDate.now()
-    private val groups = listOf(MyGroup("G1", "Home"), MyGroup("G2", "Side project"))
-    private val tasks = listOf(
-        TaskEntity("1", "Pay the electricity bill", "High", today.minusDays(2).toString(), taskGroupId = "G1"),
-        TaskEntity("2", "Send revised SOW to Sarah", "Medium", today.toString(), subtasks = listOf(Subtask("a", "Draft", true), Subtask("b", "Review", false)),
-            vendorId = "V1", vendorName = "Acme Corp"),
-        TaskEntity("3", "Call the plumber about the leak", "None", today.toString(), taskGroupId = "G1"),
-        TaskEntity("4", "Groceries", "Low", today.plusDays(1).toString(), subtasks = listOf(Subtask("m", "Milk"), Subtask("e", "Eggs"), Subtask("br", "Bread")), taskGroupId = "G1"),
-        TaskEntity("5", "Renew passport", "None", null),
-        TaskEntity("7", "Review rate card", "None", today.plusDays(4).toString(), vendorId = "V1", vendorName = "Acme Corp"),
-        TaskEntity("8", "Sketch landing page", "Low", null, taskGroupId = "G2"),
-        TaskEntity("9", "Write launch email", "None", today.plusDays(9).toString(), taskGroupId = "G2"),
-        TaskEntity("10", "Book dentist", "None", null),
-        TaskEntity("6", "Book train to Kandy", "None", null, done = true, completedAt = "2026-12-21T08:00:00Z", taskGroupId = "G1"),
-    )
-    private val ui = TasksUi(laneTasks(tasks, groups), laneOptions(tasks, groups), collapsed = setOf(DONE), openToday = 2, overdue = 1,
-        session = SessionState.SignedIn, pending = 1, loaded = true, todayKey = today.toString())
+    private val ui = Sample.tasks
+    private val noop: (Int, DraftTask) -> Unit = { _, _ -> }
+    private val review = Review("", listOf(DraftTask("Follow Up: Sarah to send the revised SOW", "Sarah promised the revised SOW by Thursday. Check pricing matches the quote.", "High", "2026-12-24", listOf("Receive revised SOW", "Check pricing"))), true)
 
-    @Test fun tasks() = shot("tasks") {
-        Scaffold(bottomBar = { BottomBar(Tab.Tasks) {} }) { p -> Box(Modifier.padding(p)) { TasksScreen(ui, TasksActions(), "ananthan") } }
-    }
-    @Test fun tasksDark() = shot("tasks-dark", dark = true) {
-        Scaffold(bottomBar = { BottomBar(Tab.Tasks) {} }) { p -> Box(Modifier.padding(p)) { TasksScreen(ui, TasksActions(), "ananthan") } }
-    }
+    @Test fun waiting() = both("tasks-waiting") { Tabbed(Tab.Tasks) { TasksScreen(ui.copy(pending = 3, session = SessionState.Expired, offline = true), TasksActions(), "ananthan") } }
+    @Test fun empty() = both("tasks-empty") { Tabbed(Tab.Tasks) { TasksScreen(TasksUi(loaded = true, session = SessionState.SignedIn), TasksActions(), "ananthan") } }
+    @Test fun search() = both("tasks-search") { Tabbed(Tab.Tasks) { TasksScreen(ui, TasksActions(), "ananthan", startSearching = true, startQuery = "re") } }
+    @Test fun late() = both("tasks-late") { Tabbed(Tab.Tasks) { TasksScreen(ui, TasksActions(), "ananthan", startFocus = Focus.entries.first()) } }
+    @Test fun filter() = both("tasks-filter", { tap("All groups") }) { Tabbed(Tab.Tasks) { TasksScreen(ui, TasksActions(), "ananthan") } }
+    @Test fun open() = both("task-sheet", { tap("Send revised SOW to Sarah") }) { Tabbed(Tab.Tasks) { TasksScreen(ui, TasksActions(), "ananthan") } }
+    @Test fun day() = both("task-day", { tap("Send revised SOW to Sarah"); settle(); tap("Pick a day") }) { Tabbed(Tab.Tasks) { TasksScreen(ui, TasksActions(), "ananthan") } }
+    @Test fun swipeDone() = both("task-swipe-done", { drag("Review rate card", 120f) }) { Tabbed(Tab.Tasks) { TasksScreen(ui, TasksActions(), "ananthan") } }
+    @Test fun swipeWhen() = both("task-swipe-when", { drag("Review rate card", -120f) }) { Tabbed(Tab.Tasks) { TasksScreen(ui, TasksActions(), "ananthan") } }
+    @Test fun new() = both("task-new", { press("Add with details") }) { Tabbed(Tab.Tasks) { TasksScreen(ui, TasksActions(), "ananthan") } }
+    @Test fun whenSheet() = both("task-when", { compose.onAllNodesWithText("Groceries")[0].performTouchInput { longClick() } }) { Tabbed(Tab.Tasks) { TasksScreen(ui, TasksActions(), "ananthan") } }
+
+    @Test fun capture() = both("capture-input", { press("Make a task from text or a screenshot") }) { Tabbed(Tab.Tasks) { TasksScreen(ui, TasksActions(), "ananthan") } }
+    @Test fun captureFilled() = both("capture-filled") { InSheet(scrolls = false) {
+        CaptureBody(false, null, Pasted("Hi Ananthan,\nCould you review the Q3 vendor invoice and approve it by Friday?\nThanks, Priya", Sample.picture()), { _, _ -> }, {}, noop, {}, {}, {}) } }
+    @Test fun captureReading() = both("capture-reading") { InSheet(scrolls = false) { CaptureBody(true, null, Pasted("x", null), { _, _ -> }, {}, noop, {}, {}, {}) } }
+    @Test fun captureReview() = both("capture-review") { InSheet(scrolls = false) { CaptureBody(false, review.copy(image = Sample.picture(), attachImage = true), Pasted("", null), { _, _ -> }, {}, noop, {}, {}, {}) } }
+    @Test fun voice() = both("voice") { InSheet(scrolls = false) { Listening(true, "Buy milk, eggs and bread tomorrow", 0.6f, null, {}, {}) } }
+
+    @Test fun files() = both("files") { InSheet("Files") {
+        FilesList(listOf(
+            FileItem("A1", "Signed contract.pdf", "application/pdf", 482_000, "https://drive.google.com/file/d/x/view"),
+            FileItem("A2", "Budget 2027.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", 61_000, "https://drive.google.com/file/d/y/view"),
+        ), listOf(
+            PendingUpload("U1", "task", "T1", "/x", "Screenshot.jpg", "image/jpeg", 310_000, 1),
+            PendingUpload("U2", "task", "T1", "/y", "Meeting notes.docx", "application/msword", 22_000, 2, failed = true, error = "Google Drive isn't connected. Sign out, sign in with Google again, then retry."),
+        ), {}, {}, {}) } }
 }

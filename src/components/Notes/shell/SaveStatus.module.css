@@ -1,0 +1,34 @@
+.state {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  color: var(--n-faint);
+  font-size: 12px;
+  cursor: default;
+}
+.state svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.4;
+}
+/* As wide as its longest word, so the title doesn't shift while saving */
+.state span {
+  min-width: 41px;
+}
+.state[data-save-state='error'],
+.state[data-save-state='conflict'] {
+  color: var(--n-danger);
+  font-weight: 550;
+}
+/* On a phone only what needs attention */
+@media (max-width: 600px) {
+  .state[data-save-state='saved'],
+  .state span {
+    display: none;
+  }
+  .state[data-save-state='error'] span,
+  .state[data-save-state='conflict'] span {
+    display: inline;
+  }
+}

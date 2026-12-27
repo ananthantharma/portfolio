@@ -1,5 +1,6 @@
 <resources>
-    <color name="brand">#4F46E5</color>
-    <color name="brand_dark">#3730A3</color>
-    <color name="splash_bg">#F7F7FB</color>
+    <!-- Behind the first screen, until the app has drawn itself: the same green-grey frame as in the app -->
+    <color name="window">#F3F6F3</color>
+    <!-- The round field behind the sign on the starting screen -->
+    <color name="sign_field">#2C5F43</color>
 </resources>

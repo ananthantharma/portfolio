@@ -10,6 +10,17 @@ export async function ownsPage(pageId: unknown, email: string): Promise<boolean>
   return !!(await NotePage.exists({_id: id, userEmail: email}));
 }
 
+/** Where Blob storage keeps its files: no other address is recorded as one of them. */
+export function isBlobUrl(url: unknown): url is string {
+  if (typeof url !== 'string') return false;
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && u.hostname.endsWith('.public.blob.vercel-storage.com');
+  } catch {
+    return false;
+  }
+}
+
 /** Google's resumable-upload addresses are the only place file pieces may be forwarded to. */
 export function isDriveUploadUrl(url: unknown): url is string {
   if (typeof url !== 'string') return false;

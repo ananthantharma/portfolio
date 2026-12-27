@@ -1,176 +1,135 @@
-/* eslint-disable react-memo/require-memo, react-memo/require-usememo, react/jsx-sort-props */
 'use client';
-
+/* eslint-disable react-memo/require-memo, react-memo/require-usememo -- shown only while words are chosen */
 import {$isCodeNode} from '@lexical/code';
-import {$isLinkNode, TOGGLE_LINK_COMMAND} from '@lexical/link';
+import {$isLinkNode} from '@lexical/link';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 import {$patchStyleText} from '@lexical/selection';
-import {$findMatchingParent, mergeRegister} from '@lexical/utils';
-import {$getSelection, $isRangeSelection, $isTextNode, COMMAND_PRIORITY_LOW, FORMAT_TEXT_COMMAND, SELECTION_CHANGE_COMMAND, TextFormatType} from 'lexical';
-import {Bold, Check, Eraser, Highlighter, Italic, Link as LinkIcon, Strikethrough, Underline} from 'lucide-react';
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import {$findMatchingParent} from '@lexical/utils';
+import {$getSelection, $isRangeSelection, FORMAT_TEXT_COMMAND, LexicalEditor, TextFormatType} from 'lexical';
+import {Bold, Eraser, Highlighter, Italic, Link as LinkIcon, Strikethrough, Underline} from 'lucide-react';
+import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 
-/** Small bar that floats above selected text with the most-used formatting. */
+import {modKey} from '../shell/keys';
+import {stay} from '../shell/Menu';
+import styles from './editor.module.css';
+import {$clearFormatting} from './EditorToolbar';
+import {EDIT_LINK} from './LinkBox';
+
+const FORMATS: Array<{Icon: React.ComponentType; format: TextFormatType; keys: string; label: string}> = [
+  {format: 'bold', label: 'Bold', Icon: Bold, keys: 'B'},
+  {format: 'italic', label: 'Italic', Icon: Italic, keys: 'I'},
+  {format: 'underline', label: 'Underline', Icon: Underline, keys: 'U'},
+  {format: 'strikethrough', label: 'Strikethrough', Icon: Strikethrough, keys: 'Shift X'},
+];
+type Chosen = {isLink: boolean; on: string};
+
+/** What is chosen in the text, or null when a bar would only be in the way. */
+const chosenIn = (editor: LexicalEditor): Chosen | null =>
+  editor.getEditorState().read(() => {
+    const selection = $getSelection();
+    if (!$isRangeSelection(selection) || selection.isCollapsed() || !selection.getTextContent().trim()) return null;
+    const anchor = selection.anchor.getNode();
+    if ($findMatchingParent(anchor, $isCodeNode)) return null;
+    return {isLink: !!$findMatchingParent(anchor, $isLinkNode), on: FORMATS.filter(({format}) => selection.hasFormat(format)).map(({format}) => format).join()};
+  });
+
+/** The most used formatting, right above the chosen words. Phones show a bar of their own there. */
 export default function FloatingFormatBar() {
   const [editor] = useLexicalComposerContext();
-  const [pos, setPos] = useState<{top: number; left: number} | null>(null);
-  const [formats, setFormats] = useState({bold: false, italic: false, underline: false, strikethrough: false, link: false});
-  const [linkUrl, setLinkUrl] = useState<string | null>(null);
-  const barRef = useRef<HTMLDivElement>(null);
-  const mouseDown = useRef(false);
-
-  const update = useCallback(() => {
-    const root = editor.getRootElement();
-    const native = window.getSelection();
-    let show = false;
-    editor.getEditorState().read(() => {
-      const sel = $getSelection();
-      if (!$isRangeSelection(sel) || sel.isCollapsed() || !sel.getTextContent().trim()) return;
-      const anchor = sel.anchor.getNode();
-      if ($findMatchingParent(anchor, n => $isCodeNode(n))) return;
-      const parent = anchor.getParent();
-      setFormats({
-        bold: sel.hasFormat('bold'),
-        italic: sel.hasFormat('italic'),
-        underline: sel.hasFormat('underline'),
-        strikethrough: sel.hasFormat('strikethrough'),
-        link: $isLinkNode(parent) || $isLinkNode(anchor),
-      });
-      show = true;
-    });
-    if (!show || !root || !native || native.rangeCount === 0 || !root.contains(native.anchorNode) || mouseDown.current) {
-      if (linkUrl === null) setPos(null);
-      return;
-    }
-    const rect = native.getRangeAt(0).getBoundingClientRect();
-    if (!rect.width && !rect.height) return setPos(null);
-    const width = barRef.current?.offsetWidth || 280;
-    setPos({top: Math.max(8, rect.top - 46), left: Math.min(window.innerWidth - width - 8, Math.max(8, rect.left + rect.width / 2 - width / 2))});
-  }, [editor, linkUrl]);
+  const [chosen, setChosen] = useState<Chosen | null>(null);
+  const [at, setAt] = useState<{left: number; top: number} | null>(null);
+  const bar = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const onScroll = () => update();
-    const onDown = (e: MouseEvent) => {
-      if (barRef.current?.contains(e.target as Node)) return;
-      mouseDown.current = true;
-      setLinkUrl(null);
-      setPos(null);
+    if (window.matchMedia('(pointer: coarse)').matches) return;
+    let isPressed = false;
+    let frame = 0;
+    const look = () => {
+      frame = 0;
+      const root = editor.getRootElement();
+      const native = window.getSelection();
+      const isHere = !isPressed && !!root && root.contains(document.activeElement) && !!native?.rangeCount && !native.isCollapsed && root.contains(native.anchorNode);
+      const next = isHere ? chosenIn(editor) : null;
+      const box = next && native ? native.getRangeAt(0).getBoundingClientRect() : null;
+      const area = root?.closest('[data-editor-scroll]')?.getBoundingClientRect();
+      // Scrolled out of sight: the bar goes too
+      const isSeen = !!box && (!!box.width || !!box.height) && !!area && box.bottom > area.top + 4 && box.top < area.bottom;
+      setChosen(prev => (!isSeen || !next ? null : prev && prev.isLink === next.isLink && prev.on === next.on ? prev : next));
+      if (isSeen && box && area) {
+        const top = box.top - 44 >= area.top - 40 ? box.top - 42 : box.bottom + 8;
+        const left = box.left + box.width / 2;
+        setAt(prev => (prev && prev.left === left && prev.top === top ? prev : {left, top}));
+      }
+    };
+    const soon = () => {
+      if (!frame) frame = requestAnimationFrame(look);
+    };
+    const onDown = (event: PointerEvent) => {
+      if (bar.current?.contains(event.target as Node)) return;
+      isPressed = true;
+      soon();
     };
     const onUp = () => {
-      mouseDown.current = false;
-      setTimeout(update, 0);
+      isPressed = false;
+      soon();
     };
-    document.addEventListener('selectionchange', update);
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('mouseup', onUp);
-    window.addEventListener('scroll', onScroll, true);
-    return mergeRegister(
-      editor.registerUpdateListener(() => update()),
-      editor.registerCommand(
-        SELECTION_CHANGE_COMMAND,
-        () => {
-          update();
-          return false;
-        },
-        COMMAND_PRIORITY_LOW,
-      ),
-      () => {
-        document.removeEventListener('selectionchange', update);
-        document.removeEventListener('mousedown', onDown);
-        document.removeEventListener('mouseup', onUp);
-        window.removeEventListener('scroll', onScroll, true);
-      },
-    );
-  }, [editor, update]);
+    document.addEventListener('selectionchange', soon);
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('pointerup', onUp);
+    document.addEventListener('scroll', soon, true);
+    document.addEventListener('focusout', soon);
+    window.addEventListener('resize', soon);
+    const stop = editor.registerUpdateListener(soon);
+    return () => {
+      cancelAnimationFrame(frame);
+      stop();
+      document.removeEventListener('selectionchange', soon);
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('pointerup', onUp);
+      document.removeEventListener('scroll', soon, true);
+      document.removeEventListener('focusout', soon);
+      window.removeEventListener('resize', soon);
+    };
+  }, [editor]);
 
-  if (!pos) return null;
+  // Centred over the words, but never past the edge of the window
+  useLayoutEffect(() => {
+    const el = bar.current;
+    if (!el || !at) return;
+    el.style.left = `${Math.max(8, Math.min(at.left - el.offsetWidth / 2, window.innerWidth - el.offsetWidth - 8))}px`;
+    el.style.top = `${at.top}px`;
+  });
 
-  const format = (f: TextFormatType) => editor.dispatchCommand(FORMAT_TEXT_COMMAND, f);
-  const btn = (active: boolean) => `flex h-8 w-8 items-center justify-center rounded-md transition ${active ? 'bg-white/20 text-white' : 'text-stone-300 hover:bg-white/10 hover:text-white'}`;
-  const keep = (e: React.MouseEvent) => e.preventDefault();
-
+  if (!chosen || !at) return null;
+  const on = chosen.on.split(',');
   return createPortal(
-    <div className="fixed z-[400] flex items-center gap-0.5 rounded-xl bg-stone-900 p-1 shadow-2xl ring-1 ring-black/10" onMouseDown={keep} ref={barRef} style={{top: pos.top, left: pos.left}}>
-      {linkUrl !== null ? (
-        <form
-          className="flex items-center gap-1 px-1"
-          onSubmit={e => {
-            e.preventDefault();
-            const url = linkUrl.trim();
-            editor.dispatchCommand(TOGGLE_LINK_COMMAND, url ? (/^(https?:|mailto:|tel:)/i.test(url) ? url : `https://${url}`) : null);
-            setLinkUrl(null);
-          }}>
-          <input
-            autoFocus
-            className="h-7 w-56 rounded-md bg-white/10 px-2 text-[13px] text-white outline-none placeholder:text-stone-400"
-            onChange={e => setLinkUrl(e.target.value)}
-            onKeyDown={e => e.key === 'Escape' && setLinkUrl(null)}
-            onMouseDown={e => e.stopPropagation()}
-            placeholder="Paste a link, Enter to apply"
-            value={linkUrl}
-          />
-          <button className={btn(false)} type="submit">
-            <Check className="h-4 w-4" />
-          </button>
-        </form>
-      ) : (
-        <>
-          <button aria-label="Bold" className={btn(formats.bold)} onClick={() => format('bold')} title="Bold" type="button">
-            <Bold className="h-4 w-4" />
-          </button>
-          <button aria-label="Italic" className={btn(formats.italic)} onClick={() => format('italic')} title="Italic" type="button">
-            <Italic className="h-4 w-4" />
-          </button>
-          <button aria-label="Underline" className={btn(formats.underline)} onClick={() => format('underline')} title="Underline" type="button">
-            <Underline className="h-4 w-4" />
-          </button>
-          <button aria-label="Strikethrough" className={btn(formats.strikethrough)} onClick={() => format('strikethrough')} title="Strikethrough" type="button">
-            <Strikethrough className="h-4 w-4" />
-          </button>
-          <span className="mx-0.5 h-5 w-px bg-white/15" />
-          <button
-            aria-label="Highlight"
-            className={btn(false)}
-            onClick={() =>
-              editor.update(() => {
-                const sel = $getSelection();
-                if ($isRangeSelection(sel)) $patchStyleText(sel, {'background-color': '#fef08a'});
-              })
-            }
-            title="Highlight yellow"
-            type="button">
-            <Highlighter className="h-4 w-4 text-yellow-300" />
-          </button>
-          <button
-            aria-label="Link"
-            className={btn(formats.link)}
-            onClick={() => (formats.link ? editor.dispatchCommand(TOGGLE_LINK_COMMAND, null) : setLinkUrl(''))}
-            title={formats.link ? 'Remove link' : 'Add link'}
-            type="button">
-            <LinkIcon className="h-4 w-4" />
-          </button>
-          <button
-            aria-label="Clear formatting"
-            className={btn(false)}
-            onClick={() =>
-              editor.update(() => {
-                const sel = $getSelection();
-                if (!$isRangeSelection(sel)) return;
-                sel.extract().forEach(n => {
-                  if ($isTextNode(n)) {
-                    n.setFormat(0);
-                    n.setStyle('');
-                  }
-                });
-              })
-            }
-            title="Clear formatting"
-            type="button">
-            <Eraser className="h-4 w-4" />
-          </button>
-        </>
-      )}
+    <div aria-label="Chosen text" className={styles.float} onMouseDown={stay} ref={bar} role="toolbar">
+      {FORMATS.map(({Icon, format, keys, label}) => (
+        <button aria-label={label} aria-pressed={on.includes(format)} className={styles.tool} data-tip={label} data-tip-keys={modKey(keys)} key={format} onClick={() => editor.dispatchCommand(FORMAT_TEXT_COMMAND, format)} type="button">
+          <Icon />
+        </button>
+      ))}
+      <span className={styles.divider} />
+      <button
+        aria-label="Highlight"
+        className={styles.tool}
+        data-tip="Highlight"
+        onClick={() =>
+          editor.update(() => {
+            const selection = $getSelection();
+            if ($isRangeSelection(selection)) $patchStyleText(selection, {'background-color': '#fef08a'});
+          })
+        }
+        type="button">
+        <Highlighter />
+      </button>
+      <button aria-label="Link" aria-pressed={chosen.isLink} className={styles.tool} data-tip={chosen.isLink ? 'Change the link' : 'Link'} data-tip-keys={modKey('K')} onClick={() => editor.dispatchCommand(EDIT_LINK, undefined)} type="button">
+        <LinkIcon />
+      </button>
+      <button aria-label="Clear formatting" className={styles.tool} data-tip="Clear formatting" onClick={() => editor.update($clearFormatting)} type="button">
+        <Eraser />
+      </button>
     </div>,
     document.body,
   );

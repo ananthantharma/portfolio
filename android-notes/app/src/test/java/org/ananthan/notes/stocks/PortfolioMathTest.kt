@@ -25,8 +25,8 @@ class PortfolioMathTest {
     }
 
     @Test fun gainIsConvertedToTheDisplayCurrency() {
-        val txns = listOf(t("buy", 1.0, 100.0, "2024-01-02", sym = "ADBE"))
-        val h = portfolioHistory(txns, mapOf("ADBE" to listOf(close("2024-01-02", 100.0), close("2024-01-03", 110.0))), convert = { 1.5 })
+        val txns = listOf(t("buy", 1.0, 100.0, "2024-01-02", sym = "IBM"))
+        val h = portfolioHistory(txns, mapOf("IBM" to listOf(close("2024-01-02", 100.0), close("2024-01-03", 110.0))), convert = { 1.5 })
         assertEquals(15.0, h.last().gain, 1e-9)
     }
 

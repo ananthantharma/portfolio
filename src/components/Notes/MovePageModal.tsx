@@ -1,223 +1,137 @@
-import {Dialog} from '@headlessui/react';
-import {CheckIcon, FolderArrowDownIcon, FolderIcon, InboxIcon, XMarkIcon} from '@heroicons/react/24/outline';
-import axios from 'axios';
+'use client';
+/* eslint-disable react-memo/require-memo, react-memo/require-usememo -- one short list, drawn only while open */
+import {MagnifyingGlassIcon} from '@heroicons/react/24/outline';
 import React, {useEffect, useMemo, useState} from 'react';
 
-import {INoteCategory} from '@/models/NoteCategory';
-import {INoteSection} from '@/models/NoteSection';
+import {server} from '@/lib/notes/server';
+import type {INoteCategory} from '@/models/NoteCategory';
+import type {INoteSection} from '@/models/NoteSection';
 
-/** Destination for a page move: a section, or a category root (sectionId === null). */
+import styles from './MovePageModal.module.css';
+import {Glyph, Tile} from './shell/ItemIcon';
+import ui from './shell/ui.module.css';
+import {useDialog} from './shell/useDialog';
+import {idOf} from './useNotes';
+
+/** Where a page goes: a section, or straight into a notebook (sectionId null). */
 export interface MoveDestination {
-  sectionId: string | null;
   categoryId: string;
+  sectionId: string | null;
 }
 
-interface MovePageModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  onMove: (pageId: string, dest: MoveDestination) => void;
-  categories: INoteCategory[];
-  pageId: string;
-  pageTitle?: string;
-  /** Current location — null sectionId means the page lives at the category root */
-  currentSectionId: string | null;
-  currentCategoryId?: string | null;
-}
-
-const ROOT = '__root__';
-
-export const MovePageModal: React.FC<MovePageModalProps> = ({
-  isOpen,
+/** Pick a notebook or section; the page moves with one click. */
+export default function MovePageModal({
+  categories,
+  currentCategoryId,
+  currentSectionId,
   onClose,
   onMove,
-  categories,
-  pageId,
   pageTitle,
-  currentSectionId,
-  currentCategoryId,
-}) => {
-  const [sections, setSections] = useState<INoteSection[]>([]);
-  const [loading, setLoading] = useState(false);
-
-  const [selectedCategory, setSelectedCategory] = useState<string>('');
-  const [selectedTarget, setSelectedTarget] = useState<string>(''); // section id or ROOT
+}: {
+  categories: INoteCategory[];
+  currentCategoryId: string | null;
+  /** Null when the page sits directly in its notebook */
+  currentSectionId: string | null;
+  onClose: () => void;
+  onMove: (to: MoveDestination) => void;
+  pageTitle: string;
+}) {
+  const dialog = useDialog(onClose);
+  const [sections, setSections] = useState<INoteSection[] | null>(null);
+  const [hasFailed, setHasFailed] = useState(false);
+  const [query, setQuery] = useState('');
 
   useEffect(() => {
-    if (!isOpen) return;
-    const fetchAllSections = async () => {
-      setLoading(true);
-      try {
-        const res = await axios.get('/api/notes/sections');
-        if (res.data.success) {
-          const allSections = res.data.data;
-          setSections(allSections);
-
-          // Pre-select the page's current category
-          if (currentSectionId) {
-            const currentSec = allSections.find((s: INoteSection) => (s._id as string) === currentSectionId);
-            if (currentSec?.categoryId) {
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              setSelectedCategory((currentSec.categoryId as any)._id || (currentSec.categoryId as string));
-            }
-          } else if (currentCategoryId) {
-            setSelectedCategory(currentCategoryId);
-          }
-          setSelectedTarget('');
-        }
-      } catch (error) {
-        console.error('Failed to fetch sections:', error);
-      } finally {
-        setLoading(false);
-      }
+    let isCurrent = true;
+    server
+      .get<INoteSection[]>('/api/notes/sections?counts=0')
+      .then(all => isCurrent && setSections(all))
+      .catch(() => isCurrent && setHasFailed(true));
+    return () => {
+      isCurrent = false;
     };
-    fetchAllSections();
-  }, [isOpen, currentSectionId, currentCategoryId]);
+  }, []);
 
-  const filteredSections = useMemo(
-    () =>
-      sections.filter(s => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const catId = (s.categoryId as any)?._id || s.categoryId;
-        return catId === selectedCategory;
-      }),
-    [sections, selectedCategory],
-  );
-
-  const isCurrentLocation = (target: string) => {
-    if (target === ROOT) return !currentSectionId && selectedCategory === currentCategoryId;
-    return target === currentSectionId;
+  const words = query.trim().toLowerCase();
+  const groups = useMemo(() => {
+    const has = (text: string) => text.toLowerCase().includes(words);
+    // The notebook the page is in comes first: most moves are to a neighbour
+    const ordered = [...categories].sort((a, b) => Number(b._id === currentCategoryId) - Number(a._id === currentCategoryId));
+    return ordered
+      .map(notebook => {
+        const inside = (sections || []).filter(section => idOf(section.categoryId) === String(notebook._id));
+        const isMatch = has(notebook.name);
+        return {inside: isMatch ? inside : inside.filter(section => has(section.name)), isMatch, notebook};
+      })
+      .filter(group => group.isMatch || group.inside.length);
+  }, [categories, currentCategoryId, sections, words]);
+  const isHere = (categoryId: string, sectionId: string | null) => (sectionId ? sectionId === currentSectionId : !currentSectionId && categoryId === currentCategoryId);
+  const move = (to: MoveDestination) => {
+    onClose();
+    onMove(to);
   };
-
-  const canMove = !!selectedCategory && !!selectedTarget && !isCurrentLocation(selectedTarget);
-
-  const handleMove = () => {
-    if (!canMove) return;
-    onMove(pageId, {
-      sectionId: selectedTarget === ROOT ? null : selectedTarget,
-      categoryId: selectedCategory,
-    });
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const rows = Array.from(dialog.current?.querySelectorAll<HTMLButtonElement>('button[data-to]:not(:disabled)') || []);
+    const at = rows.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === 'ArrowDown') rows[Math.min(at + 1, rows.length - 1)]?.focus();
+    else if (e.key === 'ArrowUp') {
+      if (at > 0) rows[at - 1].focus();
+      else dialog.current?.querySelector('input')?.focus();
+    } else if (e.key === 'Enter' && at === -1 && words) rows[0]?.click();
+    else return;
+    e.preventDefault();
   };
 
   return (
-    <Dialog className="relative z-[100]" onClose={onClose} open={isOpen}>
-      <div aria-hidden="true" className="fixed inset-0 bg-slate-900/30 backdrop-blur-sm" />
-      <div className="fixed inset-0 flex items-center justify-center p-4">
-        <Dialog.Panel className="mx-auto w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl shadow-slate-900/10 ring-1 ring-slate-900/[0.06]">
-          <div className="mb-4 flex items-start justify-between">
-            <div>
-              <Dialog.Title className="flex items-center gap-2 text-[14px] font-semibold text-slate-900">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50">
-                  <FolderArrowDownIcon className="h-4 w-4 text-indigo-600" />
-                </span>
-                Move page
-              </Dialog.Title>
-              {pageTitle && <p className="mt-1 truncate text-[11px] text-slate-400 max-w-[240px]">“{pageTitle}”</p>}
-            </div>
-            <button className="rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600" onClick={onClose}>
-              <XMarkIcon className="h-4 w-4" />
-            </button>
-          </div>
-
-          {loading ? (
-            <div className="flex flex-col gap-2 py-2">
-              {[1, 2, 3].map(i => (
-                <div className="h-8 animate-pulse rounded-lg bg-slate-100" key={i} />
-              ))}
-            </div>
-          ) : (
-            <div className="space-y-3.5">
-              <div>
-                <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Notebook
-                </label>
-                <select
-                  className="w-full cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[13px] text-slate-900 shadow-sm transition-all focus:border-indigo-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100"
-                  onChange={e => {
-                    setSelectedCategory(e.target.value);
-                    setSelectedTarget('');
-                  }}
-                  value={selectedCategory}>
-                  <option disabled value="">
-                    Select a notebook
-                  </option>
-                  {categories.map(cat => (
-                    <option key={cat._id as string} value={cat._id as string}>
-                      {cat.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {selectedCategory && (
-                <div>
-                  <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Destination
-                  </label>
-                  <ul className="max-h-52 space-y-1 overflow-y-auto pr-0.5">
-                    {/* Category root option */}
-                    <li>
-                      <button
-                        className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12.5px] transition-colors ${
-                          selectedTarget === ROOT
-                            ? 'bg-indigo-50 font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200'
-                            : 'text-slate-600 hover:bg-slate-50'
-                        } ${isCurrentLocation(ROOT) ? 'cursor-not-allowed opacity-45' : ''}`}
-                        disabled={isCurrentLocation(ROOT)}
-                        onClick={() => setSelectedTarget(ROOT)}>
-                        <InboxIcon className="h-3.5 w-3.5 flex-shrink-0 text-indigo-500" />
-                        <span className="flex-1 truncate">
-                          Notebook root <span className="text-slate-400">(no section)</span>
-                          {isCurrentLocation(ROOT) ? ' — current' : ''}
-                        </span>
-                        {selectedTarget === ROOT && <CheckIcon className="h-3.5 w-3.5 flex-shrink-0" />}
-                      </button>
-                    </li>
-                    {filteredSections.map(sec => {
-                      const sid = sec._id as string;
-                      const isCurrent = isCurrentLocation(sid);
-                      return (
-                        <li key={sid}>
-                          <button
-                            className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12.5px] transition-colors ${
-                              selectedTarget === sid
-                                ? 'bg-indigo-50 font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200'
-                                : 'text-slate-600 hover:bg-slate-50'
-                            } ${isCurrent ? 'cursor-not-allowed opacity-45' : ''}`}
-                            disabled={isCurrent}
-                            onClick={() => setSelectedTarget(sid)}>
-                            <FolderIcon className="h-3.5 w-3.5 flex-shrink-0 text-slate-400" />
-                            <span className="flex-1 truncate">
-                              {sec.name}
-                              {isCurrent ? ' — current' : ''}
-                            </span>
-                            {selectedTarget === sid && <CheckIcon className="h-3.5 w-3.5 flex-shrink-0" />}
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              )}
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  className="rounded-lg px-3.5 py-2 text-[12px] font-medium text-slate-500 transition-colors hover:bg-slate-100"
-                  onClick={onClose}>
-                  Cancel
-                </button>
-                <button
-                  className="rounded-lg bg-indigo-600 px-3.5 py-2 text-[12px] font-semibold text-white shadow-sm transition-all hover:bg-indigo-700 disabled:opacity-50 disabled:hover:bg-indigo-600"
-                  disabled={!canMove}
-                  onClick={handleMove}>
-                  Move page
-                </button>
-              </div>
-            </div>
-          )}
-        </Dialog.Panel>
+    <dialog
+      aria-label={`Move “${pageTitle}”`}
+      className={`${ui.dialog} ${styles.move}`}
+      onCancel={e => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={e => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      onKeyDown={onKeyDown}
+      ref={dialog}>
+      <h2>Move “{pageTitle}” to</h2>
+      <label className={ui.search}>
+        <MagnifyingGlassIcon />
+        <input aria-label="Find a notebook or section" autoComplete="off" onChange={e => setQuery(e.target.value)} placeholder="Find a notebook or section" type="text" value={query} />
+      </label>
+      <div className={styles.list}>
+        {groups.map(({inside, notebook}) => {
+          const id = String(notebook._id);
+          return (
+            <React.Fragment key={id}>
+              <button data-to disabled={isHere(id, null)} onClick={() => move({categoryId: id, sectionId: null})} type="button">
+                <Tile item={notebook} size={20} />
+                <strong>{notebook.name}</strong>
+                <small>{isHere(id, null) ? 'It’s here now' : 'No section'}</small>
+              </button>
+              {inside.map(section => {
+                const sectionId = String(section._id);
+                return (
+                  <button className={styles.inner} data-to disabled={isHere(id, sectionId)} key={sectionId} onClick={() => move({categoryId: id, sectionId})} type="button">
+                    <Glyph fallback="Folder" item={section} />
+                    <span>{section.name}</span>
+                    {isHere(id, sectionId) && <small>It’s here now</small>}
+                  </button>
+                );
+              })}
+            </React.Fragment>
+          );
+        })}
+        {!sections && !hasFailed && <p>Loading sections…</p>}
+        {hasFailed && <p>Sections couldn’t be loaded. You can still move the page straight into a notebook.</p>}
+        {sections && !groups.length && <p>Nothing matches “{query.trim()}”.</p>}
       </div>
-    </Dialog>
+      <footer>
+        <button className={`${ui.btn} ${ui.outline}`} onClick={onClose} type="button">
+          Cancel
+        </button>
+      </footer>
+    </dialog>
   );
-};
-
-export default MovePageModal;
+}

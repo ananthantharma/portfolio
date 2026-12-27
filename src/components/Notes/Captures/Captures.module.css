@@ -1,0 +1,715 @@
+/* The Captures window: a tree of slim lines on the left, one capture on the right */
+.top.top {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.top > label {
+  max-width: 420px;
+  margin-left: 10px;
+}
+
+/* ── The list ─────────────────────────────────────────────────────────────── */
+.list {
+  container: list / inline-size;
+  position: relative;
+  display: flex;
+  flex: 0 0 min(var(--captures-list), 70%);
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--n-line);
+}
+/* Nothing to show beside it */
+.list[data-alone='true'] {
+  flex: 1;
+  border-right: 0;
+}
+.bar.bar {
+  gap: 2px;
+  padding: 8px 10px 6px 12px;
+}
+.bar > small {
+  min-width: 0;
+  margin-left: 8px;
+  overflow: hidden;
+  color: var(--n-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* As high as the bar it takes the place of */
+.chosen.chosen {
+  gap: 2px;
+  min-height: 40px;
+  margin: 4px 8px;
+  padding: 4px 4px 4px 10px;
+}
+.where {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 18px 6px;
+  color: var(--n-muted);
+  font-size: 12.5px;
+}
+.where span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.where button {
+  flex-shrink: 0;
+  border-radius: 4px;
+  color: var(--n-accent);
+  font-weight: 500;
+}
+.where button:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.where button:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: 2px;
+}
+.scroll.scroll {
+  padding: 0 8px 24px;
+}
+.head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 2px;
+  background: var(--n-surface);
+}
+.head button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 22px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--n-muted);
+  font-size: 12.5px;
+}
+.head button[data-by] {
+  width: auto;
+  padding: 0 6px;
+}
+.head button[data-by='name'] {
+  margin-right: auto;
+  margin-left: 6px;
+}
+.head button[data-by='date'],
+.head button[data-by='size'] {
+  justify-content: flex-end;
+  min-width: 64px;
+}
+.head button[data-by='date'] {
+  margin-right: 2px;
+}
+.head button:hover {
+  background: var(--n-hover);
+  color: var(--n-ink);
+}
+.head button[data-on='true'] {
+  color: var(--n-ink);
+  font-weight: 550;
+}
+.head button:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: -2px;
+}
+.head svg {
+  flex-shrink: 0;
+  width: 13px;
+  height: 13px;
+}
+
+/* ── One line ─────────────────────────────────────────────────────────────── */
+.rows li {
+  --back: var(--n-surface);
+
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px 0 4px;
+  border-radius: 8px;
+  background: var(--back);
+  color: var(--n-muted);
+  cursor: default;
+  /* Clear of the head that stays on top */
+  scroll-margin: 32px 0 8px;
+  user-select: none;
+}
+@media (hover: hover) {
+  .rows li:hover {
+    --back: var(--n-panel);
+  }
+  .rows li:hover .kind button,
+  .rows li:hover .acts {
+    opacity: 1;
+  }
+}
+.rows li[data-on='true'] {
+  --back: var(--n-active);
+}
+.rows li[data-kind='file'] {
+  padding-left: 28px;
+}
+.rows li[data-nested='true'] {
+  padding-left: 46px;
+}
+.fold {
+  z-index: 1;
+  display: grid;
+  flex-shrink: 0;
+  width: 20px;
+  height: 24px;
+  margin-right: -4px;
+  border-radius: 6px;
+  color: var(--n-faint);
+  place-items: center;
+}
+.fold:hover {
+  background: var(--n-press);
+  color: var(--n-ink);
+}
+.fold svg {
+  width: 14px;
+  height: 14px;
+  transition: transform 0.14s var(--n-ease);
+}
+.fold[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.fold:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: -2px;
+}
+.kind {
+  position: relative;
+  display: grid;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--n-hover);
+  color: var(--n-muted);
+  place-items: center;
+}
+.kind > svg {
+  width: 14px;
+  height: 14px;
+}
+.kind[data-tone='folder'] {
+  background: #faf0da;
+  color: #8f6410;
+}
+.kind[data-tone='pdf'] {
+  background: var(--n-danger-soft);
+  color: var(--n-danger);
+}
+/* The box to tick takes the place of the icon */
+.kind button {
+  position: absolute;
+  inset: -4px;
+  z-index: 1;
+  display: grid;
+  border-radius: 8px;
+  background: var(--back);
+  opacity: 0;
+  place-items: center;
+}
+.kind button svg {
+  width: 17px;
+  height: 17px;
+  padding: 2px;
+  border: 1.5px solid var(--n-line-strong);
+  border-radius: 5px;
+  background: var(--n-surface);
+  color: transparent;
+  stroke-width: 3;
+}
+.rows[data-choosing='true'] .kind button,
+.kind button:focus-visible {
+  opacity: 1;
+}
+.kind button:hover svg {
+  border-color: var(--n-accent);
+}
+.kind button[aria-checked='true'] svg {
+  border-color: var(--n-accent);
+  background: var(--n-accent);
+  color: #fff;
+}
+.kind button:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: -2px;
+}
+.title {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.name {
+  min-width: 0;
+  padding: 2px 1px 2px 0;
+  overflow: hidden;
+  color: var(--n-text);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+}
+.rows li[data-kind='folder'] .name {
+  color: var(--n-ink);
+  font-weight: 550;
+}
+.rows li[data-on='true'] .name {
+  color: var(--n-active-ink);
+}
+/* The whole line belongs to it */
+.name::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+  content: '';
+}
+.name:focus-visible {
+  outline: none;
+}
+.name:focus-visible::after {
+  box-shadow: inset 0 0 0 1.5px var(--n-ring);
+}
+.rows mark {
+  border-radius: 3px;
+  background: #fbe7b2;
+  color: var(--n-ink);
+}
+.early {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--n-warn-soft);
+  color: var(--n-warn);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.count {
+  flex-shrink: 0;
+  color: var(--n-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.facts {
+  display: contents;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.facts time {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  min-width: 60px;
+}
+.facts > span {
+  flex-shrink: 0;
+  width: 58px;
+}
+/* What can be done lies over the size, so the names keep their room */
+.acts {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding-left: 6px;
+  background: var(--back);
+  opacity: 0;
+}
+.acts:focus-within,
+.acts:has([aria-expanded='true']),
+.acts[data-busy='true'] {
+  opacity: 1;
+}
+.rename {
+  z-index: 1;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.rename input,
+.rename input:focus {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--n-surface);
+  color: var(--n-ink);
+  font-size: 13px;
+  outline: none;
+  box-shadow:
+    inset 0 0 0 1px var(--n-accent),
+    0 0 0 3px rgba(44, 95, 67, 0.14);
+}
+.rename small {
+  color: var(--n-muted);
+  font-size: 12.5px;
+}
+@container list (max-width: 460px) {
+  .bar > small span {
+    display: none;
+  }
+}
+@container list (max-width: 380px) {
+  .bar > small {
+    display: none;
+  }
+}
+
+.loading {
+  display: grid;
+  gap: 6px;
+  padding: 8px 0;
+}
+.loading i {
+  height: 28px;
+  border-radius: 8px;
+  background: var(--n-hover);
+  animation: wait 1.4s ease-in-out infinite;
+}
+.loading i:nth-child(even) {
+  animation-delay: 0.2s;
+}
+@keyframes wait {
+  50% {
+    opacity: 0.45;
+  }
+}
+.old {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-bottom: 6px;
+  padding: 6px 6px 6px 12px;
+  border-radius: 9px;
+  background: var(--n-warn-soft);
+  color: var(--n-warn);
+}
+.old p {
+  flex: 1 1 220px;
+}
+.old b {
+  font-weight: 550;
+}
+.scroll [role='alert'] > span {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ── One capture ──────────────────────────────────────────────────────────── */
+.preview {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--n-surface);
+}
+.preview > header {
+  display: flex;
+  gap: 4px;
+  padding: 10px 18px 0 14px;
+}
+.preview > header > div {
+  flex: 1;
+  min-width: 0;
+}
+.preview h3 button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 7px;
+  color: var(--n-ink);
+  font-size: 15px;
+  font-weight: 620;
+  letter-spacing: -0.012em;
+}
+.preview h3 span {
+  min-width: 0;
+  padding: 2px 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.preview h3 svg {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  color: var(--n-faint);
+}
+.preview h3 button:hover {
+  background: var(--n-hover);
+}
+.preview h3 button:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: -2px;
+}
+.preview .rename {
+  height: 28px;
+  max-width: 460px;
+}
+.preview > header p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  padding: 0 6px;
+  color: var(--n-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.does {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px 12px 20px;
+  border-bottom: 1px solid var(--n-line);
+}
+.does > button:last-child {
+  margin-left: auto;
+}
+.does > button:last-child span {
+  display: none;
+}
+.pages {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: var(--n-panel);
+}
+.opening {
+  flex: 1;
+  background: var(--n-panel);
+}
+.nothing {
+  padding: 48px 20px;
+  color: var(--n-muted);
+  text-align: center;
+}
+
+@media (max-width: 900px) {
+  .list {
+    flex: 1;
+    border-right: 0;
+  }
+  /* It lies over the list */
+  .preview {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    animation: over 0.18s var(--n-ease);
+  }
+  .body[data-covered='true'] > .list {
+    visibility: hidden;
+  }
+}
+@keyframes over {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+@media (max-width: 760px) {
+  .top.top {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .top > label {
+    max-width: none;
+    margin-left: 0;
+  }
+  .bar.bar {
+    padding: 4px 8px 4px 12px;
+  }
+  .chosen.chosen {
+    margin: 0 8px;
+    padding: 4px 4px 4px 12px;
+  }
+  .head,
+  .head button {
+    height: 40px;
+  }
+  .head button {
+    width: 40px;
+    font-size: 13.5px;
+  }
+  .head button[data-by] {
+    min-width: 40px;
+    margin: 0;
+    padding: 0 9px;
+  }
+  .head svg {
+    width: 15px;
+    height: 15px;
+  }
+  /* Two lines each: the name, and below it when it was saved and how big it is */
+  .rows li,
+  .rows li[data-kind='file'],
+  .rows li[data-nested='true'] {
+    display: grid;
+    grid-template: 'fold kind title acts' 22px 'fold kind facts acts' 17px / 30px 30px minmax(0, 1fr) 44px;
+    align-content: center;
+    gap: 0 8px;
+    height: 56px;
+    padding: 0 0 0 4px;
+    font-size: 14.5px;
+    scroll-margin-top: 44px;
+  }
+  .fold {
+    grid-area: fold;
+    width: 40px;
+    height: 44px;
+    margin: 0 -5px;
+  }
+  .kind {
+    grid-area: kind;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+  }
+  .kind > svg {
+    width: 17px;
+    height: 17px;
+  }
+  .kind button {
+    inset: -7px -5px;
+  }
+  .kind button svg {
+    width: 22px;
+    height: 22px;
+  }
+  .title {
+    grid-area: title;
+  }
+  .facts {
+    display: flex;
+    grid-area: facts;
+    gap: 10px;
+    text-align: left;
+  }
+  .facts time,
+  .facts > span {
+    width: auto;
+    min-width: 0;
+  }
+  .acts {
+    position: static;
+    grid-area: acts;
+    padding: 0;
+    background: none;
+    opacity: 1;
+  }
+  .acts button {
+    width: 44px;
+    height: 44px;
+  }
+  /* It is in the menu, and in the capture itself */
+  .acts button:first-child {
+    display: none;
+  }
+  .rows .rename {
+    grid-area: title / title / facts / facts;
+  }
+  .rows .rename + .facts {
+    display: none;
+  }
+  .rename input,
+  .rename input:focus {
+    height: 40px;
+    font-size: 16px;
+  }
+  .where {
+    padding: 0 16px;
+  }
+  .where button {
+    min-height: 40px;
+  }
+  .preview > header {
+    align-items: flex-start;
+    padding: 8px 8px 0 6px;
+  }
+  .preview > header > button {
+    width: 40px;
+    height: 40px;
+  }
+  .preview h3 button,
+  .preview .rename {
+    height: 40px;
+  }
+  .does {
+    display: grid;
+    gap: 8px;
+    padding: 14px 16px;
+    border-bottom: 0;
+  }
+  .does > * {
+    gap: 6px;
+    justify-content: flex-start;
+    width: auto;
+    height: 44px;
+    padding: 0 14px;
+    box-shadow: inset 0 0 0 1px var(--n-line);
+    font-size: 14.5px;
+  }
+  .does.does > :first-child {
+    background: var(--n-accent);
+    color: #fff;
+    box-shadow: none;
+  }
+  .does > button:last-child {
+    margin-left: 0;
+  }
+  .does > button:last-child span {
+    display: inline;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .preview,
+  .spin,
+  .loading i,
+  .fold svg {
+    transition: none;
+    animation: none;
+  }
+}

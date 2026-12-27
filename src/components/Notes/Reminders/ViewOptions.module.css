@@ -1,0 +1,69 @@
+/* The options in "View": what is shown, in which order, and in which groups */
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+.choice {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.choice > :first-child {
+  color: var(--n-muted);
+}
+.choice > button {
+  justify-content: flex-start;
+  height: 32px;
+  padding: 0 10px;
+}
+.options p {
+  color: var(--n-muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.options hr {
+  height: 1px;
+  margin: 4px 0;
+  border: 0;
+  background: var(--n-line);
+}
+.options button[aria-pressed='true'] {
+  background: var(--n-active);
+  box-shadow: none;
+  color: var(--n-active-ink);
+}
+.options footer {
+  display: flex;
+  gap: 6px;
+}
+.options footer button {
+  flex: 1;
+}
+.options > select[data-on='true'] {
+  border-color: transparent;
+  background-color: var(--n-active);
+  color: var(--n-active-ink);
+  font-weight: 500;
+}
+
+/* On a phone they come up as a sheet, with finger-sized rows */
+@media (max-width: 600px) {
+  .options {
+    gap: 10px;
+    padding: 16px;
+    font-size: 15px;
+  }
+  .options select,
+  .options button,
+  .choice > button {
+    height: 44px;
+    font-size: 16px;
+  }
+  .choice {
+    grid-template-columns: 88px minmax(0, 1fr);
+  }
+}

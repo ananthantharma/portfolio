@@ -36,23 +36,30 @@ export async function GET(_req: Request, {params}: {params: {id: string}}) {
   }
 }
 
-// PUT: save the task's page
+const stamp = (value: unknown) => (value ? new Date(value as string).getTime() : 0);
+
+/**
+ * PUT: save the task's page. With `baseUpdatedAt` (the copy it was written on; null when there was none
+ * yet), text written on an old copy is refused (409, with the current text) instead of overwriting what
+ * was written on another device.
+ */
 export async function PUT(req: Request, {params}: {params: {id: string}}) {
   try {
     const own = await ownTask(params.id);
     if (own.error) return own.error;
-    const {content} = (await req.json()) as {content?: unknown};
+    const {baseUpdatedAt, content} = (await req.json()) as {baseUpdatedAt?: unknown; content?: unknown};
     if (typeof content !== 'string') return NextResponse.json({success: false, error: 'Nothing to save'}, {status: 400});
     if (content.length > MAX_CONTENT) return NextResponse.json({success: false, error: 'This page is too large to save. Try smaller pictures.'}, {status: 413});
     // Plain find-then-write (the hosted database is happiest without upserts)
     const existing = await TaskPage.findOne({taskId: params.id, userEmail: own.email});
-    if (existing) {
-      existing.content = content;
-      await existing.save();
-    } else {
-      await TaskPage.create({taskId: params.id, userEmail: own.email, content});
-    }
-    return NextResponse.json({success: true, data: {updatedAt: new Date()}});
+    if (existing && baseUpdatedAt !== undefined && existing.content !== content && stamp(baseUpdatedAt) !== stamp(existing.updatedAt))
+      return NextResponse.json(
+        {success: false, conflict: true, error: 'This page was changed on another device.', data: {content: existing.content || '', updatedAt: existing.updatedAt}},
+        {status: 409},
+      );
+    if (existing) existing.content = content;
+    const page = existing ? await existing.save() : await TaskPage.create({taskId: params.id, userEmail: own.email, content});
+    return NextResponse.json({success: true, data: {updatedAt: page.updatedAt}});
   } catch (error) {
     console.error('Error saving task page:', error);
     return NextResponse.json({success: false, error: 'Could not save the page'}, {status: 500});

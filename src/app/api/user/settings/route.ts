@@ -3,6 +3,7 @@ import {getServerSession} from 'next-auth';
 import {NextResponse} from 'next/server';
 
 import {authOptions} from '@/lib/auth';
+import {readBadgeSettings} from '@/lib/badgeSettings';
 import dbConnect from '@/lib/dbConnect';
 import User from '@/models/User';
 
@@ -16,26 +17,9 @@ export async function GET(_req: Request) {
     }
 
     await dbConnect();
-    const user = await User.findOne({email: session.user.email}).select('badgeSettings');
-
-    if (!user) {
-      return NextResponse.json({error: 'User not found'}, {status: 404});
-    }
-
-    return NextResponse.json({
-      success: true,
-      data: user.badgeSettings || {
-        thresholds: {critical: 3, urgent: 7, upcoming: 14, planned: 21},
-        colors: {
-          critical: 'bg-red-500',
-          urgent: 'bg-red-500',
-          upcoming: 'bg-orange-500',
-          planned: 'bg-purple-500',
-          longTerm: 'bg-green-500',
-        },
-        animations: {critical: '1s', urgent: '3s'},
-      },
-    });
+    const settings = await readBadgeSettings(session.user.email);
+    if (!settings) return NextResponse.json({error: 'User not found'}, {status: 404});
+    return NextResponse.json({success: true, data: settings});
   } catch (error) {
     console.error('Error fetching settings:', error);
     return NextResponse.json({success: false, error: 'Failed to fetch settings'}, {status: 500});

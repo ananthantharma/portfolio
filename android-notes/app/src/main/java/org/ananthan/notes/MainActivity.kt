@@ -4,13 +4,19 @@ import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.drawable.toDrawable
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -18,8 +24,11 @@ import kotlinx.coroutines.launch
 import org.ananthan.notes.auth.SessionState
 import org.ananthan.notes.auth.isAuthDeepLink
 import org.ananthan.notes.ui.AppScreens
+import org.ananthan.notes.ui.LocalSignIn
 import org.ananthan.notes.ui.NotesNav
 import org.ananthan.notes.ui.signin.SignInScreen
+import org.ananthan.notes.ui.theme.DarkColors
+import org.ananthan.notes.ui.theme.LightColors
 import org.ananthan.notes.ui.theme.NotesTheme
 
 class MainActivity : ComponentActivity() {
@@ -33,13 +42,23 @@ class MainActivity : ComponentActivity() {
         handleAuthLink(intent)
         handleShare(intent)
         setContent {
-            NotesTheme {
+            val appearance by container.appearance.collectAsStateWithLifecycle()
+            val dark = appearance.look.dark(isSystemInDarkTheme())
+            // Clock and battery stay readable when the app's look isn't the phone's
+            LaunchedEffect(dark) {
+                val clear = android.graphics.Color.TRANSPARENT
+                val bars = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
+                enableEdgeToEdge(bars, bars)
+                // Shows for a moment when the keyboard slides away
+                window.setBackgroundDrawable((if (dark) DarkColors else LightColors).background.toArgb().toDrawable())
+            }
+            NotesTheme(dark) {
                 val session by container.session.state.collectAsStateWithLifecycle()
                 val screens = remember { AppScreens(container) }
                 if (session == SessionState.NeverSignedIn) {
                     SignInScreen(onSignIn = ::startSignIn, busy = signingIn)
                 } else {
-                    NotesNav(container, onSignIn = ::startSignIn, extra = screens.extra)
+                    CompositionLocalProvider(LocalSignIn provides ::startSignIn) { NotesNav(container, onSignIn = ::startSignIn, extra = screens.extra) }
                 }
             }
         }

@@ -35,11 +35,11 @@ export default function LinkedNoteSection({task, onPatch}: LinkedNoteSectionProp
     <div className="mt-5">
       <div className="flex items-center gap-2">
         <FileText className="h-3.5 w-3.5 text-slate-400" />
-        <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Linked note</h4>
+        <h4 className="text-[12.5px] font-semibold text-slate-600 dark:text-slate-300">Linked note</h4>
       </div>
 
       {linkedPage ? (
-        <div className="mt-2 flex items-center gap-1.5 rounded-2xl bg-indigo-50/70 px-3.5 py-2.5 text-[12px] text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300">
+        <div className="mt-2 flex items-center gap-1.5 rounded-xl bg-n-accent-soft px-3 py-2 text-[12.5px] text-n-active-ink dark:bg-emerald-500/10 dark:text-emerald-300">
           <FileText className="h-4 w-4 shrink-0" />
           <button
             className="min-w-0 flex-1 truncate text-left font-semibold hover:underline"
@@ -47,9 +47,9 @@ export default function LinkedNoteSection({task, onPatch}: LinkedNoteSectionProp
             title="Quick view & edit">
             {linkedPage.title}
           </button>
-          {task.tabName && <span className="shrink-0 text-indigo-400">· {task.tabName}</span>}
+          {task.tabName && <span className="shrink-0 opacity-80">· {task.tabName}</span>}
           <a
-            className="shrink-0 rounded-lg p-1 hover:bg-indigo-100 dark:hover:bg-indigo-500/20"
+            className="shrink-0 rounded-lg p-1 hover:bg-n-active dark:hover:bg-emerald-500/20"
             href={`/notes?pageId=${linkedPage._id}`}
             onClick={event => {
               if (openWorkspaceNote && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
@@ -63,26 +63,28 @@ export default function LinkedNoteSection({task, onPatch}: LinkedNoteSectionProp
             <ExternalLink className="h-3.5 w-3.5" />
           </a>
           <button
-            className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-500 dark:hover:bg-rose-500/10"
+            aria-label="Unlink note"
+            className="shrink-0 rounded-lg p-1 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10"
             onClick={unlink}
-            title="Unlink note">
+            title="Unlink note"
+            type="button">
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
       ) : linkedPageId ? (
-        <div className="mt-2 flex items-center gap-2 rounded-2xl bg-indigo-50/70 px-3.5 py-2.5 text-[12px] text-indigo-400 dark:bg-indigo-500/10">
+        <div className="mt-2 flex items-center gap-2 rounded-xl bg-n-accent-soft px-3 py-2 text-[12.5px] text-n-active-ink dark:bg-emerald-500/10 dark:text-emerald-300">
           <FileText className="h-4 w-4 shrink-0 animate-pulse" />
           Linking note…
         </div>
       ) : (
         <div className="mt-2 flex gap-2">
           <button
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-200 px-3 py-2 text-[12px] font-semibold text-slate-500 transition-colors hover:border-indigo-300 hover:text-indigo-600 dark:border-slate-600 dark:text-slate-400"
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-[12.5px] font-medium text-slate-600 transition-colors hover:border-n-accent hover:text-n-accent dark:border-slate-600 dark:text-slate-400"
             onClick={() => setLinkMode('search')}>
             <Link2 className="h-3.5 w-3.5" /> Link note
           </button>
           <button
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-200 px-3 py-2 text-[12px] font-semibold text-slate-500 transition-colors hover:border-indigo-300 hover:text-indigo-600 dark:border-slate-600 dark:text-slate-400"
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-[12.5px] font-medium text-slate-600 transition-colors hover:border-n-accent hover:text-n-accent dark:border-slate-600 dark:text-slate-400"
             onClick={() => setLinkMode('create')}>
             <Plus className="h-3.5 w-3.5" /> New note
           </button>

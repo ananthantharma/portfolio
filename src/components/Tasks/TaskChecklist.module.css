@@ -1,0 +1,161 @@
+/* A task's steps, under its row. `--steps-in`: how far in, so they line up with the task's title */
+.list {
+  padding: 1px 8px 8px var(--steps-in, 46px);
+  color: var(--n-text);
+  font-size: 13px;
+}
+.list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.list li,
+.list form {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 0 4px 0 2px;
+  border-radius: 6px;
+}
+.list li:hover {
+  background: var(--n-hover);
+}
+.tick {
+  position: relative;
+  display: grid;
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  margin-top: 6px;
+  border-radius: 4.5px;
+  box-shadow: inset 0 0 0 1.5px #849187;
+  color: transparent;
+  place-items: center;
+  transition: background-color 0.14s var(--n-ease);
+}
+/* Easier to hit than it looks */
+.tick::after {
+  position: absolute;
+  inset: -6px;
+  content: '';
+}
+.tick:hover {
+  background: var(--n-press);
+}
+.tick[aria-pressed='true'] {
+  background: var(--n-accent);
+  box-shadow: none;
+  color: #fff;
+}
+.tick svg {
+  width: 10px;
+  height: 10px;
+}
+.list textarea,
+.list input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--n-text);
+  font-size: 13px;
+  line-height: 19px;
+  outline: none;
+}
+.list textarea:focus,
+.list input:focus {
+  box-shadow: none;
+  color: var(--n-ink);
+}
+.list input::placeholder {
+  color: var(--n-faint);
+  opacity: 1;
+}
+.list li[data-done='true'] textarea {
+  color: var(--n-faint);
+  text-decoration: line-through;
+  text-decoration-color: #a9b6ad;
+}
+.list li:focus-within,
+.list form:focus-within {
+  background: var(--n-surface);
+  box-shadow: inset 0 0 0 1px var(--n-line-strong);
+}
+.remove {
+  display: grid;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  margin: 1px 0;
+  border-radius: 6px;
+  color: var(--n-faint);
+  opacity: 0;
+  place-items: center;
+}
+.list li:hover .remove,
+.remove:focus-visible {
+  opacity: 1;
+}
+.remove:hover {
+  background: var(--n-danger-soft);
+  color: var(--n-danger);
+}
+.remove svg {
+  width: 14px;
+  height: 14px;
+}
+.list button:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: 1px;
+}
+.list form > svg {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  margin-top: 6px;
+  color: var(--n-faint);
+}
+.list p {
+  margin-top: 4px;
+  color: var(--n-danger);
+}
+@media (pointer: coarse) {
+  .list {
+    padding-left: var(--steps-in, 36px);
+  }
+  .list li,
+  .list form {
+    gap: 12px;
+  }
+  .tick {
+    width: 19px;
+    height: 19px;
+    margin-top: 10px;
+  }
+  .tick::after {
+    inset: -10px;
+  }
+  .list form > svg {
+    width: 19px;
+    height: 19px;
+    margin-top: 10px;
+  }
+  .list textarea,
+  .list input {
+    padding: 9px 0;
+    font-size: 16px;
+    line-height: 21px;
+  }
+  .remove {
+    width: 36px;
+    height: 36px;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tick {
+    transition: none;
+  }
+}

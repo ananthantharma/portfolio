@@ -1,184 +1,130 @@
 package org.ananthan.notes.ui.greetings
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.PersonRemove
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import java.time.Month
+import java.time.format.TextStyle
+import java.util.Locale
 import org.ananthan.notes.greetings.GreetingHoliday
 import org.ananthan.notes.greetings.GreetingPerson
 import org.ananthan.notes.greetings.GreetingsState
 import org.ananthan.notes.greetings.contactKey
-import java.time.Instant
-import java.time.LocalDate
-import java.time.Month
-import java.time.ZoneOffset
-import java.time.format.TextStyle
-import java.util.Locale
+import org.ananthan.notes.ui.common.Chip
+import org.ananthan.notes.ui.common.ChoiceField
+import org.ananthan.notes.ui.common.DayField
+import org.ananthan.notes.ui.common.MainButton
+import org.ananthan.notes.ui.common.Say
+import org.ananthan.notes.ui.common.Sheet
+import org.ananthan.notes.ui.common.Tick
+import org.ananthan.notes.ui.common.WordField
+import org.ananthan.notes.ui.theme.tones
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Someone on the list, or a new one. [typed] is what was changed and not saved; the screen holds it, so a sheet swiped away loses nothing. */
 @Composable
-fun PersonSheet(person: GreetingPerson, s: GreetingsState, onSave: (GreetingPerson, (String?) -> Unit) -> Unit, onClose: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) { PersonForm(person, s, onSave, onClose) }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun HolidaySheet(holiday: GreetingHoliday, onSave: (GreetingHoliday, Boolean, (String?) -> Unit) -> Unit, onClose: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) { HolidayForm(holiday, onSave, onClose) }
-}
-
-@Composable
-private fun Form(title: String, content: @Composable () -> Unit) {
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(title, style = MaterialTheme.typography.titleLarge)
-        content()
-    }
+fun PersonSheet(person: GreetingPerson, typed: GreetingPerson?, onType: (GreetingPerson?) -> Unit, s: GreetingsState, onSave: (GreetingPerson, (String?) -> Unit) -> Unit, onRemove: () -> Unit, onClose: () -> Unit) {
+    val new = person.id.isEmpty()
+    Sheet(onClose, if (new) "Add a person" else person.shownName, tools = {
+        if (typed != null) TextButton({ onType(null) }) { Text(if (new) "Clear" else "Undo changes") }
+        if (!new) IconButton(onRemove, Modifier.size(44.dp)) { Icon(Icons.Outlined.PersonRemove, "Remove ${person.shownName}", Modifier.size(21.dp), tint = MaterialTheme.colorScheme.error) }
+    }) { PersonForm(typed ?: person, { onType(it.takeIf { it != person }) }, s, changed = typed != null, onSave) { onType(null); onClose() } }
 }
 
 @Composable
-private fun Check(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = onChange).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked, onCheckedChange = null)
-        Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 12.dp))
-    }
+fun HolidaySheet(holiday: GreetingHoliday, typed: GreetingHoliday?, onType: (GreetingHoliday?) -> Unit, onSave: (GreetingHoliday, Boolean, (String?) -> Unit) -> Unit, onDelete: () -> Unit, onClose: () -> Unit) {
+    val new = holiday.id.isEmpty()
+    Sheet(onClose, if (new) "Add a holiday" else holiday.name, tools = {
+        if (typed != null) TextButton({ onType(null) }) { Text(if (new) "Clear" else "Undo changes") }
+        if (!new) IconButton(onDelete, Modifier.size(44.dp)) { Icon(Icons.Outlined.DeleteOutline, "Delete ${holiday.name}", Modifier.size(21.dp), tint = MaterialTheme.colorScheme.error) }
+    }) { HolidayForm(typed ?: holiday, { onType(it.takeIf { it != holiday }) }, changed = typed != null, onSave) { onType(null); onClose() } }
 }
 
 @Composable
 private fun Hint(text: String, warning: Boolean = false) =
-    Text(text, style = MaterialTheme.typography.bodySmall, color = if (warning) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(text, style = MaterialTheme.typography.bodySmall, color = if (warning) MaterialTheme.tones.due else MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
 private fun SaveButton(error: String?, saving: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    if (error != null) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-    Button(onClick, Modifier.fillMaxWidth(), enabled = enabled && !saving) { Text(if (saving) "Saving…" else "Save") }
+    if (error != null) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    MainButton(onClick, Modifier.fillMaxWidth().padding(top = 6.dp), enabled = enabled && !saving) { Say(if (saving) "Saving…" else "Save") }
 }
 
+private val MONTHS = (1..12).map { Month.of(it).getDisplayName(TextStyle.FULL_STANDALONE, Locale.getDefault()) }
+
 @Composable
-fun PersonForm(person: GreetingPerson, s: GreetingsState, onSave: (GreetingPerson, (String?) -> Unit) -> Unit, onClose: () -> Unit) {
-    var p by remember { mutableStateOf(person) }
+fun ColumnScope.PersonForm(p: GreetingPerson, onChange: (GreetingPerson) -> Unit, s: GreetingsState, changed: Boolean, onSave: (GreetingPerson, (String?) -> Unit) -> Unit, onSaved: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
-    Form(if (person.id.isEmpty()) "Add a person" else "Edit ${person.shownName}") {
-        OutlinedTextField(p.name, { p = p.copy(name = it.take(80)) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Name") })
-        OutlinedTextField(p.nickname, { p = p.copy(nickname = it.take(80)) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("What I call them") })
-        OutlinedTextField(p.contact, { p = p.copy(contact = it.take(120)) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Phone contact") })
-        val typed = contactKey(p.contact)
-        val known = s.contacts.any { contactKey(it) == typed }
-        if (typed.isNotEmpty() && !known) {
-            s.contacts.filter { it.contains(p.contact.trim(), ignoreCase = true) }.take(4).forEach { c ->
-                Text(c, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.fillMaxWidth().clickable { p = p.copy(contact = c) }.padding(vertical = 10.dp, horizontal = 12.dp))
-            }
+    val c = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        WordField("Name", p.name, { onChange(p.copy(name = it.take(80))) }, capital = KeyboardCapitalization.Words)
+        WordField("What you call them", p.nickname, { onChange(p.copy(nickname = it.take(80))) }, capital = KeyboardCapitalization.Words)
+        WordField("Contact on the phone", p.contact, { onChange(p.copy(contact = it.take(120))) }, capital = KeyboardCapitalization.Words)
+        val key = contactKey(p.contact)
+        if (key.isNotEmpty() && s.contacts.none { contactKey(it) == key }) {
+            val near = s.contacts.filter { it.contains(p.contact.trim(), ignoreCase = true) }.take(4)
+            if (near.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { near.forEach { n -> Chip(false, { onChange(p.copy(contact = n)) }, n) } }
             if (s.contacts.isNotEmpty()) Hint("This isn’t in your saved phone list. It must match the name in WhatsApp exactly.", warning = true)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MonthField(p.month, { p = p.copy(month = it, day = if (it == 0) 0 else p.day) }, Modifier.weight(2f))
-            OutlinedTextField(if (p.day == 0) "" else "${p.day}", { t -> p = p.copy(day = t.filter(Char::isDigit).take(2).toIntOrNull() ?: 0) }, Modifier.weight(1f), singleLine = true,
-                label = { Text("Day") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            ChoiceField("Birthday month", MONTHS.getOrNull(p.month - 1).orEmpty(), MONTHS, { m -> onChange(p.copy(month = MONTHS.indexOf(m) + 1, day = if (m.isEmpty()) 0 else p.day)) }, Modifier.weight(2f), none = "Not set")
+            WordField("Day", if (p.day == 0) "" else "${p.day}", { t -> onChange(p.copy(day = t.filter(Char::isDigit).take(2).toIntOrNull() ?: 0)) }, Modifier.weight(1f), keyboard = KeyboardType.Number)
         }
-        Check("This is a child, and the contact is the parent or guardian", p.isChild) { p = p.copy(isChild = it) }
+        Tick("This is a child, and the contact is the parent or guardian", p.isChild, { onChange(p.copy(isChild = it)) })
         if (!p.isChild && s.holidays.isNotEmpty()) Column {
-            Text("Holidays that apply", style = MaterialTheme.typography.labelLarge)
-            s.holidays.forEach { h -> Check(h.name, h.id in p.holidays) { on -> p = p.copy(holidays = if (on) p.holidays + h.id else p.holidays - h.id) } }
+            Text("Holidays that apply", style = MaterialTheme.typography.titleSmall, color = c.onSurfaceVariant)
+            s.holidays.forEach { h -> Tick(h.name, h.id in p.holidays, { on -> onChange(p.copy(holidays = if (on) p.holidays + h.id else p.holidays - h.id)) }) }
         }
-        OutlinedTextField(p.note, { p = p.copy(note = it.take(1000)) }, Modifier.fillMaxWidth(), minLines = 2, label = { Text("Note") })
-        SaveButton(error, saving, p.name.isNotBlank()) {
+        WordField("Note", p.note, { onChange(p.copy(note = it.take(1000))) }, capital = KeyboardCapitalization.Sentences, lines = 2)
+        SaveButton(error, saving, p.name.isNotBlank() && changed) {
             saving = true; error = null
-            onSave(p) { problem -> saving = false; if (problem == null) onClose() else error = problem }
+            onSave(p) { problem -> saving = false; if (problem == null) onSaved() else error = problem }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MonthField(month: Int, onChange: (Int) -> Unit, modifier: Modifier) {
-    var open by remember { mutableStateOf(false) }
-    fun label(m: Int) = if (m in 1..12) Month.of(m).getDisplayName(TextStyle.FULL, Locale.CANADA) else "Not set"
-    ExposedDropdownMenuBox(open, { open = it }, modifier) {
-        OutlinedTextField(label(month), {}, Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable), readOnly = true, singleLine = true,
-            label = { Text("Birthday month") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) })
-        ExposedDropdownMenu(open, { open = false }) {
-            (0..12).forEach { m -> DropdownMenuItem(text = { Text(label(m)) }, onClick = { onChange(m); open = false }) }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun HolidayForm(holiday: GreetingHoliday, onSave: (GreetingHoliday, Boolean, (String?) -> Unit) -> Unit, onClose: () -> Unit) {
-    var h by remember { mutableStateOf(holiday) }
-    var everyone by remember { mutableStateOf(false) }
+fun ColumnScope.HolidayForm(h: GreetingHoliday, onChange: (GreetingHoliday) -> Unit, changed: Boolean, onSave: (GreetingHoliday, Boolean, (String?) -> Unit) -> Unit, onSaved: () -> Unit) {
+    var everyone by rememberSaveable { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
-    var picking by remember { mutableStateOf(false) }
-    Form(if (holiday.id.isEmpty()) "Add a holiday" else "Edit ${holiday.name}") {
-        OutlinedTextField(h.name, { h = h.copy(name = it.take(80)) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Holiday") }, placeholder = { Text("Diwali") })
-        Box {
-            OutlinedTextField(if (h.date.isEmpty()) "" else fullDay(h.date), {}, Modifier.fillMaxWidth(), readOnly = true, singleLine = true, label = { Text("Date") },
-                trailingIcon = { Icon(Icons.Outlined.CalendarMonth, null) })
-            Box(Modifier.matchParentSize().clickable(onClickLabel = "Choose the date") { picking = true })
-        }
-        Check("Same date every year", h.repeats) { h = h.copy(repeats = it) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        WordField("Holiday", h.name, { onChange(h.copy(name = it.take(80))) }, capital = KeyboardCapitalization.Words)
+        DayField("Date", h.date, { onChange(h.copy(date = it)) }, none = "Choose the day")
+        Tick("Same date every year", h.repeats, { onChange(h.copy(repeats = it)) })
         if (!h.repeats) Hint("For holidays that move, such as Eid or Diwali, set the new date each year.")
-        OutlinedTextField(h.sample, { h = h.copy(sample = it.take(500)) }, Modifier.fillMaxWidth(), minLines = 3, label = { Text("Sample message") },
-            placeholder = { Text("Happy Diwali! Hope you and the family have a great one") })
-        Hint("Sets the tone. Each person gets their own wording.")
-        if (holiday.id.isEmpty()) Check("Tick this for everyone now (not children)", everyone) { everyone = it }
-        SaveButton(error, saving, h.name.isNotBlank() && h.date.isNotEmpty()) {
+        WordField("A message in your words", h.sample, { onChange(h.copy(sample = it.take(500))) }, capital = KeyboardCapitalization.Sentences, hint = "Happy Diwali! Hope you and the family have a great one", lines = 3)
+        Hint("It sets the tone. Each person gets their own wording.")
+        if (h.id.isEmpty()) Tick("Tick this for everyone now (not children)", everyone, { everyone = it })
+        SaveButton(error, saving, h.name.isNotBlank() && h.date.isNotEmpty() && changed) {
             saving = true; error = null
-            onSave(h, everyone) { problem -> saving = false; if (problem == null) onClose() else error = problem }
+            onSave(h, everyone) { problem -> saving = false; if (problem == null) onSaved() else error = problem }
         }
-    }
-    if (picking) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = runCatching { LocalDate.parse(h.date).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli() }.getOrNull())
-        DatePickerDialog(
-            onDismissRequest = { picking = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.selectedDateMillis?.let { h = h.copy(date = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString()) }
-                    picking = false
-                }) { Text("OK") }
-            },
-            dismissButton = { TextButton(onClick = { picking = false }) { Text("Cancel") } },
-        ) { DatePicker(state) }
     }
 }

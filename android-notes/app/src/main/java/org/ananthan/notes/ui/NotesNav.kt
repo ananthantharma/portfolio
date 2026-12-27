@@ -61,7 +61,6 @@ object Routes {
     const val SETTINGS = "settings"
     const val QUICK = "quick"
     const val TASKS = "tasks"
-    const val ACTIVITY = "activity"
     const val REMEMBER = "remember"
     const val CONTACTS = "contacts"
     const val BOOKMARKS = "bookmarks"
@@ -82,7 +81,6 @@ data class ExtraScreens(
     val edit: @Composable (pageId: String, key: String, nav: NavHostController) -> Unit,
     val newPage: @Composable (sectionId: String?, notebookId: String?, quick: Boolean, nav: NavHostController) -> Unit,
     val settings: @Composable (nav: NavHostController) -> Unit,
-    val activity: @Composable (nav: NavHostController) -> Unit,
 )
 
 @Composable
@@ -201,6 +199,7 @@ fun NotesNav(c: AppContainer, onSignIn: () -> Unit, extra: ExtraScreens, nav: Na
                 onRemoveDraft = vm::removeDraft,
                 onSaveDrafts = vm::saveDrafts,
                 onDismissReview = vm::dismissReview,
+                onReview = vm::review,
                 onOpenPage = { nav.navigate(Routes.page(it)) },
                 onSignIn = onSignIn,
                 onSettings = { nav.navigate(Routes.SETTINGS) },
@@ -218,7 +217,6 @@ fun NotesNav(c: AppContainer, onSignIn: () -> Unit, extra: ExtraScreens, nav: Na
                 onSharedUsed = { c.shared.value = null },
             ), account, uploads, shared)
         }
-        composable(Routes.ACTIVITY) { extra.activity(nav) }
         composable(Routes.REMEMBER) {
             val vm = viewModel { org.ananthan.notes.ui.remember.RememberViewModel(c.remember, c::requestSync) }
             val tasksVm = viewModel(key = "remember-tasks") { TasksViewModel(c.tasks, c.session, c.online, c::requestSync, TaskViewPrefs(c.prefs), c.attachments) }
@@ -341,7 +339,7 @@ fun NotesNav(c: AppContainer, onSignIn: () -> Unit, extra: ExtraScreens, nav: Na
             StockDetailScreen(ui, StockDetailActions(
                 onBack = { nav.popBackStack() }, onRange = vm::setRange, onAddTrade = vm::addTrade, onDeleteTrade = vm::deleteTrade, onEditTrade = vm::editTrade,
                 onAddAlert = vm::addAlert, onDeleteAlert = vm::deleteAlert, onFollow = vm::follow, onUnfollow = vm::unfollow,
-                onMessageShown = vm::messageShown, onRename = vm::renameSymbol,
+                onMessageShown = vm::messageShown, onRename = vm::renameSymbol, onOpenStock = { nav.navigate(Routes.stock(it)) },
             ), portfolios = org.ananthan.notes.stocks.portfolioNames(c.stocks.overview.collectAsStateWithLifecycle().value?.transactions.orEmpty()))
         }
     }

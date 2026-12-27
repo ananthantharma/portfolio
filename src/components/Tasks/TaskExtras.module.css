@@ -1,3 +1,6 @@
+/* Small parts that show up on every kind of task card */
+
+/* The glow around a card */
 .glowGroup {
   display: inline-flex;
   align-items: center;
@@ -10,19 +13,19 @@
   width: 22px;
   height: 22px;
   border-radius: 6px;
-  color: #b9bfb1;
+  color: var(--n-faint);
   transition:
+    background-color 0.12s,
     color 0.12s,
-    background 0.12s,
     filter 0.12s;
 }
 .glowButton:hover {
-  color: var(--neon);
   background: color-mix(in srgb, var(--neon) 12%, transparent);
+  color: var(--neon);
 }
 .glowButton[data-on='true'] {
-  color: var(--neon);
   background: color-mix(in srgb, var(--neon) 16%, transparent);
+  color: var(--neon);
   filter: drop-shadow(0 0 3px var(--neon));
 }
 .glowButton[data-on='true'] svg {
@@ -32,145 +35,95 @@
   cursor: progress;
 }
 .glowError {
-  font-size: 10px;
-  color: #b4532a;
   margin-left: 4px;
+  color: var(--n-danger);
+  font-size: 12px;
 }
+
+/* What a task is linked to */
 .vendorPill {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   max-width: 100%;
-  padding: 2px 8px 2px 6px;
-  border-radius: 999px;
-  background: #e7eef8;
-  color: #2f5d8a;
-  border: 1px solid #cddcf0;
-  font-size: 10.5px;
-  font-weight: 600;
-  line-height: 1.4;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--n-hover);
+  color: var(--n-text);
+  font-size: 12px;
+  font-weight: 500;
   white-space: nowrap;
+}
+.vendorPill svg {
+  flex-shrink: 0;
+  color: #2f6db0;
+}
+.projectPill svg {
+  color: #6a51ad;
+}
+.personPill svg {
+  color: #1f7d70;
 }
 .vendorPill span {
   overflow: hidden;
   text-overflow: ellipsis;
 }
 button.vendorPill:hover {
-  background: #d9e6f6;
-  border-color: #b3c9e8;
+  background: var(--n-press);
+  color: var(--n-ink);
 }
 
-.projectPill {
-  background: #efe9f8;
-  color: #5b3f93;
-  border-color: #ddd0f1;
-}
-button.projectPill:hover {
-  background: #e6dcf5;
-  border-color: #cdbbeb;
-}
-
-.linkPill {
-  padding: 1px 8px;
-  border: 1px dashed #cfd6c6;
-  border-radius: 999px;
-  font-size: 10.5px;
-  font-weight: 600;
-  color: #8a9580;
-  white-space: nowrap;
-}
-.linkPill:hover {
-  border-color: #9fb693;
-  color: #365238;
-}
-.linkPanel {
-  position: fixed;
-  z-index: 95;
-  width: 260px;
-  padding: 8px;
-  background: #fff;
-  border: 1px solid #e5e4dd;
-  border-radius: 11px;
-  box-shadow: 0 14px 34px #26332326;
-  font-size: 12.5px;
-  color: #292d29;
-}
-.linkPanel input {
-  width: 100%;
-  padding: 6px 8px;
-  border: 1px solid #e5e4dd;
-  border-radius: 7px;
-  font: inherit;
-  outline: 0;
-}
-.linkList {
-  max-height: 260px;
-  overflow-y: auto;
-  margin-top: 6px;
-}
-.linkList button {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 100%;
-  padding: 6px 7px;
-  border-radius: 7px;
-  text-align: left;
-}
-.linkList button:hover {
-  background: #f7f6f1;
-}
-.linkList button svg {
-  color: #7d8576;
+/* Copy the email subject */
+.copySubject {
+  display: inline-flex;
   flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--n-faint);
+  transition:
+    background-color 0.12s,
+    color 0.12s;
 }
-.linkList button span {
-  flex: 1;
-  min-width: 0;
+.copySubject:hover {
+  background: var(--n-hover);
+  color: var(--n-ink);
+}
+.copySubject[data-copied='true'] {
+  background: var(--n-accent-soft);
+  color: var(--n-accent);
+}
+
+/* Who a task is assigned to */
+.assignee {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+  max-width: 130px;
+  height: 24px;
+  padding: 0 4px;
+  color: var(--n-text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.assigneeAvatar {
+  display: grid;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #cfe0d3;
+  color: var(--n-active-ink);
+  font-size: 9px;
+  font-weight: 650;
+  place-items: center;
+}
+.assigneeName {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.linkList small {
-  color: #a2a79b;
-  font-size: 10.5px;
-}
-.linkGroup {
-  padding: 6px 7px 3px;
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  color: #a2a79b;
-}
-.linkEmpty {
-  margin: 6px 4px;
-  color: #7d8576;
-  font-size: 12px;
-}
-
-/* Your own groups inside the picker */
-.linkList .linkCreate { color:#8a5a12; font-weight:600; }
-.linkList .linkCreate svg, .linkList .linkMine svg { color:#c4882a; }
-.linkList .linkMine[aria-pressed=true] { background:#fdf4e3; }
-.linkError { margin:6px 2px 0; font-size:11px; color:#a4483a; }
-
-/* Copy the email subject from a task card */
-.copySubject { display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; border-radius:6px; color:#8a9a7c; flex-shrink:0; transition:color .12s, background .12s; }
-.copySubject:hover { color:#2f6db0; background:#eaf2fb; }
-.copySubject[data-copied=true] { color:#2f8a4d; background:#e6f4ea; }
-
-/* Who a task was assigned to */
-.assignee { display:inline-flex; align-items:center; gap:4px; max-width:110px; padding:1px 7px 1px 1px; border-radius:999px; background:#e3f4f1; border:1px solid #bfe3dc; color:#145c52; font-size:10.5px; font-weight:650; line-height:18px; flex-shrink:0; }
-.assigneeAvatar { display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border-radius:50%; background:#1f8a7a; color:#fff; font-size:8.5px; font-weight:700; letter-spacing:.02em; flex-shrink:0; }
-.assigneeName { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-
-.personPill {
-  color: #1d6f63;
-  background: #e3f4f1;
-  border-color: #c4e5de;
-}
-button.personPill:hover {
-  background: #d3ece7;
-  border-color: #addbd1;
 }

@@ -8,9 +8,11 @@ function LogVisitTracker() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  useEffect(() => {
-    const url = pathname + (searchParams?.toString() ? `?${searchParams.toString()}` : '');
+  const query = searchParams?.toString();
+  // A string, so moving between notes (which only changes the part after #) isn't a new visit
+  const url = pathname === null ? null : pathname + (query ? `?${query}` : '');
 
+  useEffect(() => {
     const logVisit = async (path: string) => {
       try {
         await fetch('/api/sys-pulse', {
@@ -23,10 +25,10 @@ function LogVisitTracker() {
       }
     };
 
-    if (pathname !== null) {
+    if (url !== null) {
       logVisit(url);
     }
-  }, [pathname, searchParams]);
+  }, [url]);
 
   return null;
 }

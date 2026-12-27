@@ -1,10 +1,12 @@
 package org.ananthan.notes.ui.page
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.browser.customtabs.CustomTabsIntent
@@ -13,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import org.ananthan.notes.BuildConfig
+import org.ananthan.notes.R
 import org.ananthan.notes.html.DisplayHtml
 
 /** The id of a notes page a link points at (`/notes?pageId=…` on the website), or null. */
@@ -31,6 +34,14 @@ fun shareSessionWithReader(cookie: String?) {
     cookie.split(';').map { it.trim() }.filter { '=' in it }.forEach { pair ->
         cm.setCookie(BuildConfig.BASE_URL, "$pair; Path=/; Secure; HttpOnly")
     }
+}
+
+/** Notes are set in the app's own font: hands the page the copy that ships with the app. */
+@SuppressLint("ResourceType") // Lint expects a raw resource; a font is a file in the app just the same
+fun fontFor(ctx: Context, url: String): WebResourceResponse? {
+    if (url != DisplayHtml.FONT_URL) return null
+    // The page asks for it as if from the website, so the answer says that it may use it
+    return WebResourceResponse("font/ttf", null, 200, "OK", mapOf("Access-Control-Allow-Origin" to "*", "Cache-Control" to "max-age=31536000"), ctx.resources.openRawResource(R.font.geist))
 }
 
 /**
@@ -53,6 +64,7 @@ fun HtmlView(html: String, dark: Boolean, textZoom: Int, onOpenPage: (String) ->
                 settings.displayZoomControls = false
                 isVerticalScrollBarEnabled = true
                 webViewClient = object : WebViewClient() {
+                    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = fontFor(ctx, request.url.toString())
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                         val url = request.url.toString()
                         notesLinkTarget(url)?.let { onOpenPage(it); return true }

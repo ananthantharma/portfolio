@@ -39,7 +39,8 @@ export const promptLibraryApi = {
     request<PromptLibraryItem>('/api/prompts/library', {method: 'POST', body: JSON.stringify(payload)}),
   update: (id: string, patch: Partial<PromptLibraryItemDraft> & {used?: boolean}) =>
     request<PromptLibraryItem>(`/api/prompts/library/${id}`, {method: 'PUT', body: JSON.stringify(patch)}),
-  remove: (id: string) => request<unknown>(`/api/prompts/library/${id}`, {method: 'DELETE'}),
+  /** `isLeaving`: the page is closing, the request goes on without it. */
+  remove: (id: string, isLeaving = false) => request<unknown>(`/api/prompts/library/${id}`, {keepalive: isLeaving, method: 'DELETE'}),
   /** Rename a category on every prompt in it (or move them all into another one). */
   renameCategory: (from: string, to: string) =>
     request<{modified: number}>('/api/prompts/library/category', {method: 'PUT', body: JSON.stringify({from, to})}),

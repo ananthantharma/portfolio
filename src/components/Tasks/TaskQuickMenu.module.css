@@ -1,0 +1,218 @@
+/* Everything you'd change about a task without opening it */
+.menu {
+  padding: 6px;
+}
+.name {
+  padding: 4px 8px 6px;
+  overflow: hidden;
+  color: var(--n-faint);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.colors {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 8px 9px;
+}
+.colors button {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  place-items: center;
+  transition: transform 0.12s var(--n-ease);
+}
+.colors button:hover {
+  transform: scale(1.14);
+}
+.colors button[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px var(--n-surface),
+    0 0 0 3.5px var(--ring, var(--n-muted));
+}
+.colors .none {
+  box-shadow: inset 0 0 0 1.3px var(--n-faint);
+  color: var(--n-muted);
+}
+.colors svg {
+  width: 10px;
+  height: 10px;
+}
+.item,
+.option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 30px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  color: var(--n-text);
+  font-size: 13px;
+  text-align: left;
+}
+.item > svg {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  color: var(--n-faint);
+}
+.item > span {
+  flex: 1;
+}
+.item > small {
+  max-width: 120px;
+  overflow: hidden;
+  color: var(--n-faint);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.item > .chevron {
+  width: 13px;
+  height: 13px;
+  transition: transform 0.16s var(--n-ease);
+}
+.item[aria-expanded='true'] > .chevron {
+  transform: rotate(90deg);
+}
+.item:hover,
+.item[aria-expanded='true'],
+.option:hover {
+  background: var(--n-hover);
+  color: var(--n-ink);
+}
+.menu button:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: -1px;
+}
+.item[data-danger],
+.item[data-danger] > svg {
+  color: var(--n-danger);
+}
+.item[data-danger]:hover {
+  background: var(--n-danger-soft);
+}
+.options {
+  max-height: 232px;
+  margin: 1px 0 5px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* Picking what it belongs to: only the names scroll, not the field to find one */
+.options[data-part='group'] {
+  --under-h: min(200px, 34dvh);
+  max-height: none;
+  margin-left: 18px;
+  overflow: visible;
+}
+.option {
+  min-height: 28px;
+}
+.option > svg {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  margin-left: auto;
+  color: var(--n-accent);
+}
+.option[aria-pressed='true'] {
+  color: var(--n-ink);
+  font-weight: 550;
+}
+.option > i {
+  flex-shrink: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.option > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.option > small {
+  color: var(--n-faint);
+  font-size: 12px;
+}
+.option > b {
+  display: grid;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--n-active);
+  color: var(--n-active-ink);
+  font-size: 9px;
+  font-weight: 650;
+  place-items: center;
+}
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 3px 8px;
+}
+.pick input {
+  height: 28px;
+}
+.menu hr {
+  height: 1px;
+  margin: 5px 8px;
+  border: 0;
+  background: var(--n-line);
+}
+.hint,
+.error {
+  padding: 5px 8px;
+  color: var(--n-faint);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.error {
+  color: var(--n-danger);
+}
+.menu[data-saving='true'] {
+  opacity: 0.6;
+  pointer-events: none;
+}
+@media (max-width: 600px) {
+  .menu {
+    padding: 10px 10px 4px;
+  }
+  .name {
+    font-size: 13.5px;
+  }
+  .colors {
+    padding: 6px 8px 14px;
+  }
+  .colors button {
+    width: 28px;
+    height: 28px;
+  }
+  .item,
+  .option {
+    min-height: 44px;
+    font-size: 15px;
+  }
+  .item > svg {
+    width: 18px;
+    height: 18px;
+  }
+  .options {
+    max-height: none;
+  }
+  .pick input {
+    height: 42px;
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .item > .chevron,
+  .colors button {
+    transition: none;
+  }
+}

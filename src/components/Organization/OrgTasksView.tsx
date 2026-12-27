@@ -40,8 +40,11 @@ type FilterTab = 'all' | 'due_soon' | 'overdue' | 'completed';
 type GroupBy = 'page' | 'due_date' | 'priority';
 type ViewMode = 'list' | 'kanban';
 
-// We reuse ToDoBoard from Notes which is robust
-import ToDoBoard from '../Notes/ToDoBoard';
+// The board of the Note reminders window; the filters above it are this page's own
+import type {NoteRef} from '../Notes/Reminders/model';
+import RemindersBoard from '../Notes/Reminders/StandaloneBoard';
+import {notify} from '../Notes/shell/feedback';
+import {type Task, withDay} from '../Tasks/types';
 
 const PRIORITY_ORDER: Record<string, number> = {high: 0, medium: 1, low: 2};
 const PRIORITY_COLORS: Record<string, string> = {
@@ -68,7 +71,7 @@ function getPageTitle(todo: TodoItem): string {
   return todo.sourcePageId.title || 'Untitled';
 }
 
-export default function OrgTasksView() {
+export default function OrgTasksView({onNavigate}: {onNavigate: (note: NoteRef, tab?: string) => void}) {
   const [todos, setTodos] = useState<TodoItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -82,7 +85,7 @@ export default function OrgTasksView() {
   // Quick-add
   const [quickTitle, setQuickTitle] = useState('');
   const [quickDue, setQuickDue] = useState('');
-  const [quickPriority, setQuickPriority] = useState('medium');
+  const [quickPriority, setQuickPriority] = useState('Medium');
   const [adding, setAdding] = useState(false);
   const [showQuickAdd, setShowQuickAdd] = useState(false);
 
@@ -92,7 +95,7 @@ export default function OrgTasksView() {
     try {
       const res = await axios.get('/api/todos');
       if (res.data.success) {
-        setTodos(res.data.data);
+        setTodos((res.data.data as Task[]).map(withDay) as TodoItem[]);
       } else {
         setError(res.data.error || 'Failed to load tasks');
       }
@@ -107,6 +110,9 @@ export default function OrgTasksView() {
     fetchTodos();
   }, [fetchTodos]);
 
+  // What is done on the board shows in the list and in the counts too
+  const changeTodos = useCallback((change: (all: Task[]) => Task[]) => setTodos(prev => change(prev as Task[]) as TodoItem[]), []);
+
   const toggleComplete = async (todo: TodoItem) => {
     setToggling(prev => new Set([...prev, todo._id]));
     try {
@@ -115,7 +121,7 @@ export default function OrgTasksView() {
         status: !todo.isCompleted ? 'done' : 'todo',
       });
       if (res.data.success) {
-        setTodos(prev => prev.map(t => (t._id === todo._id ? {...t, isCompleted: !t.isCompleted} : t)));
+        setTodos(prev => prev.map(t => (t._id === todo._id ? {...t, isCompleted: !t.isCompleted, status: t.isCompleted ? 'todo' : 'done'} : t)));
       }
     } catch (err) {
       console.error(err);
@@ -135,75 +141,20 @@ export default function OrgTasksView() {
       const formData = new FormData();
       formData.append('title', quickTitle.trim());
       formData.append('priority', quickPriority);
-      if (quickDue) formData.append('dueDate', new Date(quickDue).toISOString());
+      if (quickDue) formData.append('dueDate', new Date(`${quickDue}T17:00:00`).toISOString());
       const res = await axios.post('/api/todos', formData);
       if (res.data.success) {
         setTodos(prev => [res.data.data, ...prev]);
         setQuickTitle('');
         setQuickDue('');
-        setQuickPriority('medium');
+        setQuickPriority('Medium');
         setShowQuickAdd(false);
       }
-    } catch (err) {
-      console.error(err);
+    } catch {
+      notify('The task wasn’t saved. Try again.', {tone: 'error'});
     } finally {
       setAdding(false);
     }
-  };
-
-  const handleStatusChange = async (id: string, newStatus: string | undefined) => {
-    if (!newStatus) return;
-    setTodos(prev => prev.map(t => (t._id === id ? {...t, status: newStatus} : t)));
-    try {
-      await axios.put(`/api/todos/${id}`, {status: newStatus});
-    } catch (error) {
-      console.error('Failed to update status', error);
-      fetchTodos();
-    }
-  };
-
-  const handleReorder = async (_activeId: string, _overId: string) => {
-    // This provides optimistic ui
-    // The ToDoBoard handles the actual array order
-    fetchTodos();
-  };
-
-  const handleEdit = (_todo: TodoItem) => {
-    // TODO: show modal for editing
-  };
-
-  const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this task?')) return;
-    try {
-      setTodos(prev => prev.filter(t => t._id !== id));
-      await axios.delete(`/api/todos/${id}`);
-    } catch (error) {
-      console.error('Error deleting task:', error);
-      fetchTodos();
-    }
-  };
-
-  const handleToggleCompleteBoard = async (todo: TodoItem) => {
-    await toggleComplete(todo);
-  };
-
-  const handleAddDays = async (id: string, days: number) => {
-    const todo = todos.find(t => t._id === id);
-    if (!todo) return;
-    const newDueDate = new Date(todo.dueDate || Date.now());
-    newDueDate.setDate(newDueDate.getDate() + days);
-
-    setTodos(prev => prev.map(t => (t._id === id ? {...t, dueDate: newDueDate.toISOString()} : t)));
-    try {
-      await axios.put(`/api/todos/${id}`, {dueDate: newDueDate.toISOString()});
-    } catch (error) {
-      console.error('Failed to update due date', error);
-      fetchTodos();
-    }
-  };
-
-  const handleNavigate = () => {
-    // To implement navigation
   };
 
   // Filter
@@ -357,9 +308,9 @@ export default function OrgTasksView() {
               value={quickPriority}
               onChange={e => setQuickPriority(e.target.value)}
               className="bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-slate-700">
-              <option value="high">High</option>
-              <option value="medium">Medium</option>
-              <option value="low">Low</option>
+              <option value="High">High</option>
+              <option value="Medium">Medium</option>
+              <option value="Low">Low</option>
             </select>
             <button
               onClick={addQuickTask}
@@ -374,19 +325,7 @@ export default function OrgTasksView() {
 
       {/* Kanban view */}
       {viewMode === 'kanban' && !loading && !error && (
-        <div className="flex-1 overflow-x-auto p-6 bg-slate-100/50">
-          <ToDoBoard
-            todos={filtered as any}
-            onStatusChange={handleStatusChange}
-            onEdit={handleEdit as any}
-            onDelete={handleDelete}
-            onToggleComplete={handleToggleCompleteBoard as any}
-            onAddDays={handleAddDays}
-            onReorder={handleReorder}
-            onNavigate={handleNavigate}
-            onClose={() => {}}
-          />
-        </div>
+        <RemindersBoard all={todos as Task[]} onChange={changeTodos} onNavigate={onNavigate} onlyDone={filterTab === 'completed'} shown={filtered as Task[]} />
       )}
 
       {/* Content (list view) */}
@@ -492,7 +431,7 @@ export default function OrgTasksView() {
                         {todo.priority && (
                           <span
                             className={`shrink-0 text-xs px-2 py-0.5 rounded-full border font-medium capitalize ${
-                              PRIORITY_COLORS[todo.priority] || PRIORITY_COLORS.low
+                              PRIORITY_COLORS[todo.priority.toLowerCase()] || PRIORITY_COLORS.low
                             }`}>
                             {todo.priority}
                           </span>

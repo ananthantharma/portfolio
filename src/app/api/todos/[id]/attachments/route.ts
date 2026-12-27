@@ -8,7 +8,8 @@ import {getServerSession} from 'next-auth';
 import {authOptions} from '@/lib/auth';
 import dbConnect from '@/lib/dbConnect';
 import {getGoogleDrive} from '@/lib/googleTokens';
-import ToDo, {VENDOR_POPULATE} from '@/models/ToDo';
+import {fileHeaders, fromDataUrl} from '@/lib/storedFile';
+import ToDo, {ownNote, VENDOR_POPULATE} from '@/models/ToDo';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -18,7 +19,7 @@ const fail = (error: string, status: number) => NextResponse.json({success: fals
 
 /** The task as the lists expect it: no embedded file data, names filled in for its note and vendor. */
 const fresh = (id: string, email: string) =>
-  ToDo.findOne({_id: id, userEmail: email}).select('-attachments.data').populate({path: 'sourcePageId', select: 'title'}).populate(VENDOR_POPULATE(email));
+  ToDo.findOne({_id: id, userEmail: email}).select('-attachments.data').populate(ownNote(email)).populate(VENDOR_POPULATE(email));
 
 /** POST: record a file that was just uploaded to Google Drive on this task. */
 export async function POST(req: Request, {params}: {params: {id: string}}) {
@@ -85,11 +86,6 @@ export async function DELETE(req: Request, {params}: {params: {id: string}}) {
   }
 }
 
-const disposition = (name: string, inline: boolean) => {
-  const ascii = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '');
-  return `${inline ? 'inline' : 'attachment'}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
-};
-
 /** GET ?attachmentId=[&inline=1]: the file itself, fetched from Google Drive (or from the task for older embedded files). */
 export async function GET(req: Request, {params}: {params: {id: string}}) {
   try {
@@ -111,7 +107,7 @@ export async function GET(req: Request, {params}: {params: {id: string}}) {
       if (!drive) return att.webViewLink ? NextResponse.redirect(att.webViewLink) : fail('Google Drive is not connected. Sign in with Google to open this file.', 401);
       try {
         const res = await drive.files.get({fileId: att.fileId, alt: 'media'}, {responseType: 'stream'});
-        const headers: Record<string, string> = {'Content-Type': att.type || 'application/octet-stream', 'Content-Disposition': disposition(att.name, inline), 'Cache-Control': 'private, max-age=300'};
+        const headers: Record<string, string> = {...fileHeaders(att.name, att.type, inline), 'Cache-Control': 'private, max-age=300'};
         const length = (res.headers as any)?.['content-length'];
         if (length) headers['Content-Length'] = String(length);
         return new Response(Readable.toWeb(res.data as Readable) as unknown as ReadableStream, {headers});
@@ -122,10 +118,9 @@ export async function GET(req: Request, {params}: {params: {id: string}}) {
       }
     }
 
-    const match = typeof att.data === 'string' ? att.data.match(/^data:([^;]+);base64,(.+)$/) : null;
-    if (!match) return att.webViewLink ? NextResponse.redirect(att.webViewLink) : fail('This file has no content.', 404);
-    const buffer = Buffer.from(match[2], 'base64');
-    return new NextResponse(buffer as unknown as BodyInit, {headers: {'Content-Type': match[1], 'Content-Disposition': disposition(att.name, inline), 'Content-Length': String(buffer.length)}});
+    const file = fromDataUrl(att.data);
+    if (!file) return att.webViewLink ? NextResponse.redirect(att.webViewLink) : fail('This file has no content.', 404);
+    return new NextResponse(file.data as unknown as BodyInit, {headers: {...fileHeaders(att.name, file.type, inline), 'Content-Length': String(file.data.length)}});
   } catch (error) {
     console.error('Open file error:', error);
     return fail('Could not open the file.', 500);

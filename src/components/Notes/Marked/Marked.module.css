@@ -1,0 +1,165 @@
+/* Flagged and important notes: one slim line for each marked tab */
+.body {
+  min-height: 120px;
+  max-height: min(640px, 74dvh);
+  padding: 2px 8px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.search.search {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 4px 6px;
+}
+.body li button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 9px;
+  text-align: left;
+}
+.body li button:hover {
+  background: var(--n-hover);
+}
+.body li button:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: -2px;
+}
+.body li button > svg,
+.body li button > img {
+  flex-shrink: 0;
+  width: 17px;
+  height: 17px;
+  color: var(--n-muted);
+}
+.body li button > span {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.body b,
+.body em {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.body b {
+  padding-right: 1px;
+  color: var(--n-ink);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.body em {
+  flex-shrink: 0;
+  max-width: 45%;
+  padding: 1px 7px 2px;
+  border-radius: 6px;
+  background: var(--n-hover);
+  color: var(--n-text);
+  font-size: 12px;
+  font-style: normal;
+}
+.body mark {
+  border-radius: 3px;
+  background: #fbe7b2;
+  color: var(--n-ink);
+}
+.body small {
+  display: flex;
+  flex-shrink: 0;
+  gap: 10px;
+  max-width: 45%;
+  color: var(--n-muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.body small > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.body time {
+  color: var(--n-faint);
+  font-variant-numeric: tabular-nums;
+}
+.failed {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 4px 6px;
+  padding: 6px 6px 6px 12px;
+  border-radius: 9px;
+  background: var(--n-danger-soft);
+  color: var(--n-danger);
+}
+.failed p {
+  flex: 1;
+}
+.loading {
+  display: grid;
+  gap: 6px;
+  padding: 4px;
+}
+.loading i {
+  height: 30px;
+  border-radius: 9px;
+  background: var(--n-hover);
+  animation: wait 1.4s ease-in-out infinite;
+}
+@keyframes wait {
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (max-width: 600px) {
+  .body {
+    flex: 1;
+    max-height: none;
+  }
+  .search.search {
+    height: 42px;
+  }
+  .search input {
+    font-size: 16px;
+  }
+  .search button {
+    width: 40px;
+    height: 40px;
+  }
+  .body li button {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr);
+    gap: 0 12px;
+    height: 56px;
+  }
+  .body li button > svg,
+  .body li button > img {
+    grid-row: 1 / 3;
+  }
+  .body li button > span {
+    align-self: end;
+  }
+  .body b {
+    font-size: 15px;
+  }
+  .body small {
+    grid-column: 2;
+    align-self: start;
+    max-width: none;
+    font-size: 13px;
+  }
+  .failed button {
+    height: 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading i {
+    animation: none;
+  }
+}

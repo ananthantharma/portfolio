@@ -5,6 +5,7 @@
 
 import {driveFilePath} from './driveFiles';
 import {uploadToDrive} from './driveTransfer';
+import {readPaste} from './pasted';
 
 export const BOOKMARK_DRIVE_FOLDER = 'Portfolio Bookmarks';
 /** Where quick saves go when no collection is picked */
@@ -75,7 +76,8 @@ export const bmApi = {
   remove: (id: string) => call(`/api/bookmarks/${id}`, {method: 'DELETE'}),
   bulkUpdate: (ids: string[], set: {category?: string; sectionId?: string | null; favorite?: boolean; addTags?: string[]}) =>
     call('/api/bookmarks', {method: 'PATCH', body: JSON.stringify({action: 'bulkUpdate', ids, set})}),
-  bulkDelete: (ids: string[]) => call('/api/bookmarks', {method: 'PATCH', body: JSON.stringify({action: 'bulkDelete', ids})}),
+  /** `isLeaving`: the page is closing, the request goes on without it. */
+  bulkDelete: (ids: string[], isLeaving = false) => call('/api/bookmarks', {method: 'PATCH', keepalive: isLeaving, body: JSON.stringify({action: 'bulkDelete', ids})}),
   renameCategory: (from: string, to: string) => call('/api/bookmarks', {method: 'PATCH', body: JSON.stringify({action: 'renameCategory', from, to})}),
   preview: (url: string) =>
     call<{url: string; title?: string; description?: string; image?: string; siteName?: string}>(`/api/bookmarks/preview?url=${encodeURIComponent(url)}`).catch(() => ({url}) as {url: string; title?: string; description?: string; image?: string; siteName?: string}),
@@ -238,6 +240,12 @@ export function readTransfer(data: DataTransfer | null): {urls: string[]; images
   return {urls, images, files};
 }
 
+/** What's in a paste. Copied cells bring a picture of themselves along: only their words count. */
+export function readPasted(data: DataTransfer | null): ReturnType<typeof readTransfer> {
+  const {text} = readPaste(data);
+  return text.trim() ? {files: [], images: [], urls: urlsIn(text)} : readTransfer(data);
+}
+
 /** What's on the clipboard, read on a button press (the browser may ask for permission). */
 export async function readClipboard(): Promise<{urls: string[]; images: File[]; files: File[]}> {
   const out = {urls: [] as string[], images: [] as File[], files: [] as File[]};
@@ -322,9 +330,3 @@ export async function saveFile(file: File, scope: Scope, onProgress?: (f: number
   const r = await bmApi.create(draft);
   return {...(draft as Bm), _id: String(r.id), added_timestamp: String(Math.floor(Date.now() / 1000))};
 }
-
-/** True while the user is typing somewhere (so a paste belongs to that field). */
-export const isTyping = (t: EventTarget | null) => {
-  const el = t as HTMLElement | null;
-  return !!el && (el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName));
-};

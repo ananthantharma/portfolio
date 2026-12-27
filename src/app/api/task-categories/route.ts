@@ -1,16 +1,13 @@
 import {NextResponse} from 'next/server';
 import {getServerSession} from 'next-auth';
 
-import {DEFAULT_CATEGORIES} from '@/components/Tasks/types';
 import {authOptions} from '@/lib/auth';
 import dbConnect from '@/lib/dbConnect';
+import {CategoryItem, readTaskCategories, shapeCategories} from '@/lib/taskLists';
 import TaskCategorySettings from '@/models/TaskCategorySettings';
 import ToDo from '@/models/ToDo';
 
 export const dynamic = 'force-dynamic';
-
-type Item = {key: string; label: string; short: string; color: string};
-const shape = (items: Item[]) => items.map(({key, label, short, color}) => ({key, label, short: short || label, color}));
 
 // GET: your categories in order (the four built-in ones until you change them)
 export async function GET() {
@@ -18,8 +15,7 @@ export async function GET() {
     const session = await getServerSession(authOptions);
     if (!session?.user?.email) return NextResponse.json({success: false, error: 'Unauthorized'}, {status: 401});
     await dbConnect();
-    const saved = await TaskCategorySettings.findOne({userEmail: session.user.email}).lean();
-    return NextResponse.json({success: true, data: shape(saved?.items?.length ? saved.items : DEFAULT_CATEGORIES)});
+    return NextResponse.json({success: true, data: await readTaskCategories(session.user.email)});
   } catch (error) {
     console.error('Error loading task categories:', error);
     return NextResponse.json({success: false, error: 'Could not load categories'}, {status: 500});
@@ -37,7 +33,7 @@ export async function PUT(req: Request) {
     const userEmail = session.user.email;
     const body = (await req.json()) as {items?: unknown; remove?: {key?: unknown; moveTo?: unknown}};
     if (!Array.isArray(body.items)) return NextResponse.json({success: false, error: 'Nothing to save.'}, {status: 400});
-    const items: Item[] = [];
+    const items: CategoryItem[] = [];
     const seen = new Set<string>();
     for (const raw of body.items as Record<string, unknown>[]) {
       const key = typeof raw?.key === 'string' ? raw.key.trim().slice(0, 40) : '';
@@ -71,7 +67,7 @@ export async function PUT(req: Request) {
       await ToDo.updateMany({userEmail, bucket: match}, {$set: {bucket: moveTo}});
     }
     await TaskCategorySettings.updateOne({userEmail}, {$set: {items}}, {upsert: true});
-    return NextResponse.json({success: true, data: shape(items)});
+    return NextResponse.json({success: true, data: shapeCategories(items)});
   } catch (error) {
     console.error('Error saving task categories:', error);
     return NextResponse.json({success: false, error: 'Could not save categories'}, {status: 500});

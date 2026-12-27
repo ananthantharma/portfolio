@@ -8,33 +8,31 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.CloudUpload
-import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.InsertDriveFile
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,17 +42,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import java.io.InputStream
+import kotlinx.coroutines.launch
 import org.ananthan.notes.BuildConfig
 import org.ananthan.notes.api.PageFileDto
 import org.ananthan.notes.files.PendingUpload
 import org.ananthan.notes.files.TaskFile
 import org.ananthan.notes.files.sizeLabel
-import java.io.InputStream
+import org.ananthan.notes.ui.common.TopTool
 
 /** A file chosen on the phone: its name, type and a way to read it. */
 class PickedFile(val name: String, val mime: String, val open: () -> InputStream)
@@ -103,7 +104,7 @@ fun fileIcon(type: String, name: String): ImageVector {
         type == "application/pdf" || ext == "pdf" -> Icons.Outlined.PictureAsPdf
         ext in setOf("xls", "xlsx", "csv") || type.contains("spreadsheet") -> Icons.Outlined.TableChart
         ext in setOf("doc", "docx", "txt", "rtf", "md") || type.contains("word") || type.startsWith("text/") -> Icons.Outlined.Description
-        else -> Icons.Outlined.InsertDriveFile
+        else -> Icons.AutoMirrored.Outlined.InsertDriveFile
     }
 }
 
@@ -118,19 +119,17 @@ fun FilesList(
 ) {
     val ctx = LocalContext.current
     var confirm by remember { mutableStateOf<FileItem?>(null) }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column {
         uploads.forEach { u ->
-            FileRow(fileIcon(u.mime, u.name), u.name,
-                if (u.failed) (u.error ?: "Couldn't upload") else "${sizeLabel(u.size)} · Waiting to upload",
-                error = u.failed, onClick = null) {
-                if (u.failed) IconButton(onClick = { onRetry(u.id) }) { Icon(Icons.Outlined.Refresh, "Try again") }
-                IconButton(onClick = { onCancel(u.id) }) { Icon(Icons.Outlined.Close, "Don't upload") }
+            FileRow(fileIcon(u.mime, u.name), u.name, if (u.failed) (u.error ?: "Couldn't upload") else "${sizeLabel(u.size)} · Waiting to upload", error = u.failed, onClick = null) {
+                if (u.failed) TopTool(Icons.Outlined.Refresh, "Try again", { onRetry(u.id) })
+                TopTool(Icons.Outlined.Close, "Don't upload", { onCancel(u.id) })
             }
         }
         items.forEach { f ->
             FileRow(fileIcon(f.type, f.name), f.name, listOfNotNull(sizeLabel(f.size).takeIf { f.size > 0 }, "Google Drive".takeIf { f.url?.contains("google.com") == true }).joinToString(" · "),
                 onClick = f.url?.let { { openFile(ctx, it) } }) {
-                IconButton(onClick = { confirm = f }) { Icon(Icons.Outlined.DeleteOutline, "Remove ${f.name}") }
+                TopTool(Icons.Outlined.DeleteOutline, "Remove ${f.name}", { confirm = f })
             }
         }
     }
@@ -138,30 +137,24 @@ fun FilesList(
         AlertDialog(onDismissRequest = { confirm = null },
             title = { Text("Remove “${f.name}”?") },
             text = { Text(if (f.url?.contains("google.com") == true) "It comes off here and goes to your Google Drive trash, where you can restore it." else "It comes off here.") },
-            confirmButton = { TextButton(onClick = { onRemove(f); confirm = null }) { Text("Remove") } },
+            confirmButton = { TextButton(onClick = { onRemove(f); confirm = null }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Remove") } },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Keep") } })
     }
 }
 
+/** One file: its kind, its name, and how it stands. */
 @Composable
-private fun FileRow(icon: ImageVector, name: String, detail: String, error: Boolean = false, onClick: (() -> Unit)?, actions: @Composable () -> Unit) {
-    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-                if (onClick == null && !error) Icon(Icons.Outlined.CloudUpload, null, Modifier.size(11.dp).align(Alignment.BottomEnd), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-                if (detail.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (error) Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(12.dp).padding(end = 2.dp), tint = MaterialTheme.colorScheme.error)
-                    Text(detail, style = MaterialTheme.typography.labelSmall, color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (error) 4 else 1)
-                }
-            }
-            actions()
+fun FileRow(icon: ImageVector, name: String, detail: String, error: Boolean = false, onClick: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
+    val c = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp)).then(if (onClick != null) Modifier.clickable(onClickLabel = "Open", onClick = onClick) else Modifier).heightIn(min = 50.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(if (error) c.errorContainer else c.surfaceVariant), contentAlignment = Alignment.Center) {
+            Icon(if (error) Icons.Outlined.ErrorOutline else icon, null, Modifier.size(19.dp), tint = if (error) c.onErrorContainer else c.primary)
         }
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 5.dp)) {
+            Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+            if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = if (error) c.error else c.onSurfaceVariant, maxLines = if (error) 4 else 1, overflow = TextOverflow.Ellipsis)
+        }
+        actions()
     }
 }
-

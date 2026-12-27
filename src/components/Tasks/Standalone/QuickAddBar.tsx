@@ -4,6 +4,8 @@
 import {Calendar, Clock, CornerDownLeft, Flag, Hash, Loader2, Plus, Sparkles, Tag, X} from 'lucide-react';
 import React, {useMemo, useRef, useState} from 'react';
 
+import {readPaste} from '@/lib/pasted';
+
 import {CaptureSeed} from '../CaptureModal';
 import {useTaskCategories} from '../TaskExtras';
 import {
@@ -146,8 +148,8 @@ export default function QuickAddBar({
           onChange={e => setText(e.target.value)}
           onFocus={() => setFocused(true)}
           onPaste={e => {
-            const image = Array.from(e.clipboardData.files).find(f => f.type.startsWith('image/'));
-            const pasted = e.clipboardData.getData('text');
+            const {files, text: pasted} = readPaste(e.clipboardData);
+            const image = files.find(f => f.type.startsWith('image/'));
             if (image || /\n/.test(pasted.trim()) || pasted.trim().length > 130) {
               e.preventDefault();
               onPasteCapture(image ? {file: image} : {text: pasted});

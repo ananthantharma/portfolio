@@ -28,18 +28,16 @@ class SpeechController internal constructor(private val context: Context, privat
     var level by mutableFloatStateOf(0f); private set
     var error by mutableStateOf<String?>(null); private set
     private var recognizer: SpeechRecognizer? = null
-    private var heard = ""
     internal var askPermission: () -> Unit = {}
 
     val available: Boolean get() = SpeechRecognizer.isRecognitionAvailable(context)
 
     fun start() {
-        error = null
+        error = null; partial = ""
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             askPermission(); return
         }
         if (!available) { error = "Speech recognition isn't available on this phone."; return }
-        heard = ""; partial = ""
         val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(context).also { recognizer = it }
         r.setRecognitionListener(listener)
         r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -54,7 +52,8 @@ class SpeechController internal constructor(private val context: Context, privat
     /** Stop listening; what was heard so far is used. */
     fun stop() { recognizer?.stopListening() }
 
-    fun cancel() { recognizer?.cancel(); listening = false; partial = "" }
+    /** Stop without using what was heard. [partial] still has it, until the next start. */
+    fun cancel() { recognizer?.cancel(); listening = false }
 
     internal fun permissionResult(granted: Boolean) {
         if (granted) start() else error = "Allow the microphone to speak tasks."
@@ -64,7 +63,9 @@ class SpeechController internal constructor(private val context: Context, privat
 
     private fun finish(text: String) {
         listening = false; level = 0f
-        if (text.isNotBlank()) onDone(text.trim())
+        if (text.isBlank()) return
+        partial = text.trim()
+        onDone(partial)
     }
 
     private val listener = object : RecognitionListener {

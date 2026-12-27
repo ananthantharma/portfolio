@@ -1,0 +1,189 @@
+/* The steps of a reminder: under its line, on its card and in the form */
+.steps {
+  min-width: 0;
+  color: var(--n-text);
+  font-size: 13px;
+}
+.steps ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.steps li,
+.add.add {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+  padding: 0 3px;
+  border-radius: 7px;
+}
+.steps li:hover {
+  background: var(--n-hover);
+}
+.steps li:focus-within,
+.add:focus-within {
+  background: var(--n-surface);
+  box-shadow: inset 0 0 0 1px var(--n-line-strong);
+}
+.tick {
+  position: relative;
+  display: grid;
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  margin-top: 6px;
+  border-radius: 4.5px;
+  box-shadow: inset 0 0 0 1.5px #849187;
+  color: transparent;
+  place-items: center;
+  transition: background-color 0.14s var(--n-ease);
+}
+/* Easier to hit than it looks */
+.tick::after {
+  position: absolute;
+  inset: -6px;
+  content: '';
+}
+.tick:hover {
+  background: var(--n-press);
+}
+.tick[aria-pressed='true'] {
+  background: var(--n-accent);
+  box-shadow: none;
+  color: #fff;
+}
+.tick svg {
+  width: 10px;
+  height: 10px;
+}
+.steps textarea,
+.add.add input {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--n-text);
+  font-size: 13px;
+  line-height: 19px;
+  outline: none;
+}
+.steps textarea:focus,
+.add.add input:focus {
+  border: 0;
+  box-shadow: none;
+  color: var(--n-ink);
+}
+.add input::placeholder {
+  color: var(--n-faint);
+  opacity: 1;
+}
+.steps li[data-done='true'] textarea {
+  color: var(--n-faint);
+  text-decoration: line-through;
+  text-decoration-color: #a9b6ad;
+}
+.add {
+  cursor: text;
+}
+.add > svg {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  margin-top: 6px;
+  color: var(--n-faint);
+}
+.tools {
+  display: flex;
+  flex-shrink: 0;
+  padding: 1.5px 0;
+  opacity: 0;
+}
+.steps li:hover .tools {
+  opacity: 1;
+}
+.steps li:has(:focus-visible) .tools {
+  opacity: 1;
+}
+.tools button {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--n-muted);
+  place-items: center;
+}
+.tools button:hover:not(:disabled) {
+  background: var(--n-press);
+  color: var(--n-ink);
+}
+.tools button:last-child:hover {
+  background: var(--n-danger-soft);
+  color: var(--n-danger);
+}
+.tools button:disabled {
+  opacity: 0.35;
+}
+.tools svg {
+  width: 14px;
+  height: 14px;
+}
+.steps button:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: 1px;
+}
+
+@media (max-width: 760px), (pointer: coarse) {
+  .steps li,
+  .add {
+    gap: 12px;
+  }
+  .tick {
+    width: 20px;
+    height: 20px;
+    margin-top: 11px;
+  }
+  .tick::after {
+    inset: -11px;
+  }
+  .tick svg {
+    width: 12px;
+    height: 12px;
+  }
+  .add > svg {
+    width: 19px;
+    height: 19px;
+    margin-top: 11px;
+  }
+  .steps textarea,
+  .add.add input {
+    padding: 10px 0;
+    font-size: 16px;
+    line-height: 22px;
+  }
+  .tools {
+    padding: 0;
+    opacity: 1;
+  }
+  .tools button {
+    width: 40px;
+    height: 42px;
+  }
+  /* One way is enough to change the order, and the words need the room */
+  .tools button:nth-child(2) {
+    display: none;
+  }
+  .tools svg {
+    width: 17px;
+    height: 17px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tick {
+    transition: none;
+  }
+}

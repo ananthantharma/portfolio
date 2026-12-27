@@ -5,151 +5,86 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.CloudUpload
-import androidx.compose.material.icons.rounded.Flag
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import org.ananthan.notes.data.PageEntity
 
-/** A page in a list: title, first words, date and markers. */
-@Composable
-fun PageCard(page: PageEntity, onClick: () -> Unit, modifier: Modifier = Modifier, accent: Color? = null, subtitle: String? = null) {
-    Card(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-    ) {
-        Row(Modifier.padding(16.dp)) {
-            Box(Modifier.padding(top = 6.dp).size(8.dp).clip(CircleShape).background(accent ?: accentFor(page.sectionId ?: page.notebookId ?: page.id)))
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(page.title.ifBlank { "Untitled" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Normal, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (page.preview.isNotBlank()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(page.preview, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val date = friendlyDate(page.noteDate ?: page.updatedAt)
-                    val meta = listOfNotNull(subtitle, date.ifEmpty { null }).joinToString(" · ")
-                    if (meta.isNotEmpty()) Text(meta.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
-                    Spacer(Modifier.weight(1f))
-                    if (page.isLocalOnly) TinyIcon(Icons.Rounded.CloudUpload, "Not synced yet", MaterialTheme.colorScheme.tertiary)
-                    else if (page.hasLocalCopy) TinyIcon(Icons.Rounded.CloudDone, "Available offline", MaterialTheme.colorScheme.outline)
-                    if (page.isFlagged) TinyIcon(Icons.Rounded.Flag, "Flagged", Color(0xFFEF4444))
-                    if (page.isStarred) TinyIcon(Icons.Rounded.Star, "Starred", Color(0xFFF59E0B))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun TinyIcon(icon: ImageVector, description: String, tint: Color) =
-    Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(16.dp))
-
-/** Small heading above a group, with an optional action on the right. */
-@Composable
-fun GroupHeader(text: String, modifier: Modifier = Modifier, description: String? = null, action: String? = null, onAction: () -> Unit = {}) {
-    Column(modifier.fillMaxWidth().padding(top = 22.dp, bottom = 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Light, modifier = Modifier.weight(1f))
-            if (action != null) Text(action.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onAction).padding(horizontal = 8.dp, vertical = 6.dp))
-        }
-        if (description != null) {
-            Spacer(Modifier.height(4.dp))
-            Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-/** Status line under the top bar: signed out, offline, or changes waiting. */
+/** Under the top line: signed out, offline, or changes waiting. */
 @Composable
 fun StatusBanners(signedOut: Boolean, offline: Boolean, pending: Int, onSignIn: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AnimatedVisibility(signedOut, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.errorContainer) {
-                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.WarningAmber, null, tint = MaterialTheme.colorScheme.onErrorContainer)
-                    Spacer(Modifier.width(12.dp))
-                    Text("Signed out — sign in again", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.weight(1f))
-                    FilledTonalButton(onClick = onSignIn) { Text("Sign in") }
-                }
-            }
-        }
-        AnimatedVisibility(offline && !signedOut, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-            StatusChip(Icons.Rounded.CloudOff, "Offline — showing notes saved on this phone")
-        }
-        AnimatedVisibility(pending > 0, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-            StatusChip(Icons.Rounded.Sync, if (pending == 1) "1 change waiting to sync" else "$pending changes waiting to sync")
-        }
+    Column(modifier) {
+        val enter = expandVertically() + fadeIn()
+        val exit = shrinkVertically() + fadeOut()
+        AnimatedVisibility(signedOut, enter = enter, exit = exit) { StatusStrip(Icons.Outlined.ErrorOutline, "Signed out — sign in again", problem = true, action = "Sign in", onAction = onSignIn) }
+        AnimatedVisibility(offline && !signedOut, enter = enter, exit = exit) { StatusStrip(Icons.Outlined.CloudOff, "Offline — showing notes saved on this phone") }
+        AnimatedVisibility(pending > 0, enter = enter, exit = exit) { StatusStrip(Icons.Outlined.Sync, if (pending == 1) "1 change waiting to sync" else "$pending changes waiting to sync") }
     }
 }
 
+/** One quiet line about how things stand. */
 @Composable
-fun StatusChip(icon: ImageVector, text: String) {
-    Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
-            Spacer(Modifier.width(8.dp))
-            Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
-        }
+fun StatusStrip(icon: ImageVector, text: String, modifier: Modifier = Modifier, problem: Boolean = false, action: String? = null, onAction: () -> Unit = {}) {
+    val c = MaterialTheme.colorScheme
+    val ink = if (problem) c.onErrorContainer else c.onSecondaryContainer
+    Row(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(10.dp)).background(if (problem) c.errorContainer else c.secondaryContainer).heightIn(min = 36.dp).padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(17.dp), tint = ink)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = ink, modifier = Modifier.weight(1f).padding(start = 9.dp, top = 8.dp, bottom = 8.dp, end = 12.dp))
+        if (action != null) Text(action, style = MaterialTheme.typography.labelLarge, color = ink, modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onAction).padding(horizontal = 14.dp, vertical = 12.dp))
     }
 }
 
-/** Friendly placeholder for an empty list. */
+/** Corners and a thin edge for a picture: screenshots and bills are mostly white and would melt into the page. */
+@Composable
+fun Modifier.framed(corner: Dp): Modifier {
+    val shape = RoundedCornerShape(corner)
+    return clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+}
+
+/** A whole picture, as wide as there is room for and at most [tallest] high. */
+@Composable
+fun ColumnScope.BigPicture(image: ImageBitmap, tallest: Dp) = Image(image, "Picture",
+    Modifier.align(Alignment.CenterHorizontally).padding(bottom = 12.dp).heightIn(max = tallest).aspectRatio(image.width.toFloat() / image.height).framed(14.dp))
+
+/** What an empty list says: a small painted hill, what belongs here, and how to start. */
 @Composable
 fun EmptyState(icon: ImageVector, title: String, body: String, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().padding(vertical = 48.dp, horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(84.dp).clip(androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
-            PaintedScene(title, wash(null, title), Modifier.matchParentSize())
-            Icon(icon, null, Modifier.size(34.dp), tint = Color.White)
+    Column(modifier.fillMaxWidth().padding(vertical = 44.dp, horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(72.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+            PaintedScene(title, Modifier.matchParentSize())
+            Icon(icon, null, Modifier.size(28.dp), tint = Color.White)
         }
-        Spacer(Modifier.height(16.dp))
-        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Light)
-        Spacer(Modifier.height(4.dp))
-        Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 14.dp))
+        Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 300.dp).padding(top = 4.dp))
     }
 }
-
-val ScreenPadding = PaddingValues(horizontal = 20.dp)

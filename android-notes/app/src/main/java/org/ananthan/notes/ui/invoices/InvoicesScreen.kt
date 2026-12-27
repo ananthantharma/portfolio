@@ -10,41 +10,36 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.PhotoCamera
-import androidx.compose.material.icons.outlined.ReceiptLong
-import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SmallFloatingActionButton
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -52,7 +47,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -61,27 +55,49 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import org.ananthan.notes.invoices.InvoiceDto
-import org.ananthan.notes.invoices.InvoiceFields
-import org.ananthan.notes.invoices.InvoiceSummary
 import java.io.File
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Currency
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.ananthan.notes.greetings.next
+import org.ananthan.notes.invoices.InvoiceDto
+import org.ananthan.notes.invoices.InvoiceFields
+import org.ananthan.notes.invoices.InvoiceSummary
+import org.ananthan.notes.invoices.fields
+import org.ananthan.notes.ui.common.AddButton
+import org.ananthan.notes.ui.common.AskFirst
+import org.ananthan.notes.ui.common.ButtonShape
+import org.ananthan.notes.ui.common.Chip
+import org.ananthan.notes.ui.common.ChipLine
+import org.ananthan.notes.ui.common.EmptyState
+import org.ananthan.notes.ui.common.Frame
+import org.ananthan.notes.ui.common.FrameTop
+import org.ananthan.notes.ui.common.Line
+import org.ananthan.notes.ui.common.ListRow
+import org.ananthan.notes.ui.common.RowBones
+import org.ananthan.notes.ui.common.SearchField
+import org.ananthan.notes.ui.common.SectionLabel
+import org.ananthan.notes.ui.common.TopTool
+import org.ananthan.notes.ui.common.framed
+import org.ananthan.notes.ui.common.rememberDrafts
+import org.ananthan.notes.ui.common.shortDay
+import org.ananthan.notes.ui.common.smallPicture
+import org.ananthan.notes.ui.theme.figures
+import org.ananthan.notes.ui.theme.tones
 
 class InvoicesActions(
     val onYear: (String?) -> Unit = {},
@@ -102,11 +118,6 @@ class InvoicesActions(
     val onOpenLink: (String) -> Unit = {},
 )
 
-internal val Paid = Color(0xFF3F7D66)
-internal val Due = Color(0xFFB07A1E)
-internal val Late = Color(0xFFB5473A)
-internal fun statusColor(s: String) = when (s) { "Paid" -> Paid; "Overdue" -> Late; else -> Due }
-
 internal fun money(n: Double?, currency: String? = "CAD"): String {
     if (n == null) return "—"
     val f = NumberFormat.getCurrencyInstance(Locale.CANADA)
@@ -114,23 +125,27 @@ internal fun money(n: Double?, currency: String? = "CAD"): String {
     return f.format(n)
 }
 
-internal fun shortDay(day: String): String =
-    runCatching { LocalDate.parse(day).format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.CANADA)) }.getOrDefault(day)
+private fun monthOf(day: String) = runCatching { LocalDate.parse(day).format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())) }.getOrDefault("No date")
 
 /** Invoices: snap a bill (or pick a picture) and Gemini fills it in; the picture is kept in Google Drive. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun InvoicesScreen(ui: InvoicesUi, a: InvoicesActions) {
+fun InvoicesScreen(ui: InvoicesUi, a: InvoicesActions, startWith: String? = null, startParked: Boolean = false) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    var opened by remember { mutableStateOf<String?>(null) }
+    var opened by rememberSaveable { mutableStateOf(startWith) }
     var refreshing by remember { mutableStateOf(false) }
+    // An invoice being added, put aside when its sheet is swiped away; and changes to a known one that weren't saved
+    var parked by rememberSaveable { mutableStateOf(startParked) }
+    val changes = rememberDrafts<InvoiceFields>()
+    var instead by remember { mutableStateOf<(() -> Unit)?>(null) }
+    LaunchedEffect(ui.draft == null) { if (ui.draft == null) parked = false }
 
     fun take(bytes: ByteArray, mime: String) = scope.launch {
         val prepared = withContext(Dispatchers.Default) { runCatching { InvoicePictures.prepare(bytes) }.getOrNull() }
         if (prepared == null) snackbar.showSnackbar("Couldn’t open that picture. Try a JPG or PNG.")
-        else a.onPicture(bytes, mime, prepared.scanJpeg, prepared.thumbJpeg)
+        else { parked = false; a.onPicture(bytes, mime, prepared.scanJpeg, prepared.thumbJpeg) }
     }
     var shot by rememberSaveable { mutableStateOf<String?>(null) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
@@ -151,6 +166,11 @@ fun InvoicesScreen(ui: InvoicesUi, a: InvoicesActions) {
         shot = file.path
         runCatching { camera.launch(FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)) }
     }
+    /** Starts another invoice; asks first when one is still waiting, and never while one is on its way. */
+    fun start(how: () -> Unit) {
+        if (ui.draft?.saving == true) scope.launch { snackbar.showSnackbar("Still saving the last one. Try again in a moment.") }
+        else if (ui.draft != null && parked) instead = how else how()
+    }
 
     LaunchedEffect(ui.message) { ui.message?.let { snackbar.showSnackbar(it); a.onMessageShown() } }
     val list = rememberLazyListState()
@@ -160,50 +180,44 @@ fun InvoicesScreen(ui: InvoicesUi, a: InvoicesActions) {
         }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(snackbar) },
-        floatingActionButton = {
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SmallFloatingActionButton(onClick = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
-                    Icon(Icons.Outlined.Image, "Choose a picture of an invoice")
-                }
-                FloatingActionButton(onClick = ::takePhoto, containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary, shape = CircleShape) {
-                    Icon(Icons.Outlined.PhotoCamera, "Take a photo of an invoice")
-                }
+    val searching = ui.query.isNotBlank()
+    Frame(
+        top = {
+            FrameTop("Invoices", line = AnnotatedString(if (ui.loading && ui.items.isEmpty()) "Bills and receipts" else if (searching) "${ui.total} found" else "${ui.total} ${if (ui.total == 1) "invoice" else "invoices"}" + (ui.year?.let { " in $it" } ?: ""))) {
+                TopTool(Icons.Outlined.EditNote, "Type one in", { start { parked = false; a.onManual() } })
+                TopTool(Icons.Outlined.AddPhotoAlternate, "Choose a picture of an invoice", { start { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } })
             }
         },
-    ) { pad ->
-        PullToRefreshBox(refreshing, onRefresh = { refreshing = true; a.onRefresh(); scope.launch { kotlinx.coroutines.delay(900); refreshing = false } },
-            modifier = Modifier.padding(pad).fillMaxSize()) {
-            LazyColumn(state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 140.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
-                item(key = "header") { Header(onManual = a.onManual) }
-                item(key = "years") { Years(ui, a.onYear) }
-                item(key = "summary") { SummaryCard(ui.summary, ui.year) }
-                item(key = "search") {
-                    OutlinedTextField(ui.query, a.onQuery, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp),
-                        placeholder = { Text("Search invoices") },
-                        leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                        trailingIcon = { if (ui.query.isNotEmpty()) IconButton(onClick = { a.onQuery("") }) { Icon(Icons.Outlined.Close, "Clear search") } })
-                }
-                when {
-                    ui.error != null && ui.items.isEmpty() -> item(key = "error") { Note(ui.error, error = true) }
-                    ui.loading && ui.items.isEmpty() -> item(key = "loading") { LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp)) }
-                    ui.items.isEmpty() -> item(key = "empty") {
-                        Note(if (ui.query.isNotBlank()) "Nothing matches “${ui.query.trim()}”." else "No invoices yet. Tap the camera to snap a bill; Gemini fills in the details.")
-                    }
-                    else -> {
-                        item(key = "count") {
-                            Text("${ui.total} invoice${if (ui.total == 1) "" else "s"}", style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
-                        }
-                        items(ui.items, key = { it.id }) { inv -> InvoiceRow(inv, a) { opened = inv.id } }
-                        if (ui.next != null) item(key = "more") {
-                            Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-                                TextButton(onClick = a.onMore, enabled = !ui.loadingMore) { Text(if (ui.loadingMore) "Loading…" else "Show more (${ui.total - ui.items.size} left)") }
+        floating = { AddButton(Icons.Outlined.PhotoCamera, "Take a photo of an invoice", { start(::takePhoto) }) },
+        snackbar = snackbar,
+    ) { bottom ->
+        Column(Modifier.fillMaxSize()) {
+            SearchField(ui.query, a.onQuery, "Search invoices", Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
+            ChipLine(Modifier.padding(vertical = 8.dp)) {
+                Chip(ui.year == null, { a.onYear(null) }, "All time")
+                ui.summary?.years.orEmpty().forEach { y -> Chip(ui.year == y.year, { a.onYear(y.year) }, y.year, count = y.count) }
+            }
+            PullToRefreshBox(refreshing, onRefresh = { refreshing = true; a.onRefresh(); scope.launch { delay(900); refreshing = false } }, modifier = Modifier.weight(1f)) {
+                LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = bottom + 84.dp)) {
+                    ui.draft?.takeIf { parked }?.let { d -> item(key = "parked") { Waiting(d, onOpen = { parked = false }, onDrop = a.onCloseDraft, Modifier.animateItem()) } }
+                    if (!searching && ui.summary != null && ui.summary.total.count > 0) item(key = "summary") { Summary(ui.summary, ui.year) }
+                    when {
+                        ui.error != null && ui.items.isEmpty() -> item(key = "error") { EmptyState(Icons.Outlined.CloudOff, "Couldn't load your invoices", ui.error) }
+                        ui.loading && ui.items.isEmpty() -> item(key = "loading") { RowBones(7) }
+                        ui.items.isEmpty() && searching -> item(key = "none") { EmptyState(Icons.Outlined.SearchOff, "Nothing found", "No invoice matches “${ui.query.trim()}”.") }
+                        ui.items.isEmpty() -> item(key = "empty") { EmptyState(Icons.AutoMirrored.Outlined.ReceiptLong, "No invoices yet", "Take a photo of a bill with the camera button. Gemini fills in the details, and the picture is kept in your Google Drive.") }
+                        else -> {
+                            var last = ""
+                            ui.items.forEach { inv ->
+                                val month = monthOf(inv.day)
+                                if (month != last) item(key = "m-$month-${inv.id}") { SectionLabel(month) }
+                                last = month
+                                item(key = inv.id) { InvoiceRow(inv, a, changed = changes[inv.id] != null, Modifier.animateItem()) { opened = inv.id } }
+                            }
+                            if (ui.next != null) item(key = "more") {
+                                Box(Modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.Center) {
+                                    TextButton(a.onMore, enabled = !ui.loadingMore) { Text(if (ui.loadingMore) "Loading…" else "Show more (${ui.total - ui.items.size} left)") }
+                                }
                             }
                         }
                     }
@@ -212,106 +226,96 @@ fun InvoicesScreen(ui: InvoicesUi, a: InvoicesActions) {
         }
     }
 
-    ui.draft?.let { AddInvoiceSheet(it, a) }
-    ui.items.firstOrNull { it.id == opened }?.let { inv -> InvoiceDetailSheet(inv, a) { opened = null } }
-}
-
-@Composable
-private fun Header(onManual: () -> Unit) {
-    androidx.compose.foundation.layout.Row(Modifier.statusBarsPadding().padding(top = 12.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("BILLS AND RECEIPTS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-            Text("Invoices", style = MaterialTheme.typography.headlineSmall)
-        }
-        TextButton(onClick = onManual) { Icon(Icons.Outlined.EditNote, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Type one in") }
+    ui.draft?.takeIf { !parked }?.let { d ->
+        val empty = d.picture == null && d.fields == InvoiceFields()
+        AddInvoiceSheet(d, a) { if (empty) a.onCloseDraft() else parked = true }
+    }
+    ui.items.firstOrNull { it.id == opened }?.let { inv ->
+        InvoiceDetailSheet(inv, changes[inv.id], { changes[inv.id] = it }, a) { opened = null }
+    }
+    instead?.let { go ->
+        AskFirst("Start another invoice?", "${ui.draft?.fields?.vendorName?.ifBlank { null }?.let { "The one from $it" } ?: "The one you began"} isn't saved yet. Starting another throws it away.", "Start another", "Go back to it",
+            onYes = { instead = null; go() }, onNo = { instead = null; parked = false })
     }
 }
 
+/** An invoice you began and put aside. */
 @Composable
-private fun Years(ui: InvoicesUi, onYear: (String?) -> Unit) {
-    val years = ui.summary?.years.orEmpty()
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { FilterChip(ui.year == null, onClick = { onYear(null) }, label = { Text("All time") }) }
-        items(years, key = { it.year }) { y ->
-            FilterChip(ui.year == y.year, onClick = { onYear(y.year) }, label = {
-                Text(y.year); Spacer(Modifier.width(6.dp))
-                Text("${y.count}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            })
-        }
+private fun Waiting(d: InvoiceDraft, onOpen: () -> Unit, onDrop: () -> Unit, modifier: Modifier) {
+    val c = MaterialTheme.colorScheme
+    Row(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(ButtonShape).background(MaterialTheme.tones.dueSoft).clickable(onClick = onOpen).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (d.saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.tones.due) else Icon(Icons.Outlined.EditNote, null, Modifier.size(20.dp), tint = MaterialTheme.tones.due)
+        val from = d.fields.vendorName.ifBlank { null }
+        Text(when {
+            d.saving -> "Saving ${from ?: "the invoice"}…"
+            d.error != null -> "${from ?: "The invoice"} couldn't be saved. Tap to see why."
+            else -> "${from ?: "An invoice"} isn't saved yet. Tap to finish it."
+        }, style = MaterialTheme.typography.labelLarge, color = c.onSurface, modifier = Modifier.weight(1f).heightIn(min = 44.dp).wrapContentHeight().padding(start = 10.dp, top = 6.dp, bottom = 6.dp))
+        if (!d.saving) IconButton(onDrop, Modifier.size(44.dp)) { Icon(Icons.Outlined.Close, "Throw it away", Modifier.size(18.dp), tint = c.onSurfaceVariant) }
     }
 }
 
+/** What was spent, how much of it was tax, what is still open, and where most of it went. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SummaryCard(s: InvoiceSummary?, year: String?) {
-    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-        if (s == null) { Box(Modifier.height(96.dp)); return@Surface }
-        Column(Modifier.padding(16.dp)) {
-            androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.Bottom) {
-                Column(Modifier.weight(1f)) {
-                    Text("Spent, ${year ?: "all time"}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(money(s.total.amount), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                    Text("${money(s.total.tax)} of it tax", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text("${s.total.count}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    Text("invoices", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            androidx.compose.foundation.layout.Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("Pending", "Overdue", "Paid").forEach { st -> s.statuses[st]?.takeIf { it > 0 }?.let { StatusPill("$it ${st.lowercase()}", st) } }
-            }
-            val top = s.categories.take(3)
-            val max = top.maxOfOrNull { it.amount }?.takeIf { it > 0 } ?: 1.0
-            if (top.isNotEmpty()) Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                top.forEach { c ->
-                    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(c.category, style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(104.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)) {
-                            Box(Modifier.fillMaxWidth((c.amount / max).toFloat().coerceIn(0.04f, 1f)).height(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
-                        }
-                        Text(money(c.amount), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 8.dp))
+private fun Summary(s: InvoiceSummary, year: String?) {
+    val c = MaterialTheme.colorScheme
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp)) {
+        Text("Spent ${year?.let { "in $it" } ?: "so far"}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(money(s.total.amount), style = MaterialTheme.typography.headlineLarge.figures, modifier = Modifier.alignByBaseline())
+            Text("${money(s.total.tax)} of it tax", style = MaterialTheme.typography.bodySmall.figures, color = c.onSurfaceVariant, modifier = Modifier.alignByBaseline())
+        }
+        FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Overdue", "Pending", "Paid").forEach { st -> s.statuses[st]?.takeIf { it > 0 }?.let { StatusTag("$it ${st.lowercase()}", st) } }
+        }
+        val top = s.categories.take(3)
+        val most = top.maxOfOrNull { it.amount }?.takeIf { it > 0 } ?: 1.0
+        if (top.isNotEmpty()) Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            top.forEach { cat ->
+                Column(Modifier.semantics(mergeDescendants = true) {}) {
+                    Row {
+                        Text(cat.category, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 12.dp))
+                        Text(money(cat.amount), style = MaterialTheme.typography.bodySmall.figures, color = c.onSurfaceVariant)
+                    }
+                    Box(Modifier.fillMaxWidth().padding(top = 3.dp).height(5.dp).clip(CircleShape).background(c.surfaceVariant)) {
+                        Box(Modifier.fillMaxWidth((cat.amount / most).toFloat().coerceIn(0.03f, 1f)).fillMaxHeight().clip(CircleShape).background(c.primary))
                     }
                 }
             }
         }
     }
+    Line()
+}
+
+/** Paid, pending or overdue, in its colour and in words. */
+@Composable
+internal fun StatusTag(text: String, status: String) {
+    val t = MaterialTheme.tones
+    val c = MaterialTheme.colorScheme
+    val (ink, behind) = when (status) { "Paid" -> t.up to t.upSoft; "Overdue" -> c.error to c.errorContainer; else -> t.due to t.dueSoft }
+    Text(text, color = ink, style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(behind).padding(horizontal = 7.dp, vertical = 2.dp))
 }
 
 @Composable
-internal fun StatusPill(text: String, status: String) {
-    val c = statusColor(status)
-    Text(text, color = c, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(c.copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 2.dp))
-}
-
-@Composable
-private fun InvoiceRow(inv: InvoiceDto, a: InvoicesActions, onOpen: () -> Unit) {
-    val thumb by produceState<ImageBitmap?>(null, inv.id, inv.updatedAt, inv.hasThumb) {
-        value = if (!inv.hasThumb) null else a.thumb(inv)?.let { b -> withContext(Dispatchers.Default) { InvoicePictures.decode(b, 160)?.asImageBitmap() } }
+private fun InvoiceRow(inv: InvoiceDto, a: InvoicesActions, changed: Boolean, modifier: Modifier, onOpen: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val thumb = smallPicture(if (inv.hasThumb) "invoice ${inv.id} ${inv.updatedAt}" else null) {
+        a.thumb(inv)?.let { b -> withContext(Dispatchers.Default) { InvoicePictures.decode(b, 160)?.asImageBitmap() } }
     }
-    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
-        androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-                val t = thumb
-                if (t != null) Image(t, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                else Icon(Icons.Outlined.ReceiptLong, null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(20.dp))
+    ListRow(inv.vendorName ?: "Unknown vendor", modifier, onClick = onOpen, height = 58.dp,
+        line = listOfNotNull(if (changed) "Changes not saved" else null, inv.day.ifBlank { null }?.let(::shortDay), inv.category, inv.description).joinToString(" · "), lineColor = if (changed) MaterialTheme.tones.due else c.onSurfaceVariant,
+        lead = {
+            Box(Modifier.size(40.dp).framed(10.dp).background(c.surfaceVariant), contentAlignment = Alignment.Center) {
+                if (thumb != null) Image(thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                else Icon(Icons.AutoMirrored.Outlined.ReceiptLong, null, tint = c.outline, modifier = Modifier.size(20.dp))
             }
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(inv.vendorName ?: "Unknown vendor", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(listOfNotNull(shortDay(inv.day).takeIf { inv.day.isNotBlank() }, inv.category, inv.description).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
+        end = {
+            Column(Modifier.padding(start = 12.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(money(inv.amount, inv.currency), style = MaterialTheme.typography.titleMedium.figures, maxLines = 1)
+                StatusTag(inv.status, inv.status)
             }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(money(inv.amount, inv.currency), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                StatusPill(inv.status, inv.status)
-            }
-        }
-    }
+        })
 }
 
-@Composable
-private fun Note(text: String, error: Boolean = false) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp))
-}

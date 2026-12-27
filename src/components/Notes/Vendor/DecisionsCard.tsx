@@ -1,205 +1,144 @@
-/* eslint-disable react-memo/require-usememo, react-memo/require-memo, react/jsx-sort-props */
 'use client';
+/* eslint-disable react-memo/require-memo, react-memo/require-usememo -- a short list, drawn again when it changes */
+import {FileText, Gavel, MoreHorizontal, NotebookPen, Pencil, Pin, PinOff, Plus, Trash2} from 'lucide-react';
+import React, {useState} from 'react';
 
-import {ChevronDown, FileText, Gavel, NotebookPen, Pencil, Plus, Trash2} from 'lucide-react';
-import React, {useMemo, useState} from 'react';
-
+import {MenuEntry, useMenu} from '../shell/Menu';
+import Segments from '../shell/Segments';
+import {shortDate} from '../shell/time';
+import ui from '../shell/ui.module.css';
+import styles from './page.module.css';
+import {Chip, notSaved} from './parts';
 import PinButton from './PinButton';
-import {DecisionForm, NoteOption} from './RecordForms';
-import {
-  createRecord,
-  DECISION_STATUSES,
-  DecisionStatus,
-  deleteRecord,
-  formatDate,
-  ProjectDecision,
-  updateRecord,
-  VendorDocument,
-  vendorFileUrl,
-  VendorProfile,
-} from './vendorApi';
-import styles from './VendorPage.module.css';
-
-interface Props {
-  sectionId: string;
-  decisions: ProjectDecision[];
-  notes: NoteOption[];
-  documents: VendorDocument[];
-  onProfile: (profile: VendorProfile) => void;
-  onOpenNote: (id: string) => void;
-}
-
-const statusTone: Record<DecisionStatus, string> = {Active: 'good', Superseded: 'muted', Reversed: 'bad'};
+import {DecisionWindow, NoteOption} from './RecordForms';
+import {focusedOn} from './usePart';
+import type {ProfileStore} from './useProfile';
+import {createRecord, DECISION_STATUSES, DecisionStatus, ProjectDecision, updateRecord, VendorDocument, vendorFileUrl} from './vendorApi';
 
 export function docHref(doc?: VendorDocument) {
   if (!doc) return undefined;
   return doc.fileId ? vendorFileUrl(doc.fileId) : doc.url || undefined;
 }
 
-export default function DecisionsCard({sectionId, decisions, notes, documents, onProfile, onOpenNote}: Props) {
+interface Props {
+  decisions: ProjectDecision[];
+  documents: VendorDocument[];
+  /** Asked for from somewhere else: its details are open */
+  focusId?: string;
+  notes: NoteOption[];
+  onOpenNote: (id: string) => void;
+  sectionId: string;
+  store: ProfileStore;
+}
+
+const dateOf = (d: ProjectDecision) => d.decisionDate || d.createdAt;
+
+/** What was decided, when and why. */
+export default function DecisionsCard({decisions, documents, focusId, notes, onOpenNote, sectionId, store}: Props) {
   const [filter, setFilter] = useState<DecisionStatus | 'all'>('all');
-  const [editing, setEditing] = useState<string | 'new' | null>(null);
-  const [expanded, setExpanded] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-
-  const noteTitle = useMemo(() => new Map(notes.map(n => [n._id, n.title])), [notes]);
-  const docById = useMemo(() => new Map(documents.map(d => [String(d._id), d])), [documents]);
-
-  // Pinned first, then newest decision date
-  const shown = useMemo(
-    () =>
-      decisions
-        .filter(d => filter === 'all' || d.status === filter)
-        .sort((a, b) => {
-          if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
-          const ta = new Date(a.decisionDate || a.createdAt || 0).getTime();
-          const tb = new Date(b.decisionDate || b.createdAt || 0).getTime();
-          return tb - ta;
-        }),
-    [decisions, filter],
-  );
-  const counts = useMemo(() => {
-    const c: Record<string, number> = {};
-    decisions.forEach(d => (c[d.status] = (c[d.status] || 0) + 1));
-    return c;
-  }, [decisions]);
-
-  const run = async (op: () => Promise<VendorProfile | {profile: VendorProfile}>) => {
-    setSaving(true);
-    setError('');
-    try {
-      const result = await op();
-      onProfile('profile' in result ? result.profile : result);
-      setEditing(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save the decision.');
-    } finally {
-      setSaving(false);
-    }
-  };
+  const [form, setForm] = useState<Partial<ProjectDecision> | null>(null);
+  const [opened, setOpened] = useState<string | null>(() => focusedOn('decision', focusId));
+  const {menu, open} = useMenu();
+  // Pinned first, then the newest
+  const shown = decisions
+    .filter(d => filter === 'all' || d.status === filter)
+    .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || new Date(dateOf(b) || 0).getTime() - new Date(dateOf(a) || 0).getTime());
+  const pin = (d: ProjectDecision) => void store.inTurn(() => updateRecord(sectionId, 'decisions', d._id, {pinned: !d.pinned})).catch(notSaved);
+  const more = (d: ProjectDecision): MenuEntry[] => [
+    {Icon: Pencil, label: 'Edit', onSelect: () => setForm(d)},
+    {Icon: d.pinned ? PinOff : Pin, label: d.pinned ? 'Unpin' : 'Pin to the overview', onSelect: () => pin(d)},
+    {kind: 'separator'},
+    {danger: true, Icon: Trash2, label: 'Delete', onSelect: () => store.takeOut('decisions', d, 'Decision deleted')},
+  ];
 
   return (
-    <section aria-label="Decisions" className={`${styles.card} ${styles.wide}`} id="project-decisions">
-      <div className={styles.cardHead}>
-        <h2>
-          <Gavel size={17} />
-          Decisions
-          {decisions.length > 0 && <small>{counts.Active || 0} active</small>}
-        </h2>
-        <div className={styles.seg} role="group" aria-label="Filter decisions">
-          <button aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>
-            All {decisions.length}
-          </button>
-          {DECISION_STATUSES.map(s => (
-            <button aria-pressed={filter === s} key={s} onClick={() => setFilter(s)}>
-              {s} {counts[s] || 0}
-            </button>
-          ))}
-        </div>
-        <button className={`${styles.btn} ${styles.primary}`} onClick={() => setEditing('new')}>
-          <Plus size={14} /> New decision
+    <section aria-label="Decisions" className={styles.part}>
+      <div className={styles.bar}>
+        <Segments
+          className={styles.slide}
+          label="Show"
+          onChange={setFilter}
+          options={[{id: 'all' as const, label: 'All'}, ...DECISION_STATUSES.map(id => ({count: decisions.filter(d => d.status === id).length, id, label: id}))]}
+          value={filter}
+        />
+        <span className={styles.gap} />
+        <button aria-label="New decision" className={`${ui.btn} ${ui.primary}`} onClick={() => setForm({})} type="button">
+          <Plus />
+          <span>
+            New<span className={styles.wide}> decision</span>
+          </span>
         </button>
       </div>
-
-      {editing === 'new' && (
-        <DecisionForm
-          documents={documents}
-          initial={{}}
-          notes={notes}
-          onCancel={() => setEditing(null)}
-          onSubmit={values => run(() => createRecord(sectionId, 'decisions', values))}
-          saving={saving}
-          submitLabel="Save decision"
-        />
-      )}
-
-      {!shown.length && editing !== 'new' ? (
-        <div className={styles.empty}>
-          {decisions.length
-            ? 'No decisions with this status.'
-            : 'Record the important calls here so they don’t get buried in meeting notes.'}
-        </div>
+      {!shown.length ? (
+        <p className={styles.empty}>{decisions.length ? 'No decisions like this.' : 'Write the important calls down here, so they don’t get lost in meeting notes.'}</p>
       ) : (
-        <div className={styles.list}>
-          {shown.map(d =>
-            editing === d._id ? (
-              <DecisionForm
-                documents={documents}
-                initial={d}
-                key={d._id}
-                notes={notes}
-                onCancel={() => setEditing(null)}
-                onSubmit={values => run(() => updateRecord(sectionId, 'decisions', d._id, values))}
-                saving={saving}
-                submitLabel="Save changes"
-              />
-            ) : (
-              <div className={styles.recordRow} data-pinned={!!d.pinned} id={`decision-${d._id}`} key={d._id}>
-                <button
-                  aria-expanded={expanded === d._id}
-                  className={styles.recordMain}
-                  onClick={() => setExpanded(expanded === d._id ? null : d._id)}>
-                  <div className={styles.rowTitle}>
-                    <span>{d.title}</span>
-                    <span className={styles.chip} data-tone={statusTone[d.status]}>
-                      {d.status}
-                    </span>
-                  </div>
-                  <div className={styles.rowSub}>
-                    {d.decisionDate && <span>{formatDate(d.decisionDate)}</span>}
-                    {d.details && expanded !== d._id && <span className={styles.clamp1}>{d.details}</span>}
-                  </div>
-                </button>
-                <div className={styles.rowActions} data-keep={!!d.pinned}>
-                  <PinButton
-                    label={d.title}
-                    onToggle={() => run(() => updateRecord(sectionId, 'decisions', d._id, {pinned: !d.pinned}))}
-                    pinned={!!d.pinned}
-                  />
-                  <button aria-label={`Edit ${d.title}`} className={styles.iconBtn} onClick={() => setEditing(d._id)}>
-                    <Pencil size={14} />
+        <ul className={styles.items}>
+          {shown.map(d => {
+            const isOut = opened === d._id;
+            const document = documents.find(x => String(x._id) === d.documentId);
+            return (
+              <li className={styles.item} data-off={d.status !== 'Active'} id={`decision-${d._id}`} key={d._id} onContextMenu={e => open(e, more(d), `More for ${d.title}`)}>
+                <div className={styles.line}>
+                  <Gavel />
+                  <button aria-expanded={isOut} className={styles.title} onClick={() => setOpened(isOut ? null : d._id)} type="button">
+                    <strong>{d.title}</strong>
+                    {!isOut && d.details && <small>{d.details}</small>}
                   </button>
-                  <button
-                    aria-label={`Delete ${d.title}`}
-                    className={`${styles.iconBtn} ${styles.danger}`}
-                    onClick={() => confirm(`Delete the decision “${d.title}”?`) && run(() => deleteRecord(sectionId, 'decisions', d._id))}>
-                    <Trash2 size={14} />
-                  </button>
-                  <ChevronDown className={styles.expandIcon} data-open={expanded === d._id} size={15} />
+                  {d.pinned && <Pin aria-label="Pinned" className={`${styles.pin} ${styles.narrow}`} role="img" />}
+                  {d.status !== 'Active' && <Chip look={d.status === 'Reversed' ? 'bad' : 'plain'}>{d.status}</Chip>}
+                  <span className={styles.when}>{shortDate(dateOf(d))}</span>
+                  <div className={styles.tools}>
+                    <PinButton className={styles.wide} label={d.title} onToggle={() => pin(d)} pinned={!!d.pinned} />
+                    <button aria-haspopup="menu" aria-label={`More for ${d.title}`} className={ui.iconBtn} onClick={e => open(e, more(d), `More for ${d.title}`, 'end')} type="button">
+                      <MoreHorizontal />
+                    </button>
+                  </div>
                 </div>
-                {expanded === d._id && (
-                  <div className={styles.recordDetails}>
-                    {d.details && <p className={styles.prewrap}>{d.details}</p>}
+                {isOut && (
+                  <div className={styles.under}>
+                    {d.details && <p>{d.details}</p>}
                     {d.reason && (
-                      <p className={styles.prewrap}>
-                        <strong>Reason: </strong>
+                      <p>
+                        <b>Why: </b>
                         {d.reason}
                       </p>
                     )}
-                    <div className={styles.recordLinks}>
-                      {d.noteId && (
-                        <button className={styles.relChip} onClick={() => onOpenNote(d.noteId!)}>
-                          <NotebookPen size={12} /> {noteTitle.get(d.noteId) || 'Related note'}
-                        </button>
-                      )}
-                      {d.documentId && docById.get(d.documentId) && (
-                        <a className={styles.relChip} href={docHref(docById.get(d.documentId))} rel="noopener noreferrer" target="_blank">
-                          <FileText size={12} /> {docById.get(d.documentId)!.title}
-                        </a>
-                      )}
-                    </div>
-                    <p className={styles.muted}>
-                      Created {formatDate(d.createdAt)} · Last modified {formatDate(d.updatedAt)}
-                    </p>
+                    {(d.noteId || document) && (
+                      <div className={styles.links}>
+                        {d.noteId && (
+                          <button className={styles.related} onClick={() => onOpenNote(d.noteId as string)} type="button">
+                            <NotebookPen />
+                            <span>{notes.find(n => n._id === d.noteId)?.title || 'Related note'}</span>
+                          </button>
+                        )}
+                        {document && (
+                          <a className={styles.related} href={docHref(document)} rel="noopener noreferrer" target="_blank">
+                            <FileText />
+                            <span>{document.title}</span>
+                          </a>
+                        )}
+                      </div>
+                    )}
+                    <small>
+                      Added {shortDate(d.createdAt)} · changed {shortDate(d.updatedAt)}
+                    </small>
                   </div>
                 )}
-              </div>
-            ),
-          )}
-        </div>
+              </li>
+            );
+          })}
+        </ul>
       )}
-      {error && <p className={styles.error}>{error}</p>}
+      {menu}
+      {form && (
+        <DecisionWindow
+          documents={documents}
+          initial={form}
+          notes={notes}
+          onClose={() => setForm(null)}
+          onSave={values => store.inTurn(async () => (form._id ? updateRecord(sectionId, 'decisions', form._id, values) : (await createRecord(sectionId, 'decisions', values)).profile))}
+        />
+      )}
     </section>
   );
 }

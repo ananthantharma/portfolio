@@ -1,10 +1,12 @@
-export const dynamic = 'force-dynamic';
-import {getServerSession} from 'next-auth';
 import {NextResponse} from 'next/server';
+import {getServerSession} from 'next-auth';
 
 import {authOptions} from '@/lib/auth';
 import dbConnect from '@/lib/dbConnect';
+import {fileHeaders, fromDataUrl} from '@/lib/storedFile';
 import ToDo from '@/models/ToDo';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   const session = await getServerSession(authOptions);
@@ -46,9 +48,9 @@ export async function GET(request: Request) {
     }
 
     const attachment = todo.attachments[index];
-    const base64Data = attachment.data;
+    const file = fromDataUrl(attachment.data);
 
-    if (!base64Data) {
+    if (!file) {
       // If it's a Drive file or has no data, we can't serve it directly as binary
       if (attachment.webViewLink) {
         return NextResponse.redirect(attachment.webViewLink);
@@ -56,22 +58,7 @@ export async function GET(request: Request) {
       return NextResponse.json({error: 'No content available'}, {status: 404});
     }
 
-    // base64Data is "data:image/png;base64,....."
-    const matches = base64Data.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/);
-    if (!matches || matches.length !== 3) {
-      return NextResponse.json({error: 'Invalid data format'}, {status: 500});
-    }
-
-    const type = matches[1];
-    const buffer = Buffer.from(matches[2], 'base64');
-
-    return new NextResponse(buffer as unknown as BodyInit, {
-      headers: {
-        'Content-Type': type,
-        'Content-Disposition': `inline; filename="${attachment.name}"`,
-        'Content-Length': buffer.length.toString(),
-      },
-    });
+    return new NextResponse(file.data as unknown as BodyInit, {headers: {...fileHeaders(attachment.name, file.type), 'Content-Length': file.data.length.toString()}});
   } catch (error) {
     console.error('Error serving attachment:', error);
     return NextResponse.json({error: 'Internal Server Error'}, {status: 500});

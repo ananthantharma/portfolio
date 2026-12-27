@@ -1,5 +1,6 @@
 package org.ananthan.notes.invoices
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -168,6 +169,41 @@ class InvoicesViewModelTest {
         assertEquals("Corner Cafe", fields.vendorName); assertNull(thumb); assertNull(drive)
         assertTrue(files.starts.isEmpty())
         assertEquals("Invoice saved.", vm.state.value.message)
+    }
+
+    @Test fun startingAnotherLeavesNothingOfTheFirstBehind() = runTest(dispatcher) {
+        val vm = vm(); advanceUntilIdle()
+        remote.holdScan = CompletableDeferred(); files.holdPiece = CompletableDeferred()
+        vm.addPicture(photo, "image/jpeg", byteArrayOf(5), null); advanceUntilIdle()
+        assertTrue(vm.state.value.draft!!.reading)
+        vm.startManual()
+        vm.editDraft(InvoiceFields(vendorName = "Corner Cafe"))
+        advanceUntilIdle()
+        val d = vm.state.value.draft!!
+        assertEquals("Corner Cafe", d.fields.vendorName)
+        assertNull(d.readError); assertEquals(Upload.None, d.upload); assertNull(d.error)
+    }
+
+    @Test fun anInvoiceBegunWhileTheLastOneIsBeingSavedStays() = runTest(dispatcher) {
+        val vm = vm(); advanceUntilIdle()
+        val held = CompletableDeferred<Unit>()
+        remote.holdAdd = held
+        vm.startManual(); vm.editDraft(InvoiceFields(vendorName = "First", amount = "5"))
+        vm.saveDraft(); advanceUntilIdle()
+        vm.startManual(); vm.editDraft(InvoiceFields(vendorName = "Second"))
+        held.complete(Unit); advanceUntilIdle()
+        assertEquals("First", remote.added.single().first.vendorName)
+        assertEquals("First", vm.state.value.items.first().vendorName)
+        assertEquals("Second", vm.state.value.draft?.fields?.vendorName)
+        assertFalse(vm.state.value.draft!!.saving)
+    }
+
+    @Test fun amountsStandInTheFormAsMoneyWithoutFloatingRests() {
+        fun form(amount: Double?, tax: Double?) = InvoiceDto("x", amount = amount, tax = tax).fields().let { it.amount to it.tax }
+        assertEquals("48.60" to "6.32", form(48.6, 48.6 * 0.13)) // 6.3180000000000005
+        assertEquals("1200" to "0", form(1200.0, 0.0))
+        assertEquals("" to "", form(null, null))
+        assertEquals("0.10" to "1234567.89", form(0.1, 1234567.89))
     }
 
     @Test fun editingAndDeletingUpdateTheList() = runTest(dispatcher) {

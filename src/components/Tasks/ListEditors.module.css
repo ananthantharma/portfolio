@@ -1,0 +1,273 @@
+/* The lists you can edit: categories, your groups, the people you hand work to */
+.editor {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.list {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 6px 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+.list > li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 40px;
+  padding: 3px 4px 3px 10px;
+  border-radius: 8px;
+}
+.list > li:not(.edit):hover {
+  background: var(--n-hover);
+}
+.list > li > span:not(.decide) {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  min-width: 0;
+  margin-left: 10px;
+}
+.list b {
+  overflow: hidden;
+  color: var(--n-ink);
+  font-weight: 550;
+  text-overflow: ellipsis;
+}
+.list small {
+  overflow: hidden;
+  color: var(--n-faint);
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+.dot {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.tag {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: #98650f;
+}
+.list button[data-danger='true']:hover:not(:disabled) {
+  background: var(--n-danger-soft);
+  color: var(--n-danger);
+}
+
+/* A row that is being changed */
+.list > .edit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 4px 0;
+  padding: 10px;
+  background: var(--n-panel);
+  box-shadow: inset 0 0 0 1px var(--n-line);
+}
+.edit > p {
+  flex: 1 0 100%;
+}
+.edit > input {
+  flex: 1 1 200px;
+}
+.edit > select {
+  flex: 1 1 160px;
+  width: auto;
+}
+.decide {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+  padding: 3px;
+}
+.swatches button {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  transition: scale 0.14s var(--n-ease);
+}
+.swatches button::after {
+  position: absolute;
+  inset: -4px;
+  content: '';
+}
+.swatches button:hover {
+  scale: 1.14;
+}
+.swatches button[aria-checked='true'] {
+  box-shadow:
+    0 0 0 2px var(--n-surface),
+    0 0 0 3.5px var(--ring);
+}
+.swatches button:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: 4px;
+}
+
+/* Adding one */
+.add {
+  display: grid;
+  flex-shrink: 0;
+  gap: 10px;
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--n-line);
+  background: var(--n-panel);
+}
+.add > div:first-child {
+  display: flex;
+  gap: 6px;
+}
+.add input {
+  flex: 1;
+  min-width: 0;
+}
+.add button[type='submit'] {
+  height: 32px;
+}
+.empty {
+  padding: 26px 24px;
+  color: var(--n-muted);
+  text-align: center;
+  text-wrap: balance;
+}
+.problem {
+  margin: 0 16px 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--n-danger-soft);
+  color: var(--n-danger);
+}
+.bones {
+  display: grid;
+  gap: 16px;
+  padding: 18px 22px;
+}
+.bones i {
+  width: 60%;
+  height: 11px;
+  border-radius: 6px;
+  background: var(--n-hover);
+}
+.bones i:nth-child(2) {
+  width: 44%;
+}
+
+/* ── People ───────────────────────────────────────────────────────────────── */
+.face {
+  display: grid;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #cfe0d3;
+  color: var(--n-active-ink);
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 650;
+  place-items: center;
+}
+.badge {
+  flex-shrink: 0;
+  margin-right: 4px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--n-accent-soft);
+  color: var(--n-accent);
+  font-size: 12px;
+  font-style: normal;
+}
+.fields {
+  display: grid;
+  flex: 1 0 100%;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 6px;
+}
+.edit > small {
+  flex: 1 1 200px;
+  align-self: center;
+}
+.add > .people {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+}
+.more {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  margin: 0 10px 8px;
+}
+.isHidden .face {
+  background: var(--n-hover);
+  color: var(--n-muted);
+}
+.isHidden b {
+  color: var(--n-muted);
+}
+
+@media (max-width: 600px) {
+  .editor {
+    flex: 1;
+  }
+  .list {
+    flex: 1;
+  }
+}
+@media (pointer: coarse) {
+  .list > li {
+    min-height: 52px;
+  }
+  .list li > button {
+    width: 38px;
+    height: 44px;
+  }
+  .list b {
+    font-size: 15px;
+  }
+  .list small {
+    font-size: 13px;
+  }
+  .swatches {
+    gap: 14px;
+  }
+  .swatches button {
+    width: 26px;
+    height: 26px;
+  }
+  .swatches button::after {
+    inset: -7px;
+  }
+  .editor input,
+  .editor select {
+    height: 42px;
+    font-size: 16px;
+  }
+  .add button[type='submit'],
+  .decide button {
+    height: 42px;
+    padding: 0 14px;
+    font-size: 14.5px;
+  }
+  .add {
+    padding-bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .swatches button {
+    transition: none;
+  }
+}

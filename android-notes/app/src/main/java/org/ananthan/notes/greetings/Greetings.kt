@@ -28,7 +28,7 @@ data class GreetingPerson(
     val removed: Boolean = false,
     /** Ids of the holidays that apply. */
     val holidays: List<String> = emptyList(),
-) {
+) : java.io.Serializable {
     val shownName get() = nickname.ifBlank { name }
 }
 
@@ -41,7 +41,7 @@ data class GreetingHoliday(
     val repeats: Boolean = false,
     /** Sets the tone; each person gets their own wording. */
     val sample: String = "",
-)
+) : java.io.Serializable
 
 @Serializable
 data class SentGreeting(

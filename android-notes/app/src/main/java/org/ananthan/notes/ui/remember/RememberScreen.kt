@@ -2,74 +2,51 @@ package org.ananthan.notes.ui.remember
 
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.TaskAlt
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -77,25 +54,43 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.ananthan.notes.api.RememberFileDto
 import org.ananthan.notes.remember.ParkedItem
 import org.ananthan.notes.remember.remoteFiles
-import java.io.File
+import org.ananthan.notes.ui.common.BigPicture
+import org.ananthan.notes.ui.common.Composer
+import org.ananthan.notes.ui.common.EmptyState
+import org.ananthan.notes.ui.common.Field
+import org.ananthan.notes.ui.common.Frame
+import org.ananthan.notes.ui.common.FrameTop
+import org.ananthan.notes.ui.common.LineButton
+import org.ananthan.notes.ui.common.ListRow
+import org.ananthan.notes.ui.common.MainButton
+import org.ananthan.notes.ui.common.Say
+import org.ananthan.notes.ui.common.Sheet
+import org.ananthan.notes.ui.common.SwipeAct
+import org.ananthan.notes.ui.common.Swipeable
+import org.ananthan.notes.ui.common.TopTool
+import org.ananthan.notes.ui.common.framed
+import org.ananthan.notes.ui.common.smallPicture
+import org.ananthan.notes.ui.files.FileRow
+import org.ananthan.notes.ui.files.fileIcon
+import org.ananthan.notes.ui.tasks.SearchTop
 
 class RememberActions(
     val onAddNote: (String) -> Unit = {},
@@ -111,16 +106,19 @@ class RememberActions(
     val onOpenFile: (ParkedItem, RememberFileDto) -> Unit = { _, _ -> },
 )
 
-/** Remember: park a photo, a picture or a note in a tap or two; swipe right to make a task, left to delete. */
+/** Remember: park a note, a photo or a picture in a tap or two; swipe right to make a task, left to delete. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RememberScreen(ui: RememberUi, a: RememberActions, startOpen: Boolean = false, taskSheet: @Composable () -> Unit = {}) {
+fun RememberScreen(ui: RememberUi, a: RememberActions, startText: String = "", taskSheet: @Composable () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    var open by rememberSaveable { mutableStateOf(startOpen) }
-    var writing by rememberSaveable { mutableStateOf(false) }
-    var showing by remember { mutableStateOf<String?>(null) }
+    val field = remember { FocusRequester() }
+    val list = rememberLazyListState()
+    var text by rememberSaveable { mutableStateOf(startText) }
+    var showing by rememberSaveable { mutableStateOf<String?>(null) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
     var refreshing by remember { mutableStateOf(false) }
 
     // Camera: straight to the camera app; the photo is parked the moment it's taken
@@ -146,147 +144,92 @@ fun RememberScreen(ui: RememberUi, a: RememberActions, startOpen: Boolean = fals
         val r = snackbar.showSnackbar("Deleted", actionLabel = "Undo", duration = SnackbarDuration.Short)
         if (r == SnackbarResult.ActionPerformed) a.onUndo() else a.onUndoShown()
     }
-    LaunchedEffect(ui.notice) {
-        ui.notice?.let { snackbar.showSnackbar(it); a.onNoticeShown() }
-    }
+    LaunchedEffect(ui.notice) { ui.notice?.let { snackbar.showSnackbar(it); a.onNoticeShown() } }
+    // What you just parked comes in at the top: show it
+    val newest = ui.items.firstOrNull()?.id
+    var seen by remember { mutableStateOf(newest) }
+    LaunchedEffect(newest) { if (newest != seen) { seen = newest; list.animateScrollToItem(0) } }
+    val park = { if (text.isNotBlank()) { a.onAddNote(text); text = "" } }
+    val shown = remember(ui.items, query) { ui.items.filter { it.matches(query) } }
+    BackHandler(searching) { searching = false; query = "" }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(snackbar) },
-        floatingActionButton = {
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                AnimatedVisibility(open, enter = fadeIn() + scaleIn(initialScale = 0.8f), exit = fadeOut() + scaleOut(targetScale = 0.8f)) {
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        QuickAdd("Camera", Icons.Outlined.PhotoCamera) { open = false; takePhoto() }
-                        QuickAdd("Picture", Icons.Outlined.Image) {
-                            open = false; gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        }
-                        QuickAdd("Note", Icons.Outlined.EditNote) { open = false; writing = true }
-                    }
+    Frame(
+        top = {
+            if (searching) SearchTop(query, { query = it }, "Search what you parked") { searching = false; query = "" }
+            else FrameTop("Remember", line = AnnotatedString(if (ui.items.isEmpty()) "Park it, sort it later" else "${ui.items.size} waiting · swipe for a task or to delete")) {
+                if (ui.items.isNotEmpty()) TopTool(Icons.Outlined.Search, "Search", { searching = true })
+            }
+        },
+        foot = {
+            Composer(text, { text = it }, "Something to remember", onSend = park, field = Modifier.focusRequester(field), lines = 6,
+                lead = { IconButton({ runCatching { field.requestFocus() } }, Modifier.size(44.dp)) { Icon(Icons.Outlined.Add, "Write a note", Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) } }) {
+                IconButton({ gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.size(44.dp)) {
+                    Icon(Icons.Outlined.Image, "Park a picture", Modifier.size(21.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                val turn by animateFloatAsState(if (open) 45f else 0f, label = "plus")
-                FloatingActionButton(onClick = { open = !open }, containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary, shape = CircleShape) {
-                    Icon(Icons.Outlined.Add, if (open) "Close" else "Park something", Modifier.rotate(turn))
+                IconButton({ takePhoto() }, Modifier.size(44.dp)) {
+                    Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.PhotoCamera, "Take a photo", Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                    }
                 }
             }
         },
-    ) { pad ->
-        PullToRefreshBox(refreshing, onRefresh = { refreshing = true; a.onRefresh(); scope.launch { kotlinx.coroutines.delay(900); refreshing = false } },
-            modifier = Modifier.padding(pad).fillMaxSize()) {
-            LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxSize()) {
-                item(key = "header") { Header(ui.items.size) }
-                if (ui.items.isEmpty()) item(key = "empty") { Empty() }
-                items(ui.items, key = { it.id }) { item ->
-                    SwipeRow(item, a, onOpen = { showing = item.id }, modifier = Modifier.animateItem())
-                }
+        snackbar = snackbar,
+    ) { bottom ->
+        PullToRefreshBox(refreshing, onRefresh = { refreshing = true; a.onRefresh(); scope.launch { delay(900); refreshing = false } }) {
+            LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(top = 8.dp, bottom = bottom + 12.dp)) {
+                if (ui.items.isEmpty()) item(key = "empty") { EmptyState(Icons.Outlined.PushPin, "All clear", "Type a note below or take a photo. You can also share to Remember from any app.") }
+                else if (shown.isEmpty()) item(key = "none") { EmptyState(Icons.Outlined.SearchOff, "Nothing found", "Nothing you parked matches “${query.trim()}”.") }
+                items(shown, key = { it.id }) { item -> ParkedRow(item, a, onOpen = { showing = item.id }, Modifier.animateItem()) }
             }
         }
-        if (open) Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) { open = false })
     }
 
-    if (writing) NoteSheet(onSave = { a.onAddNote(it); writing = false }, onDismiss = { writing = false })
     ui.items.firstOrNull { it.id == showing }?.let { item ->
-        DetailSheet(item, a, onMakeTask = { showing = null; a.onMakeTask(item) }, onDelete = { showing = null; a.onDelete(item.id) },
-            onDismiss = { showing = null })
+        DetailSheet(item, a, onMakeTask = { showing = null; a.onMakeTask(item) }, onDelete = { showing = null; a.onDelete(item.id) }, onDismiss = { showing = null })
     }
     taskSheet()
 }
 
+/** Whether a search finds it: by its words or by the names of its files. */
+internal fun ParkedItem.matches(query: String): Boolean {
+    val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (words.isEmpty()) return true
+    val all = (text + " " + remoteFiles().joinToString(" ") { it.name }).lowercase()
+    return words.all { it in all }
+}
+
+private fun ParkedItem.hasPicture() = imagePath != null || remoteFiles().any { it.isPicture }
+
+/** What to call it when there are no words on it. */
+private fun ParkedItem.label(): String = text.trim().ifEmpty { if (hasPicture()) "Photo" else remoteFiles().firstOrNull()?.name ?: "Note" }
+
 @Composable
-private fun Header(count: Int) {
-    Column(Modifier.statusBarsPadding().padding(top = 12.dp, bottom = 6.dp)) {
-        Text("PARK IT, SORT IT LATER", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-        Text("Remember", style = MaterialTheme.typography.headlineSmall)
-        Text(if (count == 0) "Nothing waiting" else "$count waiting · swipe right for a task, left to delete",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun ParkedRow(item: ParkedItem, a: RememberActions, onOpen: () -> Unit, modifier: Modifier) {
+    val c = MaterialTheme.colorScheme
+    val files = item.remoteFiles().count { !it.isPicture }
+    Swipeable(
+        right = SwipeAct("Make task", Icons.Outlined.TaskAlt, c.primary, c.onPrimary, stays = true) { a.onMakeTask(item) }, // leaves once the task is saved
+        left = SwipeAct("Delete", Icons.Outlined.DeleteOutline, c.errorContainer, c.onErrorContainer) { a.onDelete(item.id) },
+        modifier = modifier,
+    ) {
+        ListRow(item.label(), lines = 2, height = 56.dp, onClick = onOpen, lead = { Thumb(item, a) },
+            line = listOfNotNull(ago(item.createdAt), if (files > 0) "$files file${if (files > 1) "s" else ""}" else null, if (item.serverId == null) "not synced yet" else null).joinToString(" · "))
     }
 }
 
+/** The item's picture, or a mark for a note or a file. */
 @Composable
-private fun Empty() {
-    Column(Modifier.fillMaxWidth().padding(top = 80.dp, start = 24.dp, end = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("All clear", style = MaterialTheme.typography.titleMedium)
-        Text("Tap + to park a photo, a picture or a note. You can also share to Remember from any app.",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
-    }
-}
-
-@Composable
-private fun QuickAdd(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, shadowElevation = 2.dp) {
-            Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
-        }
-        Spacer(Modifier.width(10.dp))
-        SmallFloatingActionButton(onClick = onClick, containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(48.dp)) { Icon(icon, label) }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SwipeRow(item: ParkedItem, a: RememberActions, onOpen: () -> Unit, modifier: Modifier = Modifier) {
-    val state = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
-        when (v) {
-            SwipeToDismissBoxValue.EndToStart -> { a.onDelete(item.id); true }
-            SwipeToDismissBoxValue.StartToEnd -> { a.onMakeTask(item); false } // springs back; leaves once the task is saved
-            else -> false
-        }
-    }, positionalThreshold = { it * 0.35f })
-    SwipeToDismissBox(state, modifier = modifier, backgroundContent = {
-        val toTask = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
-        val color = if (toTask) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.errorContainer
-        Row(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(color).padding(horizontal = 20.dp),
-            horizontalArrangement = if (toTask) Arrangement.Start else Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            if (toTask) {
-                Icon(Icons.Outlined.TaskAlt, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                Text("  Make task", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
-            } else {
-                Text("Delete  ", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onErrorContainer)
-                Icon(Icons.Outlined.DeleteOutline, null, tint = MaterialTheme.colorScheme.onErrorContainer)
-            }
-        }
-    }) {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
-            .clickable(onClick = onOpen).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Thumb(item, a, 52)
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(item.text.ifBlank { if (item.imagePath != null || item.remoteFiles().any { it.isPicture }) "Photo" else item.remoteFiles().firstOrNull()?.name ?: "Note" },
-                    style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val files = item.remoteFiles().count { !it.isPicture }
-                Text(listOfNotNull(ago(item.createdAt), if (files > 0) "$files file${if (files > 1) "s" else ""}" else null,
-                    if (item.serverId == null) "not synced yet" else null).joinToString(" · "),
-                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
-            }
-        }
-    }
-}
-
-/** The item's picture, or a note mark. */
-@Composable
-private fun Thumb(item: ParkedItem, a: RememberActions, sizeDp: Int) {
-    val hasPicture = item.imagePath != null || item.remoteFiles().any { it.isPicture }
-    val bmp = if (hasPicture) loadPicture(item, a, sizeDp * 3) else null
-    Box(Modifier.size(sizeDp.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)),
-        contentAlignment = Alignment.Center) {
+private fun Thumb(item: ParkedItem, a: RememberActions) {
+    val c = MaterialTheme.colorScheme
+    val bmp = smallPicture(if (item.hasPicture()) "parked ${item.id} ${item.imagePath}" else null) { readPicture(item, a, 132) }
+    Box(Modifier.size(40.dp).then(if (bmp != null) Modifier.framed(11.dp) else Modifier.clip(RoundedCornerShape(11.dp))).background(c.surfaceVariant), contentAlignment = Alignment.Center) {
         if (bmp != null) Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else Icon(if (hasPicture) Icons.Outlined.Image else if (item.remoteFiles().isNotEmpty()) Icons.Outlined.AttachFile else Icons.Outlined.EditNote, null,
-            tint = MaterialTheme.colorScheme.onSecondaryContainer)
+        else Icon(if (item.hasPicture()) Icons.Outlined.Image else if (item.remoteFiles().isNotEmpty()) Icons.Outlined.AttachFile else Icons.AutoMirrored.Outlined.Notes, null, Modifier.size(20.dp), tint = c.primary)
     }
 }
 
-@Composable
-private fun loadPicture(item: ParkedItem, a: RememberActions, maxPx: Int): ImageBitmap? {
-    var bmp by remember(item.id, item.imagePath) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(item.id, item.imagePath) {
-        val path = a.picture(item) ?: return@LaunchedEffect
-        bmp = withContext(Dispatchers.IO) { decodeSampled(path, maxPx)?.asImageBitmap() }
-    }
-    return bmp
-}
+private suspend fun readPicture(item: ParkedItem, a: RememberActions, maxPx: Int): ImageBitmap? =
+    a.picture(item)?.let { path -> withContext(Dispatchers.IO) { decodeSampled(path, maxPx)?.asImageBitmap() } }
 
 private fun decodeSampled(path: String, maxPx: Int): android.graphics.Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -313,62 +256,27 @@ internal fun ago(at: Long, now: Long = System.currentTimeMillis()): String {
     }
 }
 
-/** A note in one step: the keyboard is up, Done parks it. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun NoteSheet(onSave: (String) -> Unit, onDismiss: () -> Unit) {
-    var text by rememberSaveable { mutableStateOf("") }
-    val focus = remember { FocusRequester() }
-    ModalBottomSheet(onDismissRequest = { if (text.isNotBlank()) onSave(text) else onDismiss() },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 16.dp).imePadding()) {
-            OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().heightIn(min = 96.dp).focusRequester(focus),
-                placeholder = { Text("What do you want to remember?") },
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { if (text.isNotBlank()) onSave(text) }))
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.End) {
-                Button(onClick = { onSave(text) }, enabled = text.isNotBlank()) { Text("Park it") }
-            }
-        }
-    }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-}
-
 /** One item: the picture full width, the words (edit in place), the website's files, and what to do with it. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DetailSheet(item: ParkedItem, a: RememberActions, onMakeTask: () -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
-    var text by remember(item.id) { mutableStateOf(item.text) }
+    var text by rememberSaveable(item.id) { mutableStateOf(item.text) }
     val save = { if (text.trim() != item.text) a.onEdit(item.id, text) }
-    ModalBottomSheet(onDismissRequest = { save(); onDismiss() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp).imePadding()
-            .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            val hasPicture = item.imagePath != null || item.remoteFiles().any { it.isPicture }
-            if (hasPicture) loadPicture(item, a, 1600)?.let { bmp ->
-                Image(bmp, "Picture", Modifier.fillMaxWidth().heightIn(max = 420.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Fit)
-            }
-            OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().heightIn(min = 72.dp), placeholder = { Text("Add words") },
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
-            val files = item.remoteFiles().filter { !it.isPicture || !hasPicture || it != item.remoteFiles().first { f -> f.isPicture } }
-            files.forEach { f ->
-                Surface(onClick = { a.onOpenFile(item, f) }, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
-                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.AttachFile, null, tint = MaterialTheme.colorScheme.primary)
-                        Text(f.name, Modifier.weight(1f).padding(start = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-            Text(ago(item.createdAt) + if (item.serverId == null) " · not synced yet" else " · on the website too",
-                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = { save(); onMakeTask() }, Modifier.weight(1f)) {
-                    Icon(Icons.Outlined.TaskAlt, null, Modifier.size(18.dp)); Text("  Make task")
-                }
-                OutlinedButton(onClick = onDelete, Modifier.weight(1f)) {
-                    Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(18.dp)); Text("  Delete")
-                }
-            }
-        }
+    Sheet({ save(); onDismiss() }) { DetailBody(item, a, text, { text = it }, { save(); onMakeTask() }, onDelete) }
+}
+
+@Composable
+internal fun ColumnScope.DetailBody(item: ParkedItem, a: RememberActions, text: String, onText: (String) -> Unit, onMakeTask: () -> Unit, onDelete: () -> Unit) {
+    val large by produceState<ImageBitmap?>(null, item.id, item.imagePath) { value = if (item.hasPicture()) readPicture(item, a, 1600) else null }
+    large?.let { bmp ->
+        BigPicture(bmp, tallest = 420.dp)
+    }
+    Field(text, onText, Modifier.fillMaxWidth(), placeholder = { Text("Add words") }, minLines = if (item.hasPicture()) 1 else 3, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
+    val first = item.remoteFiles().firstOrNull { it.isPicture }
+    item.remoteFiles().filter { it != first }.forEach { f -> FileRow(fileIcon(f.mime, f.name), f.name, "", onClick = { a.onOpenFile(item, f) }) }
+    Text(ago(item.createdAt).replaceFirstChar { it.uppercase() } + if (item.serverId == null) " · not synced yet" else " · on the website too",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp, bottom = 14.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        LineButton(onDelete, danger = true) { Say("Delete", Icons.Outlined.DeleteOutline) }
+        MainButton(onMakeTask, Modifier.weight(1f)) { Say("Make a task", Icons.Outlined.TaskAlt) }
     }
 }

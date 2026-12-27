@@ -1,0 +1,348 @@
+/* A task's page: name and facts, a page to write on, the details at the side */
+.page {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--n-surface);
+  color: var(--n-text);
+  font-size: 13px;
+  line-height: 1.45;
+  container: taskpage / inline-size;
+}
+
+/* ── Heading ──────────────────────────────────────────────────────────────── */
+.head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 10px 10px 14px;
+  border-bottom: 1px solid var(--n-line);
+}
+.back {
+  max-width: 200px;
+  margin: 1px 6px 0 -4px;
+  color: var(--n-muted);
+}
+.back span {
+  overflow: hidden;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+}
+.name {
+  display: flex;
+  flex: 1;
+  gap: 10px;
+  min-width: 0;
+}
+.name > span {
+  display: grid;
+  height: 32px;
+  place-items: center;
+}
+.name > div {
+  flex: 1;
+  min-width: 0;
+}
+.title {
+  display: block;
+  width: 100%;
+  margin-left: -6px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--n-ink);
+  font-size: 18px;
+  font-weight: 640;
+  letter-spacing: -0.016em;
+  line-height: 26px;
+  outline: none;
+  transition: background-color 0.14s var(--n-ease);
+}
+.title[data-done='true'] {
+  color: var(--n-faint);
+  text-decoration: line-through;
+  text-decoration-color: #a9b6ad;
+}
+.title:hover {
+  background: var(--n-panel);
+}
+.title:focus {
+  background: var(--n-surface);
+  box-shadow:
+    inset 0 0 0 1px var(--n-accent),
+    0 0 0 3px rgba(44, 95, 67, 0.14);
+}
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+.fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 220px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 7px;
+  background: var(--n-hover);
+  color: var(--n-text);
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: background-color 0.14s var(--n-ease);
+}
+.fact:hover {
+  background: var(--n-press);
+  color: var(--n-ink);
+}
+.fact:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: 1px;
+}
+.fact svg {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  color: var(--n-faint);
+}
+.fact span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fact[data-tone='late'] {
+  background: var(--n-danger-soft);
+  color: var(--n-danger);
+}
+.fact[data-tone='today'] {
+  background: var(--n-warn-soft);
+  color: var(--n-warn);
+}
+.fact[data-tone='late'] svg,
+.fact[data-tone='today'] svg {
+  color: inherit;
+}
+.fact[data-tone='High'] svg {
+  color: #cf3a2c;
+}
+.fact[data-tone='Medium'] svg {
+  color: #c27c0e;
+}
+.fact[data-tone='Low'] svg {
+  color: #3f78c8;
+}
+.tools {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  margin-top: 1px;
+}
+.tools > span {
+  margin-right: 6px;
+}
+
+/* ── Page and details ─────────────────────────────────────────────────────── */
+.body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.paper {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.editor {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.notice {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 12px 0;
+  padding: 8px 8px 8px 12px;
+  border-radius: 10px;
+  background: var(--n-danger-soft);
+  color: var(--n-danger);
+}
+.notice svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+.notice p {
+  flex: 1;
+  min-width: 0;
+}
+.problem {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  color: var(--n-muted);
+  text-align: center;
+}
+.details {
+  --form-bg: var(--n-panel);
+  position: relative;
+  flex-shrink: 0;
+  width: min(var(--details, 420px), 64%);
+  border-left: 1px solid var(--n-line);
+  background: var(--n-panel);
+}
+.form {
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.made .form {
+  padding-top: 12px;
+}
+
+/* Not enough room for both: the details come over the page */
+@container taskpage (max-width: 859px) {
+  .details {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: calc(var(--z-sticky) + 2);
+    width: min(var(--details, 420px), 100%);
+    box-shadow: var(--n-shadow-dialog);
+    animation: details 0.2s var(--n-ease);
+  }
+}
+@keyframes details {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+}
+@container taskpage (max-width: 619px) {
+  .head {
+    flex-wrap: wrap;
+    padding: 6px 6px 10px 8px;
+  }
+  .back {
+    justify-content: flex-start;
+    max-width: none;
+    margin: 0 auto 0 0;
+    padding: 0 8px;
+  }
+  .name {
+    flex: 1 0 100%;
+    order: 1;
+    padding: 0 6px;
+  }
+  .tools {
+    margin: 0 0 0 auto;
+  }
+  .details {
+    width: 100%;
+    border-left: 0;
+  }
+  .details > [role='separator'] {
+    display: none;
+  }
+}
+
+/* ── New task ─────────────────────────────────────────────────────────────── */
+.sides {
+  display: none;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--n-hover);
+}
+.sides button {
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 7px;
+  color: var(--n-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.sides button[aria-checked='true'] {
+  background: var(--n-surface);
+  box-shadow: 0 1px 2px rgba(20, 38, 27, 0.12);
+  color: var(--n-ink);
+}
+@media (max-width: 760px) {
+  .hint {
+    display: none;
+  }
+  .sides {
+    display: flex;
+  }
+  .made .details {
+    width: 100%;
+    border-left: 0;
+  }
+  .made[data-side='details'] .paper,
+  .made[data-side='page'] .details {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .back,
+  .tools button {
+    min-width: 40px;
+    height: 40px;
+  }
+  /* One line to swipe along; each fact can be hit above and below its edges */
+  .facts {
+    flex-wrap: nowrap;
+    margin: -3px -12px -8px;
+    padding: 7px 12px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .facts > * {
+    flex-shrink: 0;
+  }
+  .fact {
+    position: relative;
+    height: 28px;
+    padding: 0 10px;
+    font-size: 13.5px;
+  }
+  .fact::after {
+    position: absolute;
+    inset: -7px -2px;
+    content: '';
+  }
+  .name > span {
+    height: 34px;
+  }
+  .title {
+    padding: 4px 6px;
+    font-size: 19px;
+  }
+  .sides button {
+    height: 36px;
+    font-size: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .details {
+    animation: none;
+  }
+}
