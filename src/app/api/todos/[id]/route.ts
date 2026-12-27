@@ -138,8 +138,10 @@ export async function PUT(req: Request, {params}: {params: {id: string}}) {
       if (data.isCompleted && !wasDone) data.completedAt = new Date();
       if (!data.isCompleted) data.completedAt = null;
     }
-    const updatedToDo = await ToDo.findOneAndUpdate({_id: id, userEmail: session.user.email}, {$set: data}, {new: true, runValidators: true})
-      // Embedded files from older uploads can be megabytes: never send them back on an edit
+    await ToDo.updateOne({_id: id, userEmail: session.user.email}, {$set: data}, {runValidators: true});
+    // Read separately: the live database (Oracle's MongoDB API) refuses an update whose answer leaves out something inside a list.
+    // Embedded files from older uploads can be megabytes: never send them back on an edit
+    const updatedToDo = await ToDo.findOne({_id: id, userEmail: session.user.email})
       .select('-attachments.data')
       .populate(ownNote(session.user.email))
       .populate(VENDOR_POPULATE(session.user.email));
