@@ -1,55 +1,57 @@
 'use client';
 
-import React, {useState, useEffect, useCallback} from 'react';
-import axios from 'axios';
-import {useSession} from 'next-auth/react';
-import {LayoutDashboard, FileText, Users, CalendarDays, Paperclip, CheckSquare, Bot, Sparkles} from 'lucide-react';
-
 import {
+  BookmarkIcon,
+  BriefcaseIcon,
   ChatBubbleLeftRightIcon,
   ClipboardDocumentListIcon,
+  Cog6ToothIcon,
+  DocumentPlusIcon,
   ExclamationTriangleIcon,
   FlagIcon,
   MagnifyingGlassIcon,
   PencilSquareIcon,
   PhotoIcon,
-  UsersIcon,
-  Cog6ToothIcon,
+  PlusCircleIcon,
   SparklesIcon,
   TableCellsIcon,
-  DocumentPlusIcon,
-  PlusCircleIcon,
-  BookmarkIcon,
-  BriefcaseIcon,
+  UsersIcon,
 } from '@heroicons/react/24/outline';
+import axios from 'axios';
+import {Bot, CalendarDays, CheckSquare, FileText, LayoutDashboard, Paperclip, Sparkles,Users} from 'lucide-react';
+import dynamic from 'next/dynamic';
+import {useSession} from 'next-auth/react';
+import React, {useCallback,useEffect, useState} from 'react';
 
-import OrgDashboard from './OrgDashboard';
-import OrgNotesView from './OrgNotesView';
-import OrgContactsView from './OrgContactsView';
-import OrgCalendarView from './OrgCalendarView';
-import OrgFilesView from './OrgFilesView';
-import OrgTasksView from './OrgTasksView';
-import OrgAISidebar from './OrgAISidebar';
-
+import {BadgeSettingsProvider} from '../Notes/BadgeSettingsContext';
 // Reusing modlas from Notes
 import UserProfileMenu from '../UserProfileMenu';
-import {BadgeSettingsProvider} from '../Notes/BadgeSettingsContext';
-import {BadgeSettingsModal} from '../Notes/BadgeSettingsModal';
-import CommandPalette from '../Notes/CommandPalette';
-import ContactListModal from '../Notes/ContactListModal';
-import BookmarkListModal from '../Notes/BookmarkListModal';
-import SourcingEventModal from '../Notes/SourcingEventModal';
-import SourcingListModal from '../Notes/SourcingListModal';
-import ExecutiveModal from '../Notes/ExecutiveModal';
-import SimpleRewriteModal from '../Notes/SimpleRewriteModal';
-import SimpleRewriteOpenAIModal from '../Notes/SimpleRewriteOpenAIModal';
-import StandaloneRewriteModal from '../StandaloneRewriteModal';
-import ImageExtractionModal from '../Notes/ImageExtractionModal';
-import AssessmentModal from '../Notes/AssessmentModal';
-import UnifiedAIChatModal from '../Notes/UnifiedAIChatModal';
-import {TableAppModal} from '../Notes/HighPerformanceTable/TableAppModal';
-import FlaggedItemsModal from '../Notes/FlaggedItemsModal';
-import ToDoListModal from '../Notes/ToDoListModal'; // Or we can use OrgTasksView instead, but for modal we need this or just use OrgTasksView.
+import OrgTasksView from './OrgTasksView';
+
+// Tasks opens first; the other tabs, the AI panel and the windows load separately (they pull in
+// the note editor and the Word and spreadsheet readers)
+const SourcingEventModal = dynamic(() => import('../Notes/SourcingEventModal'), {ssr: false});
+const SourcingListModal = dynamic(() => import('../Notes/SourcingListModal'), {ssr: false});
+const ExecutiveModal = dynamic(() => import('../Notes/ExecutiveModal'), {ssr: false});
+const SimpleRewriteModal = dynamic(() => import('../Notes/SimpleRewriteModal'), {ssr: false});
+const SimpleRewriteOpenAIModal = dynamic(() => import('../Notes/SimpleRewriteOpenAIModal'), {ssr: false});
+const StandaloneRewriteModal = dynamic(() => import('../StandaloneRewriteModal'), {ssr: false});
+const ImageExtractionModal = dynamic(() => import('../Notes/ImageExtractionModal'), {ssr: false});
+const AssessmentModal = dynamic(() => import('../Notes/AssessmentModal'), {ssr: false});
+const UnifiedAIChatModal = dynamic(() => import('../Notes/UnifiedAIChatModal'), {ssr: false});
+const TableAppModal = dynamic(() => import('../Notes/HighPerformanceTable/TableAppModal').then(m => m.TableAppModal), {ssr: false});
+const FlaggedItemsModal = dynamic(() => import('../Notes/FlaggedItemsModal'), {ssr: false});
+const ToDoListModal = dynamic(() => import('../Notes/ToDoListModal'), {ssr: false});
+const OrgDashboard = dynamic(() => import('./OrgDashboard'), {ssr: false});
+const OrgNotesView = dynamic(() => import('./OrgNotesView'), {ssr: false});
+const OrgContactsView = dynamic(() => import('./OrgContactsView'), {ssr: false});
+const OrgCalendarView = dynamic(() => import('./OrgCalendarView'), {ssr: false});
+const OrgFilesView = dynamic(() => import('./OrgFilesView'), {ssr: false});
+const OrgAISidebar = dynamic(() => import('./OrgAISidebar'), {ssr: false});
+const BadgeSettingsModal = dynamic(() => import('../Notes/BadgeSettingsModal').then(m => m.BadgeSettingsModal), {ssr: false});
+const CommandPalette = dynamic(() => import('../Notes/CommandPalette'), {ssr: false});
+const ContactListModal = dynamic(() => import('../Notes/ContactListModal'), {ssr: false});
+const BookmarkListModal = dynamic(() => import('../Notes/BookmarkListModal'), {ssr: false});
 
 export type ViewType = 'dashboard' | 'notes' | 'contacts' | 'calendar' | 'files' | 'tasks';
 
@@ -404,13 +406,13 @@ export default function OrganizationLayout() {
               const isActive = currentView === id;
               return (
                 <button
-                  key={id}
-                  onClick={() => handleNavigate(id)}
                   className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-all duration-200 ${
                     isActive
                       ? 'bg-indigo-50 text-indigo-700 font-semibold'
                       : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 font-medium'
-                  }`}>
+                  }`}
+                  key={id}
+                  onClick={() => handleNavigate(id)}>
                   <Icon className={`w-4 h-4 ${isActive ? 'text-indigo-600' : 'text-slate-400'}`} />
                   {label}
                 </button>
@@ -421,12 +423,12 @@ export default function OrganizationLayout() {
           {/* Bottom: AI Chat toggle */}
           <div className="px-3 py-3 border-t border-slate-100">
             <button
-              onClick={() => setShowAIChat(v => !v)}
               className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${
                 showAIChat
                   ? 'bg-indigo-600 text-white'
                   : 'bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-              }`}>
+              }`}
+              onClick={() => setShowAIChat(v => !v)}>
               <Bot className="w-4 h-4" />
               AI Assistant
             </button>
@@ -525,22 +527,22 @@ export default function OrganizationLayout() {
                   <div className="flex items-center gap-1 rounded-xl bg-violet-50/40 p-1 shadow-sm ring-1 ring-violet-200/50 backdrop-blur-md">
                     <button
                       className="group flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-slate-600 hover:bg-white hover:text-indigo-600 hover:shadow-sm ring-1 ring-transparent hover:ring-indigo-200 transition-all duration-300 ease-out"
-                      title="Advanced Rewrite"
-                      onClick={() => setIsRewriteOpen(true)}>
+                      onClick={() => setIsRewriteOpen(true)}
+                      title="Advanced Rewrite">
                       <PencilSquareIcon className="h-3.5 w-3.5 group-hover:text-indigo-500 transition-colors duration-200" />
                       <span className="hidden xl:inline">Advanced</span>
                     </button>
                     <button
                       className="group flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-slate-600 hover:bg-white hover:text-purple-600 hover:shadow-sm ring-1 ring-transparent hover:ring-purple-200 transition-all duration-300 ease-out"
-                      title="Simple Rewrite"
-                      onClick={() => setIsSimpleRewriteOpen(true)}>
+                      onClick={() => setIsSimpleRewriteOpen(true)}
+                      title="Simple Rewrite">
                       <PencilSquareIcon className="h-3.5 w-3.5 group-hover:text-purple-500 transition-colors duration-200" />
                       <span className="hidden xl:inline">Simple</span>
                     </button>
                     <button
                       className="group flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-slate-600 hover:bg-white hover:text-teal-600 hover:shadow-sm ring-1 ring-transparent hover:ring-teal-200 transition-all duration-300 ease-out"
-                      title="GPT Rewrite"
-                      onClick={() => setIsSimpleRewriteOpenAIOpen(true)}>
+                      onClick={() => setIsSimpleRewriteOpenAIOpen(true)}
+                      title="GPT Rewrite">
                       <SparklesIcon className="h-3.5 w-3.5 group-hover:text-teal-500 transition-colors duration-200" />
                       <span className="hidden xl:inline">GPT</span>
                     </button>
@@ -556,16 +558,16 @@ export default function OrganizationLayout() {
                       onClick={() => setIsAssessmentOpen(true)}
                       title="Document Assessment">
                       <svg
-                        xmlns="http://www.w3.org/2000/svg"
+                        className="h-3.5 w-3.5 group-hover:text-cyan-500 transition-colors duration-200"
                         fill="none"
-                        viewBox="0 0 24 24"
-                        strokeWidth={1.5}
                         stroke="currentColor"
-                        className="h-3.5 w-3.5 group-hover:text-cyan-500 transition-colors duration-200">
+                        strokeWidth={1.5}
+                        viewBox="0 0 24 24"
+                        xmlns="http://www.w3.org/2000/svg">
                         <path
+                          d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"
                           strokeLinecap="round"
                           strokeLinejoin="round"
-                          d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"
                         />
                       </svg>
                       <span className="hidden 2xl:inline">Assess</span>
@@ -579,16 +581,16 @@ export default function OrganizationLayout() {
                       onClick={() => setIsSourcingListOpen(true)}
                       title="View All Sourcing Events">
                       <svg
-                        xmlns="http://www.w3.org/2000/svg"
+                        className="w-3.5 h-3.5 group-hover:text-blue-500 transition-colors duration-200"
                         fill="none"
-                        viewBox="0 0 24 24"
-                        strokeWidth={1.5}
                         stroke="currentColor"
-                        className="w-3.5 h-3.5 group-hover:text-blue-500 transition-colors duration-200">
+                        strokeWidth={1.5}
+                        viewBox="0 0 24 24"
+                        xmlns="http://www.w3.org/2000/svg">
                         <path
+                          d="M19.5 12c0-1.232-.046-2.453-.138-3.662a4.006 4.006 0 00-3.7-3.7 48.678 48.678 0 00-7.324 0 4.006 4.006 0 00-3.7 3.7c-.017.22-.032.441-.046.662M19.5 12l3-3m-3 3l-3-3m-12 3c0 1.232.046 2.453.138 3.662a4.006 4.006 0 003.7 3.7 48.656 48.656 0 007.324 0 4.006 4.006 0 003.7-3.7c.017-.22.032-.441.046-.662M4.5 12l3 3m-3-3l-3 3"
                           strokeLinecap="round"
                           strokeLinejoin="round"
-                          d="M19.5 12c0-1.232-.046-2.453-.138-3.662a4.006 4.006 0 00-3.7-3.7 48.678 48.678 0 00-7.324 0 4.006 4.006 0 00-3.7 3.7c-.017.22-.032.441-.046.662M19.5 12l3-3m-3 3l-3-3m-12 3c0 1.232.046 2.453.138 3.662a4.006 4.006 0 003.7 3.7 48.656 48.656 0 007.324 0 4.006 4.006 0 003.7-3.7c.017-.22.032-.441.046-.662M4.5 12l3 3m-3-3l-3 3"
                         />
                       </svg>
                       <span className="hidden lg:inline">Sourcing</span>
@@ -603,13 +605,13 @@ export default function OrganizationLayout() {
                       onClick={() => setIsSourcingModalOpen(true)}
                       title="Create Sourcing Event">
                       <svg
-                        xmlns="http://www.w3.org/2000/svg"
+                        className="w-3.5 h-3.5 group-hover:text-emerald-500 transition-colors duration-200"
                         fill="none"
-                        viewBox="0 0 24 24"
-                        strokeWidth={1.5}
                         stroke="currentColor"
-                        className="w-3.5 h-3.5 group-hover:text-emerald-500 transition-colors duration-200">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                        strokeWidth={1.5}
+                        viewBox="0 0 24 24"
+                        xmlns="http://www.w3.org/2000/svg">
+                        <path d="M12 4.5v15m7.5-7.5h-15" strokeLinecap="round" strokeLinejoin="round" />
                       </svg>
                     </button>
                     <button
@@ -658,8 +660,8 @@ export default function OrganizationLayout() {
                 </button>
                 <div className="w-px h-4 bg-slate-200 mx-0.5" />
                 <button
-                  onClick={() => setIsSettingsOpen(true)}
                   className="group rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-700 hover:shadow-sm transition-all duration-300 ease-out ring-1 ring-transparent hover:ring-slate-200"
+                  onClick={() => setIsSettingsOpen(true)}
                   title="Settings">
                   <Cog6ToothIcon className="h-4 w-4 group-hover:rotate-45 transition-transform duration-300" />
                 </button>
@@ -675,30 +677,30 @@ export default function OrganizationLayout() {
           {/* Content area */}
           <main className="flex-1 overflow-y-auto bg-slate-50">
             {currentView === 'dashboard' && (
-              <OrgDashboard categories={categories} stats={stats} onNavigate={handleNavigate} />
+              <OrgDashboard categories={categories} onNavigate={handleNavigate} stats={stats} />
             )}
             {currentView === 'notes' && (
               <OrgNotesView
                 categories={categories}
-                setCategories={setCategories}
-                selectedCategoryId={selectedCategoryId}
-                setSelectedCategoryId={setSelectedCategoryId}
-                selectedSectionId={selectedSectionId}
-                setSelectedSectionId={setSelectedSectionId}
-                selectedPageId={selectedPageId}
-                setSelectedPageId={setSelectedPageId}
-                sections={sections}
-                setSections={setSections}
-                pages={pages}
-                setPages={setPages}
                 globalSearch={globalSearch}
                 onPageContentChange={setSelectedPageContent}
+                pages={pages}
+                sections={sections}
+                selectedCategoryId={selectedCategoryId}
+                selectedPageId={selectedPageId}
+                selectedSectionId={selectedSectionId}
+                setCategories={setCategories}
+                setPages={setPages}
+                setSections={setSections}
+                setSelectedCategoryId={setSelectedCategoryId}
+                setSelectedPageId={setSelectedPageId}
+                setSelectedSectionId={setSelectedSectionId}
               />
             )}
             {currentView === 'contacts' && <OrgContactsView globalSearch={globalSearch} />}
             {currentView === 'calendar' && <OrgCalendarView connected={googleConnected} />}
             {currentView === 'files' && (
-              <OrgFilesView categories={categories} sections={sections} pages={pages} currentPageId={selectedPageId} />
+              <OrgFilesView categories={categories} currentPageId={selectedPageId} pages={pages} sections={sections} />
             )}
             {currentView === 'tasks' && <OrgTasksView />}
           </main>
@@ -706,11 +708,11 @@ export default function OrganizationLayout() {
 
         {/* Modals from Notes layout */}
         <ToDoListModal
+          isDirectCreateOpen={isDirectTaskCreateOpen}
           isOpen={isToDoListOpen}
           onClose={() => setIsToDoListOpen(false)}
-          onNavigate={task => (task ? handleJumpToTask(task) : undefined)}
-          isDirectCreateOpen={isDirectTaskCreateOpen}
           onCloseDirectCreate={() => setIsDirectTaskCreateOpen(false)}
+          onNavigate={task => (task ? handleJumpToTask(task) : undefined)}
         />
         <ContactListModal isOpen={isContactListOpen} onClose={() => setIsContactListOpen(false)} />
         <BookmarkListModal isOpen={isBookmarksOpen} onClose={() => setIsBookmarksOpen(false)} />
@@ -725,45 +727,45 @@ export default function OrganizationLayout() {
         <AssessmentModal isOpen={isAssessmentOpen} onClose={() => setIsAssessmentOpen(false)} />
 
         <UnifiedAIChatModal
+          geminiApiKey={geminiApiKey}
           isOpen={isAIChatOpen}
           onClose={() => setIsAIChatOpen(false)}
-          geminiApiKey={geminiApiKey}
           openaiApiKey={openaiApiKey}
         />
 
         <FlaggedItemsModal
+          fetchItems={fetchFlaggedTasks}
+          icon="flag"
           isOpen={isKeyTasksOpen}
           onClose={() => setIsKeyTasksOpen(false)}
-          title="Key Tasks"
-          fetchItems={fetchFlaggedTasks}
           onSelectTask={handleJumpToTask}
-          icon="flag"
+          title="Key Tasks"
         />
         <FlaggedItemsModal
+          fetchItems={fetchImportantTasks}
+          icon="important"
           isOpen={isImportantOpen}
           onClose={() => setIsImportantOpen(false)}
-          title="Important Items"
-          fetchItems={fetchImportantTasks}
           onSelectTask={handleJumpToTask}
-          icon="important"
+          title="Important Items"
         />
 
         <CommandPalette
-          isOpen={isSearchOpen}
-          onClose={() => setIsSearchOpen(false)}
-          fetchItems={fetchSearchResults}
-          onSelectTask={handleJumpToTask}
           currentPageContent={selectedPageContent || ''}
           currentPageTitle={selectedPage?.title || ''}
+          fetchItems={fetchSearchResults}
+          isOpen={isSearchOpen}
+          onClose={() => setIsSearchOpen(false)}
+          onSelectTask={handleJumpToTask}
         />
 
         <ExecutiveModal isOpen={isExecutiveModalOpen} onClose={() => setIsExecutiveModalOpen(false)} />
         <SourcingEventModal
+          defaultDescription=""
+          defaultEventName={selectedPage?.title || ''}
           isOpen={isSourcingModalOpen}
           onClose={() => setIsSourcingModalOpen(false)}
           sourcePageId={selectedPageId || undefined}
-          defaultEventName={selectedPage?.title || ''}
-          defaultDescription=""
         />
         <SourcingListModal isOpen={isSourcingListOpen} onClose={() => setIsSourcingListOpen(false)} />
 
