@@ -1,0 +1,467 @@
+/* Remember: a box to park from, and what is parked */
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* ── The box ──────────────────────────────────────────────────────────────── */
+.composer {
+  flex-shrink: 0;
+  margin: 14px 16px 0;
+  border: 1px solid var(--n-line-strong);
+  border-radius: 12px;
+  background: var(--n-surface);
+  transition:
+    border-color 0.14s var(--n-ease),
+    background-color 0.14s var(--n-ease),
+    box-shadow 0.14s var(--n-ease);
+}
+.composer:focus-within {
+  border-color: var(--n-accent);
+  box-shadow: 0 0 0 3px rgba(44, 95, 67, 0.14);
+}
+.body[data-over='true'] .composer {
+  border-color: var(--n-accent);
+  background: var(--n-accent-soft);
+}
+.line {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 6px;
+}
+/* The box grows with what is in it: the hidden copy of the words gives it its height */
+.grow {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.grow::after,
+.grow textarea {
+  grid-area: 1 / 1;
+  min-width: 0;
+  padding: 5px 4px;
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.grow::after {
+  max-height: 210px;
+  overflow: hidden;
+  content: attr(data-text) ' ';
+  visibility: hidden;
+}
+.grow textarea {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: none;
+  color: var(--n-ink);
+  resize: none;
+}
+.grow textarea:focus {
+  outline: none;
+  box-shadow: none;
+}
+.grow textarea::placeholder {
+  color: var(--n-faint);
+  opacity: 1;
+}
+.waiting {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 2px 8px 8px;
+  list-style: none;
+}
+.waiting li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 220px;
+  height: 32px;
+  padding: 0 2px 0 6px;
+  border-radius: 8px;
+  background: var(--n-hover);
+  font-size: 12.5px;
+}
+.waiting img {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  object-fit: cover;
+}
+.waiting svg {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  color: var(--n-muted);
+}
+.waiting span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.waiting button {
+  display: grid;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  place-items: center;
+}
+.waiting button:hover {
+  background: var(--n-press);
+}
+.waiting button:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: -2px;
+}
+.error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 8px 16px 0;
+  padding: 7px 11px;
+  border-radius: 9px;
+  background: var(--n-danger-soft);
+  color: var(--n-danger);
+}
+.filter {
+  flex-shrink: 0;
+  margin: 10px 16px 0;
+}
+
+/* ── What is parked ───────────────────────────────────────────────────────── */
+.list {
+  flex: 1;
+  min-height: 0;
+  margin-top: 6px;
+  padding: 0 8px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.list h3 {
+  padding: 10px 10px 4px;
+  color: var(--n-muted);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  transition: background-color 0.14s var(--n-ease);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 36px;
+}
+.item:hover,
+.item:focus-within {
+  background: var(--n-hover);
+}
+.item[data-over='true'] {
+  background: var(--n-accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--n-accent);
+}
+.item[data-saving='true'] .what,
+.item[data-busy='true'] .what {
+  opacity: 0.62;
+}
+.what {
+  flex: 1;
+  min-width: 0;
+}
+.words {
+  color: var(--n-ink);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.words[data-cut='true'] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+}
+.words a {
+  color: var(--n-accent);
+  text-decoration: underline;
+  text-decoration-color: var(--n-ring);
+  text-underline-offset: 3px;
+}
+.words a:hover {
+  text-decoration-color: currentcolor;
+}
+.more {
+  margin-top: 2px;
+  color: var(--n-accent);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.more:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.words a:focus-visible,
+.more:focus-visible,
+.file a:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--n-accent);
+  outline-offset: 2px;
+}
+.editing {
+  margin: -3px 0 -3px -7px;
+  border: 1px solid var(--n-accent);
+  border-radius: 8px;
+  background: var(--n-surface);
+  box-shadow: 0 0 0 3px rgba(44, 95, 67, 0.14);
+}
+.editing::after,
+.editing textarea {
+  max-height: 320px;
+  padding: 2px 6px;
+  line-height: 21px;
+}
+.files {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 5px 0 3px;
+}
+.picture {
+  position: relative;
+  height: 64px;
+}
+.picture > button:first-child {
+  display: block;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--n-line);
+  cursor: zoom-in;
+}
+.picture > button:first-child:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: 2px;
+}
+.picture img {
+  min-width: 48px;
+  max-width: 132px;
+  height: 100%;
+  background: var(--n-hover);
+  object-fit: cover;
+}
+.file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 4px 0 8px;
+  border-radius: 7px;
+  background: var(--n-surface);
+  box-shadow: inset 0 0 0 1px var(--n-line-strong);
+  font-size: 12.5px;
+}
+.file > svg {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  color: var(--n-muted);
+}
+.file > a,
+.file > span {
+  overflow: hidden;
+  color: var(--n-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file > a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.file small {
+  flex-shrink: 0;
+  padding-right: 4px;
+  color: var(--n-faint);
+}
+.take {
+  display: grid;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--n-muted);
+  place-items: center;
+}
+.take svg {
+  width: 13px;
+  height: 13px;
+}
+.take:hover {
+  background: var(--n-danger-soft);
+  color: var(--n-danger);
+}
+.take:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: -2px;
+}
+.picture .take {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  background: var(--n-surface);
+  box-shadow: 0 1px 4px rgba(20, 38, 27, 0.3);
+  opacity: 0;
+  transition: opacity 0.14s var(--n-ease);
+}
+.picture:hover .take,
+.picture .take:focus-visible {
+  opacity: 1;
+}
+
+/* When it was parked; under the mouse, what can be done with it */
+.side {
+  position: relative;
+  flex-shrink: 0;
+  min-width: 64px;
+  color: var(--n-faint);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 21px;
+  text-align: right;
+}
+.side time {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.side time svg {
+  width: 13px;
+  height: 13px;
+}
+.tools {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  display: flex;
+  gap: 1px;
+  padding-left: 8px;
+  border-radius: 7px;
+  background: #f4f6f4;
+  opacity: 0;
+}
+.item:hover .tools,
+.item:focus-within .tools {
+  opacity: 1;
+}
+
+/* ── Nothing there (yet) ──────────────────────────────────────────────────── */
+.empty {
+  max-width: 340px;
+  margin: 0 auto;
+  padding: 56px 16px;
+  text-align: center;
+}
+.empty b {
+  color: var(--n-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.empty p {
+  margin-top: 4px;
+  color: var(--n-muted);
+  text-wrap: pretty;
+}
+.loading {
+  display: grid;
+  gap: 10px;
+  padding: 18px 10px;
+}
+.loading i {
+  height: 18px;
+  border-radius: 6px;
+  background: var(--n-hover);
+  animation: wait 1.2s ease-in-out infinite alternate;
+}
+.loading i:nth-child(2) {
+  width: 72%;
+}
+.loading i:nth-child(3) {
+  width: 46%;
+}
+@keyframes wait {
+  to {
+    opacity: 0.45;
+  }
+}
+
+@media (pointer: coarse) {
+  .grow::after,
+  .grow textarea {
+    padding: 9px 4px;
+    font-size: 16px;
+    line-height: 22px;
+  }
+  .editing::after,
+  .editing textarea {
+    padding: 4px 6px;
+  }
+  .line button {
+    min-width: 40px;
+    height: 40px;
+    font-size: 14.5px;
+  }
+  .waiting li {
+    height: 40px;
+  }
+  .waiting button,
+  .file .take {
+    width: 38px;
+    height: 38px;
+  }
+  .file {
+    height: 40px;
+    padding-right: 1px;
+  }
+  .words {
+    font-size: 15px;
+  }
+  .item {
+    gap: 6px;
+  }
+  .side {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    margin: -6px -8px -6px 0;
+  }
+  .side button {
+    width: 40px;
+    height: 40px;
+  }
+  .more {
+    min-height: 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading i {
+    animation: none;
+  }
+}

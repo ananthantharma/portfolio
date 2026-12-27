@@ -27,7 +27,7 @@ const Humanizer = dynamic(() => import('../ai/Humanizer'), {ssr: false});
 const ImageToText = dynamic(() => import('../ai/ImageToText'), {ssr: false});
 const OrgChartLauncher = dynamic(() => import('../OrgChart/OrgChartLauncher'), {ssr: false});
 const PromptLibraryModal = dynamic(() => import('../../PromptLibrary/PromptLibraryModal'), {ssr: false});
-const RememberModal = dynamic(() => import('../RememberModal'), {ssr: false});
+const RememberWindow = dynamic(() => import('../Remember/RememberWindow'), {ssr: false});
 const Rewrite = dynamic(() => import('../ai/Rewrite'), {ssr: false});
 const ScrollCaptureLibrary = dynamic(() => import('../ScrollCaptureLibrary'), {ssr: false});
 const ScrollCaptureModal = dynamic(() => import('../ScrollCaptureModal'), {ssr: false});
@@ -92,7 +92,7 @@ const ToolWindows = React.memo(
           )}
           {used('contacts') && <ContactListModal isOpen={shown('contacts')} onClose={close('contacts')} />}
           {used('bookmarks') && <BookmarkListModal isOpen={shown('bookmarks')} onClose={close('bookmarks')} />}
-          {used('remember') && <RememberModal isOpen={shown('remember')} onClose={close('remember')} />}
+          {used('remember') && <RememberWindow isOpen={shown('remember')} onClose={close('remember')} />}
           {used('rewrite') && <Rewrite isOpen={shown('rewrite')} onClose={close('rewrite')} />}
           {used('image-text') && <ImageToText isOpen={shown('image-text')} onClose={close('image-text')} />}
           {used('assessment') && <DocumentAssessment isOpen={shown('assessment')} onClose={close('assessment')} />}

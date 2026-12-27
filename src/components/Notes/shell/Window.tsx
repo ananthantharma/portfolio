@@ -106,6 +106,9 @@ interface Props {
 export default function Window({actions, children, className = '', height, Icon, isBusy = false, isFree = false, label, maxKey, onClose, onPaste, subtitle, title, width = '560px'}: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [me] = useState(() => Symbol(label));
+  // Asked for while it is first drawn: by the time it is there, a field in it may have the keyboard
+  const [opener] = useState(() => document.activeElement as HTMLElement | null);
+  const inside = useRef<HTMLElement | null>(null);
   const [isMax, setIsMax] = useState(() => readMax(maxKey));
   const isOnTop = useCallback(() => (isFree ? !stack.length : stack[stack.length - 1] === me), [isFree, me]);
   const latest = useRef({isBusy, onClose, onPaste});
@@ -115,10 +118,9 @@ export default function Window({actions, children, className = '', height, Icon,
   }, []);
 
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
     const el = box.current;
     if (!isFree) stack.push(me);
-    if (!el?.contains(opener)) el?.focus({preventScroll: true});
+    if (!el?.contains(document.activeElement)) (inside.current?.isConnected ? inside.current : el)?.focus({preventScroll: true});
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || !isOnTop()) return;
       const from = e.target instanceof Element ? e.target : null;
@@ -133,10 +135,11 @@ export default function Window({actions, children, className = '', height, Icon,
     return () => {
       window.removeEventListener('keydown', onKey);
       if (!isFree) stack.splice(stack.indexOf(me), 1);
+      inside.current = el?.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
       // The keyboard goes back to where it was, unless something else took it
       if (opener?.isConnected && (document.activeElement === document.body || el?.contains(document.activeElement))) opener.focus({preventScroll: true});
     };
-  }, [close, isFree, isOnTop, me]);
+  }, [close, isFree, isOnTop, me, opener]);
 
   const toggleMax = useCallback(() => {
     setIsMax(now => {

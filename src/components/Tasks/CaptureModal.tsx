@@ -115,8 +115,8 @@ export default function CaptureModal({defaults, onClose, onCreated, seed}: Props
     if (hasStarted.current) return;
     hasStarted.current = true;
     const given = seed?.file;
-    if (given && isPicture(given)) void take(given).then(next => next && run({picture: next}));
-    else if (given) void run({file: given});
+    if (given && isPicture(given)) void take(given).then(next => next && run({picture: next, text: seed?.text}));
+    else if (given) void run({file: given, text: seed?.text});
     else if (seed?.text?.trim()) void run({text: seed.text});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
