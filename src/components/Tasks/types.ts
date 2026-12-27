@@ -363,19 +363,9 @@ export function parseQuickAdd(input: string): ParsedQuickAdd {
  * ("… tomorrow", "… fri", "… next week", "… in 3 days"). Words inside the title are left alone.
  */
 export function parseQuickLine(input: string): {title: string; priority: Task['priority']; dueDate: string | null; tags: string[]} {
-  let text = input.trim();
-  let dueDate: string | null = null;
-  const tail = text.match(/\s(today|tomorrow|tmr|next week|in \d+\s*d(?:ays?)?|in \d+\s*w(?:eeks?)?|sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?)$/i);
-  if (tail && tail.index) {
-    const parsed = parseQuickAdd(`x ${tail[1]}`);
-    if (parsed.dueDate) {
-      dueDate = parsed.dueDate;
-      text = text.slice(0, tail.index);
-    }
-  }
   let priority: Task['priority'] = 'None';
   const tags: string[] = [];
-  text = ` ${text}`
+  let text = ` ${input}`
     .replace(/\s!(high|hi|h|medium|med|m|low|lo|l)\b/i, (_, p: string) => {
       priority = /^h/i.test(p) ? 'High' : /^m/i.test(p) ? 'Medium' : 'Low';
       return ' ';
@@ -383,7 +373,18 @@ export function parseQuickLine(input: string): {title: string; priority: Task['p
     .replace(/\s#([\w-]+)/g, (_, tag: string) => {
       tags.push(tag);
       return ' ';
-    });
+    })
+    .trim();
+  // The date is looked for last, so it counts before "!high #tag" as well as after it
+  let dueDate: string | null = null;
+  const tail = text.match(/(?:\s(?:due|by|on)){0,2}\s(today|tomorrow|tmr|next week|in \d+\s*d(?:ays?)?|in \d+\s*w(?:eeks?)?|sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?)$/i);
+  if (tail && tail.index) {
+    const parsed = parseQuickAdd(`x ${tail[1]}`);
+    if (parsed.dueDate) {
+      dueDate = parsed.dueDate;
+      text = text.slice(0, tail.index);
+    }
+  }
   return {title: text.replace(/\s+/g, ' ').trim(), priority, dueDate, tags};
 }
 

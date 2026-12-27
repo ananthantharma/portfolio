@@ -398,14 +398,12 @@ a.crumb:focus-visible {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+/* Sits on the page like the list does, so the note stays the only sheet */
 .tasks {
+  --tasks-bg: var(--n-bg);
   flex-shrink: 0;
   width: var(--tasks-usual, 340px);
-  margin-left: 8px;
   overflow: hidden;
-  border-radius: 12px;
-  background: var(--n-surface);
-  box-shadow: var(--n-shadow-sheet);
 }
 
 /* Small screens: the list and the tasks slide over the note instead of squeezing it */
@@ -434,6 +432,7 @@ a.crumb:focus-visible {
   animation: fromLeft 0.22s var(--n-ease);
 }
 .tasks[data-drawer='true'] {
+  --tasks-bg: var(--n-surface);
   right: 0;
   width: min(380px, calc(100vw - 56px));
   border-radius: 16px 0 0 16px;
@@ -643,11 +642,7 @@ a.crumb:focus-visible {
 .loadTasks {
   flex-shrink: 0;
   width: var(--tasks, 340px);
-  margin-left: min(8px, var(--tasks, 340px));
   overflow: hidden;
-  border-radius: 12px;
-  background: var(--n-surface);
-  box-shadow: var(--n-shadow-sheet);
 }
 .loadNote {
   max-width: 820px;

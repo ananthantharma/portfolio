@@ -14,6 +14,11 @@ module.exports = {
       colors: {
         yellow: '#efc603',
 
+        // The notes and tasks palette; the values are in src/globalStyles.scss
+        n: Object.fromEntries(
+          ['bg', 'panel', 'surface', 'line', 'line-strong', 'ink', 'text', 'muted', 'faint', 'hover', 'press', 'active', 'active-ink', 'accent', 'accent-hover', 'accent-soft', 'ring', 'danger', 'danger-soft', 'warn', 'warn-soft', 'info', 'info-soft', 'star', 'backdrop'].map(name => [name, `var(--n-${name})`]),
+        ),
+
         // Brand / primary (violet)
         brand: {
           50:  '#f5f3ff',

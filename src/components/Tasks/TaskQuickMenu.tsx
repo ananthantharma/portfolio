@@ -1,22 +1,24 @@
-/* eslint-disable react-memo/require-memo, react-memo/require-usememo, react/jsx-sort-props */
 'use client';
+/* eslint-disable react-memo/require-memo, react-memo/require-usememo -- one menu at a time */
+import {Archive, ArchiveRestore, CalendarDays, Check, ChevronRight, CircleDashed, Flag, Layers, Trash2, UserRound, X} from 'lucide-react';
+import React, {useState} from 'react';
 
-import {Archive, ArchiveRestore, CalendarDays, Check, ChevronRight, Flag, Layers, Loader2, Trash2, UserRound, X} from 'lucide-react';
-import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
-import {createPortal} from 'react-dom';
-
+import {askFirst, notify} from '../Notes/shell/feedback';
+import {Anchor, Popover} from '../Notes/shell/Menu';
+import ui from '../Notes/shell/ui.module.css';
 import {api} from './api';
 import {saveTaskChanges} from './taskActions';
 import {assignable, initialsOf, useStaffList, useTaskCategories} from './TaskExtras';
+import styles from './TaskQuickMenu.module.css';
 import {bucketOf, colorOf, colorPatch, Status, statusOf, Task, TASK_BUCKETS, TASK_COLOR_KEYS, TASK_COLORS} from './types';
 
-type Sub = 'category' | 'priority' | 'status' | 'due' | 'assign' | null;
+type Part = 'category' | 'priority' | 'status' | 'due' | 'assign';
 
-const PRIORITIES: {key: Task['priority']; label: string; color: string}[] = [
-  {key: 'High', label: 'High', color: '#e11d48'},
-  {key: 'Medium', label: 'Medium', color: '#f59e0b'},
-  {key: 'Low', label: 'Low', color: '#0ea5e9'},
-  {key: 'None', label: 'No priority', color: '#cbd5e1'},
+const PRIORITIES: {color: string; key: Task['priority']; label: string}[] = [
+  {color: '#cf3a2c', key: 'High', label: 'High'},
+  {color: '#c27c0e', key: 'Medium', label: 'Medium'},
+  {color: '#3f78c8', key: 'Low', label: 'Low'},
+  {color: '#c3ccc5', key: 'None', label: 'No priority'},
 ];
 const STATUSES: {key: Status; label: string}[] = [
   {key: 'todo', label: 'To do'},
@@ -31,252 +33,190 @@ function dueIn(days: number) {
   d.setHours(17, 0, 0, 0);
   return d.toISOString();
 }
-function nextMonday() {
-  const d = new Date();
-  return ((8 - d.getDay()) % 7) || 7;
-}
+const toNextMonday = () => (8 - new Date().getDay()) % 7 || 7;
+const DUES: {days: () => number; label: string; notice: string}[] = [
+  {days: () => 0, label: 'Today', notice: 'Due today'},
+  {days: () => 1, label: 'Tomorrow', notice: 'Due tomorrow'},
+  {days: toNextMonday, label: 'Next Monday', notice: 'Due next Monday'},
+  {days: () => 7, label: 'In a week', notice: 'Due in a week'},
+];
 
 /**
- * Everything you'd change about a task without opening it: category, priority, status,
- * due date, who it's assigned to, archive and delete. Opens at the pointer (right-click or the … button).
+ * Everything you'd change about a task without opening it: colour, category, priority, status, due
+ * date, who it's assigned to, archive and delete. Hangs from the "…" button or the pointer.
  */
-export default function TaskQuickMenu({task, at, onClose, onNotice}: {task: Task; at: {x: number; y: number}; onClose: () => void; onNotice?: (text: string) => void}) {
+export default function TaskQuickMenu({anchor, onClose, onNotice = notify, task}: {anchor: Anchor; onClose: () => void; onNotice?: (text: string) => void; task: Task}) {
   const allStaff = useStaffList();
   useTaskCategories();
   const staff = allStaff && assignable(allStaff);
-  const [sub, setSub] = useState<Sub>(null);
-  const [saving, setSaving] = useState(false);
+  const [part, setPart] = useState<Part | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [pos, setPos] = useState(at);
-  const ref = useRef<HTMLDivElement>(null);
-
-  // Keep the menu (and its open submenu) on screen
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    setPos({x: Math.max(8, Math.min(at.x, window.innerWidth - r.width - 8)), y: Math.max(8, Math.min(at.y, window.innerHeight - r.height - 8))});
-  }, [at, sub]);
-
-  useEffect(() => {
-    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && onClose();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.stopPropagation();
-      if (sub) setSub(null);
-      else onClose();
-    };
-    document.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey, true);
-    };
-  }, [onClose, sub]);
 
   const apply = async (action: () => Promise<unknown>, notice: string) => {
-    setSaving(true);
+    setIsSaving(true);
     setError(null);
     try {
       await action();
-      onNotice?.(notice);
+      onNotice(notice);
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Not saved. Try again.');
-      setSaving(false);
+      setIsSaving(false);
     }
   };
-  const update = (patch: Record<string, unknown>, notice: string) => apply(() => api.update(task._id, patch), notice);
-
-  const item = (key: Sub, icon: React.ReactNode, label: string, value: React.ReactNode) => (
-    <button
-      aria-expanded={sub === key}
-      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-[7px] text-left text-[13px] ${sub === key ? 'bg-slate-100 text-slate-900' : 'text-slate-700 hover:bg-slate-50'}`}
-      onClick={() => setSub(sub === key ? null : key)}
-      type="button">
-      <span className="flex w-4 justify-center text-slate-400">{icon}</span>
-      <span className="flex-1">{label}</span>
-      <span className="max-w-[120px] truncate text-[12px] text-slate-400">{value}</span>
-      <ChevronRight className={`h-3.5 w-3.5 text-slate-300 transition ${sub === key ? 'rotate-90' : ''}`} />
-    </button>
-  );
-  const option = (selected: boolean, label: React.ReactNode, onPick: () => void, key: string) => (
-    <button
-      className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[12.5px] ${selected ? 'font-semibold text-slate-900' : 'text-slate-600 hover:bg-slate-50'}`}
-      disabled={saving}
-      key={key}
-      onClick={onPick}
-      type="button">
-      <span className="flex min-w-0 flex-1 items-center gap-2 truncate">{label}</span>
-      {selected && <Check className="h-3.5 w-3.5 text-[#46674d]" />}
-    </button>
-  );
-  const subList = (children: React.ReactNode) => <div className="mb-1 ml-7 border-l border-slate-100 pl-1">{children}</div>;
+  const update = (patch: Record<string, unknown>, notice: string) => void apply(() => api.update(task._id, patch), notice);
+  const remove = async () => {
+    onClose();
+    if (!(await askFirst({body: 'This can’t be undone.', confirmLabel: 'Delete', danger: true, title: `Delete “${task.title}”?`}))) return;
+    await api.remove(task._id).then(
+      () => onNotice('Task deleted'),
+      () => notify('The task wasn’t deleted. Try again.', {tone: 'error'}),
+    );
+  };
 
   const category = bucketOf(task);
   const status = statusOf(task);
+  const color = colorOf(task);
   const assigned = task.assignedTo?.name || '';
-  const dueLabel = task.dueDate ? new Date(task.dueDate).toLocaleDateString(undefined, {month: 'short', day: 'numeric'}) : 'None';
 
-  return createPortal(
-    <div
-      aria-label={`Change ${task.title}`}
-      className="fixed z-[400] w-[264px] rounded-xl border border-slate-200 bg-white p-1.5 text-slate-800 shadow-[0_18px_40px_-12px_rgba(15,23,42,0.35)]"
-      onClick={e => e.stopPropagation()}
-      onContextMenu={e => e.preventDefault()}
-      ref={ref}
-      role="menu"
-      style={{left: pos.x, top: pos.y, fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'}}>
-      <p className="truncate px-2.5 pb-1.5 pt-1 text-[11.5px] font-semibold text-slate-400" title={task.title}>
-        {task.title}
-      </p>
+  const item = (key: Part, Icon: typeof Flag, label: string, value: React.ReactNode, options: React.ReactNode) => (
+    <>
+      <button aria-expanded={part === key} className={styles.item} onClick={() => setPart(part === key ? null : key)} type="button">
+        <Icon />
+        <span>{label}</span>
+        <small>{value}</small>
+        <ChevronRight className={styles.chevron} />
+      </button>
+      {part === key && <div className={styles.options}>{options}</div>}
+    </>
+  );
+  const option = (key: string, isOn: boolean, label: React.ReactNode, onPick: () => void) => (
+    <button aria-pressed={isOn} className={styles.option} key={key} onClick={isOn ? onClose : onPick} type="button">
+      {label}
+      {isOn && <Check />}
+    </button>
+  );
+  const dot = (background: string, label: string) => (
+    <>
+      <i style={{background}} />
+      <span>{label}</span>
+    </>
+  );
 
-      <div aria-label="Colour" className="mb-1 flex items-center gap-1.5 px-2.5 pb-2 pt-0.5" role="group">
-        <button
-          aria-label="No colour"
-          aria-pressed={!colorOf(task)}
-          className={`flex h-[18px] w-[18px] items-center justify-center rounded-full border-[1.5px] border-dashed border-slate-300 text-slate-400 hover:scale-110 ${!colorOf(task) ? 'ring-2 ring-slate-300 ring-offset-1' : ''}`}
-          disabled={saving}
-          onClick={() => update(colorPatch(null), 'Colour removed')}
-          title="No colour"
-          type="button">
-          <X className="h-2.5 w-2.5" />
-        </button>
-        {TASK_COLOR_KEYS.map(key => (
-          <button
-            aria-label={TASK_COLORS[key].label}
-            aria-pressed={colorOf(task) === key}
-            className="h-[18px] w-[18px] rounded-full transition hover:scale-110"
-            disabled={saving}
-            key={key}
-            onClick={() => update(colorPatch(key), `Coloured ${TASK_COLORS[key].label.toLowerCase()}`)}
-            style={{background: TASK_COLORS[key].dot, boxShadow: colorOf(task) === key ? `0 0 0 2px #fff, 0 0 0 3.5px ${TASK_COLORS[key].dot}` : undefined}}
-            title={TASK_COLORS[key].label}
-            type="button"
-          />
-        ))}
-      </div>
-      {item('category', <Layers className="h-4 w-4" />, 'Category', TASK_BUCKETS.find(b => b.key === category)?.short)}
-      {sub === 'category' &&
-        subList(
-          TASK_BUCKETS.map(b =>
-            option(
-              b.key === category,
-              <>
-                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{background: b.color}} />
-                {b.label}
-              </>,
-              () => (b.key === category ? onClose() : void update({bucket: b.key}, `Moved to ${b.label}`)),
-              b.key,
-            ),
-          ),
-        )}
+  return (
+    <Popover anchor={anchor} label={`Change ${task.title}`} onClose={onClose} role="menu" width={252}>
+      <div className={styles.menu} data-saving={isSaving} onClick={e => e.stopPropagation()}>
+        <p className={styles.name} title={task.title}>
+          {task.title}
+        </p>
+        <div aria-label="Colour" className={styles.colors} role="group">
+          <button aria-label="No colour" aria-pressed={!color} className={styles.none} onClick={() => update(colorPatch(null), 'Colour removed')} title="No colour" type="button">
+            <X />
+          </button>
+          {TASK_COLOR_KEYS.map(key => (
+            <button
+              aria-label={TASK_COLORS[key].label}
+              aria-pressed={color === key}
+              key={key}
+              onClick={() => update(colorPatch(key), `Coloured ${TASK_COLORS[key].label.toLowerCase()}`)}
+              style={{background: TASK_COLORS[key].dot, ['--ring' as string]: TASK_COLORS[key].dot}}
+              title={TASK_COLORS[key].label}
+              type="button"
+            />
+          ))}
+        </div>
 
-      {item('priority', <Flag className="h-4 w-4" />, 'Priority', task.priority === 'None' ? 'None' : task.priority)}
-      {sub === 'priority' &&
-        subList(
-          PRIORITIES.map(p =>
-            option(
-              p.key === task.priority,
-              <>
-                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{background: p.color}} />
-                {p.label}
-              </>,
-              () => (p.key === task.priority ? onClose() : void update({priority: p.key}, `Priority: ${p.label}`)),
-              p.key,
-            ),
-          ),
-        )}
-
-      {item('status', <Check className="h-4 w-4" />, 'Status', STATUSES.find(s => s.key === status)?.label)}
-      {sub === 'status' &&
-        subList(
+        {item(
+          'status',
+          CircleDashed,
+          'Status',
+          STATUSES.find(s => s.key === status)?.label,
           STATUSES.map(s =>
-            option(
-              s.key === status,
-              s.label,
-              () =>
-                s.key === status
-                  ? onClose()
-                  : void apply(async () => {
-                      const result = await saveTaskChanges(task, {status: s.key, isCompleted: s.key === 'done'});
-                      if (result.warning) throw new Error(result.warning);
-                    }, s.key === 'done' ? 'Task completed' : `Marked ${s.label.toLowerCase()}`),
-              s.key,
-            ),
+            option(s.key, s.key === status, s.label, () => {
+              void apply(
+                async () => {
+                  const result = await saveTaskChanges(task, {isCompleted: s.key === 'done', status: s.key});
+                  if (result.warning) throw new Error(result.warning);
+                },
+                s.key === 'done' ? 'Task completed' : `Marked ${s.label.toLowerCase()}`,
+              );
+            }),
           ),
         )}
-
-      {item('due', <CalendarDays className="h-4 w-4" />, 'Due', dueLabel)}
-      {sub === 'due' &&
-        subList(
+        {item(
+          'priority',
+          Flag,
+          'Priority',
+          task.priority || 'None',
+          PRIORITIES.map(p => option(p.key, p.key === (task.priority || 'None'), dot(p.color, p.label), () => update({priority: p.key}, p.key === 'None' ? 'Priority removed' : `${p.label} priority`))),
+        )}
+        {item(
+          'due',
+          CalendarDays,
+          'Due',
+          task.dueDate ? new Date(task.dueDate).toLocaleDateString(undefined, {day: 'numeric', month: 'short'}) : 'None',
           <>
-            {option(false, 'Today', () => void update({dueDate: dueIn(0)}, 'Due today'), 'today')}
-            {option(false, 'Tomorrow', () => void update({dueDate: dueIn(1)}, 'Due tomorrow'), 'tomorrow')}
-            {option(false, 'Next Monday', () => void update({dueDate: dueIn(nextMonday())}, 'Due next Monday'), 'monday')}
-            {option(false, 'In a week', () => void update({dueDate: dueIn(7)}, 'Due in a week'), 'week')}
-            <label className="flex items-center gap-2 px-2.5 py-1.5 text-[12.5px] text-slate-600">
-              Pick
+            {DUES.map(due => option(due.label, false, due.label, () => update({dueDate: dueIn(due.days())}, due.notice)))}
+            <label className={styles.pick}>
+              Date
               <input
-                className="min-w-0 flex-1 rounded-md border border-slate-200 px-1.5 py-0.5 text-[12px]"
+                className={ui.field}
                 onChange={e => {
                   if (!e.target.value) return;
                   const d = new Date(`${e.target.value}T17:00:00`);
-                  void update({dueDate: d.toISOString()}, `Due ${d.toLocaleDateString(undefined, {month: 'short', day: 'numeric'})}`);
+                  update({dueDate: d.toISOString()}, `Due ${d.toLocaleDateString(undefined, {day: 'numeric', month: 'short'})}`);
                 }}
                 type="date"
               />
             </label>
-            {task.dueDate && option(false, 'No due date', () => void update({dueDate: null}, 'Due date cleared'), 'none')}
+            {task.dueDate && option('none', false, 'No due date', () => update({dueDate: null}, 'Due date cleared'))}
           </>,
         )}
-
-      {item('assign', <UserRound className="h-4 w-4" />, 'Assigned to', assigned || 'No one')}
-      {sub === 'assign' &&
-        subList(
-          <div className="max-h-56 overflow-y-auto">
-            {staff === null && <p className="px-2.5 py-1.5 text-[12px] text-slate-400">Loading…</p>}
-            {staff !== null && !staff.length && <p className="px-2.5 py-1.5 text-[12px] text-slate-400">Add people from Assigned to in a task's details.</p>}
-            {assigned && option(false, 'Not assigned', () => void update({assignedTo: null}, 'Unassigned'), 'none')}
+        {item(
+          'category',
+          Layers,
+          'Category',
+          TASK_BUCKETS.find(b => b.key === category)?.short,
+          TASK_BUCKETS.map(b => option(b.key, b.key === category, dot(b.color, b.label), () => update({bucket: b.key}, `Moved to ${b.label}`))),
+        )}
+        {item(
+          'assign',
+          UserRound,
+          'Assigned to',
+          assigned || 'No one',
+          <>
+            {staff === null && <p className={styles.hint}>Loading…</p>}
+            {staff !== null && !staff.length && <p className={styles.hint}>Add people under “Assigned to” in a task’s details.</p>}
+            {assigned && option('none', false, 'Not assigned', () => update({assignedTo: null}, 'Unassigned'))}
             {(staff || []).map(p =>
               option(
+                p._id,
                 task.assignedTo?.staffId ? task.assignedTo.staffId === p._id : assigned.toLowerCase() === p.name.toLowerCase(),
                 <>
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#1f8a7a] text-[8.5px] font-bold text-white">{initialsOf(p.name)}</span>
-                  <span className="truncate">{p.name}</span>
-                  {p.sectionId && <small className="text-[10.5px] text-slate-400">page</small>}
+                  <b>{initialsOf(p.name)}</b>
+                  <span>{p.name}</span>
                 </>,
-                () => void update({assignedTo: {staffId: p._id, name: p.name, email: p.email || ''}}, `Assigned to ${p.name}`),
-                p._id,
+                () => update({assignedTo: {email: p.email || '', name: p.name, staffId: p._id}}, `Assigned to ${p.name}`),
               ),
             )}
-          </div>,
+          </>,
         )}
-
-      <div className="my-1 h-px bg-slate-100" />
-      <button
-        className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-[7px] text-left text-[13px] text-slate-700 hover:bg-slate-50"
-        disabled={saving}
-        onClick={() => void update({isArchived: !task.isArchived}, task.isArchived ? 'Back in your list' : 'Archived')}
-        type="button">
-        <span className="flex w-4 justify-center text-slate-400">{task.isArchived ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}</span>
-        {task.isArchived ? 'Unarchive' : 'Archive'}
-      </button>
-      <button
-        className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-[7px] text-left text-[13px] text-rose-600 hover:bg-rose-50"
-        disabled={saving}
-        onClick={() => {
-          if (window.confirm(`Delete “${task.title}”? This can’t be undone.`)) void apply(() => api.remove(task._id), 'Task deleted');
-        }}
-        type="button">
-        <span className="flex w-4 justify-center">
-          <Trash2 className="h-4 w-4" />
-        </span>
-        Delete
-      </button>
-      {saving && <Loader2 className="absolute right-3 top-2.5 h-3.5 w-3.5 animate-spin text-slate-400" />}
-      {error && <p className="px-2.5 py-1 text-[12px] text-rose-600">{error}</p>}
-    </div>,
-    document.body,
+        <hr />
+        <button className={styles.item} onClick={() => update({isArchived: !task.isArchived}, task.isArchived ? 'Back in your list' : 'Archived')} type="button">
+          {task.isArchived ? <ArchiveRestore /> : <Archive />}
+          <span>{task.isArchived ? 'Unarchive' : 'Archive'}</span>
+        </button>
+        <button className={styles.item} data-danger onClick={() => void remove()} type="button">
+          <Trash2 />
+          <span>Delete</span>
+        </button>
+        {error && (
+          <p className={styles.error} role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+    </Popover>
   );
 }

@@ -1,0 +1,564 @@
+/* A task's form: in the tasks panel, beside a task's page, and on a phone. */
+.form {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  color: var(--n-text);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.form fieldset {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  color: var(--n-ink);
+  font-weight: 600;
+}
+
+/* What it's called */
+.title {
+  display: block;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--n-ink);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.35;
+  outline: none;
+  resize: none;
+  box-shadow: none;
+}
+.title::placeholder {
+  color: var(--n-faint);
+  opacity: 1;
+}
+.title:focus {
+  box-shadow: none;
+}
+
+/* ── Label on the left, value on the right ────────────────────────────────── */
+.props {
+  display: grid;
+  gap: 6px;
+}
+.prop {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+}
+.prop > label,
+.prop > span:first-child {
+  color: var(--n-muted);
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+.inline {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.inline > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.edit {
+  display: grid;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  color: var(--n-faint);
+  place-items: center;
+}
+.edit:hover {
+  background: var(--n-hover);
+  color: var(--n-ink);
+}
+
+/* Fields */
+.form input:not([type='checkbox']):not([role='combobox']),
+.form select,
+.form textarea:not(.title) {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--n-line);
+  border-radius: 8px;
+  background: var(--n-surface);
+  color: var(--n-ink);
+  font-size: 13px;
+  transition:
+    border-color 0.14s var(--n-ease),
+    box-shadow 0.14s var(--n-ease);
+}
+.form select {
+  padding-right: 28px;
+  background-position: right 6px center;
+  background-size: 1.2em;
+}
+.form textarea:not(.title) {
+  height: auto;
+  padding: 7px 9px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.form input::placeholder,
+.form textarea::placeholder {
+  color: var(--n-faint);
+  opacity: 1;
+}
+.form input:not([type='checkbox']):not([role='combobox']):hover,
+.form select:hover,
+.form textarea:not(.title):hover {
+  border-color: var(--n-line-strong);
+}
+.form input:not([type='checkbox']):not([role='combobox']):focus,
+.form select:focus,
+.form textarea:not(.title):focus {
+  border-color: var(--n-accent);
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(44, 95, 67, 0.14);
+}
+.form button:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: 1px;
+}
+
+/* Status: one of three */
+.seg {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--n-hover);
+}
+.seg button {
+  flex: 1;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 7px;
+  color: var(--n-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.seg button:hover {
+  color: var(--n-ink);
+}
+.seg button[aria-checked='true'] {
+  background: var(--n-surface);
+  box-shadow: 0 1px 2px rgba(20, 38, 27, 0.12);
+  color: var(--n-ink);
+  font-weight: 550;
+}
+.seg button[aria-checked='true'][data-status='in-progress'] {
+  color: var(--n-warn);
+}
+.seg button[aria-checked='true'][data-status='done'] {
+  color: var(--n-accent);
+}
+
+/* Priority and quick dates */
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.pills button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  color: var(--n-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.pills button:hover {
+  background: var(--n-hover);
+  color: var(--n-ink);
+}
+.pills button[aria-checked='true'],
+.pills button[aria-pressed='true'] {
+  background: var(--n-active);
+  color: var(--n-active-ink);
+}
+.pills button[aria-checked='true'][data-level='Low'] {
+  background: var(--n-info-soft);
+  color: var(--n-info);
+}
+.pills button[aria-checked='true'][data-level='Medium'] {
+  background: var(--n-warn-soft);
+  color: var(--n-warn);
+}
+.pills button[aria-checked='true'][data-level='High'] {
+  background: var(--n-danger-soft);
+  color: var(--n-danger);
+}
+.pills i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.due {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.form .due input:not([type='checkbox']):not([role='combobox']) {
+  flex: 0 1 138px;
+}
+
+/* ── Sections ─────────────────────────────────────────────────────────────── */
+.section {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--n-line);
+}
+.label {
+  display: block;
+  margin-bottom: 7px;
+  color: var(--n-ink);
+  font-weight: 600;
+}
+.subLabel {
+  display: block;
+  margin: 10px 0 5px;
+  color: var(--n-muted);
+  font-size: 12.5px;
+}
+
+/* Checklist */
+.steps {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+  color: var(--n-ink);
+  font-weight: 600;
+}
+.steps i {
+  flex: 1;
+  max-width: 110px;
+  height: 4px;
+  margin-left: auto;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--n-line);
+}
+.steps b {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--n-accent);
+  transform: scaleX(var(--done, 0));
+  transform-origin: left;
+  transition: transform 0.25s var(--n-ease);
+}
+.steps small {
+  color: var(--n-faint);
+  font-size: 12px;
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
+}
+.step {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 -6px;
+  padding: 0 2px 0 6px;
+  border-radius: 7px;
+}
+.step:hover {
+  background: var(--n-hover);
+}
+.step input[type='checkbox'] {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-top: 6px;
+  border: 1.5px solid #849187;
+  border-radius: 5px;
+  background-color: var(--n-surface);
+  color: var(--n-accent);
+  cursor: pointer;
+}
+.step input[type='checkbox']:checked {
+  border-color: var(--n-accent);
+  background-color: var(--n-accent);
+}
+.step input[type='checkbox']:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(44, 95, 67, 0.2);
+}
+.form .step textarea:not(.title) {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 4px;
+  border-color: transparent;
+  background: transparent;
+  line-height: 1.5;
+  resize: none;
+}
+.form .step textarea:not(.title):focus {
+  border-color: transparent;
+  box-shadow: none;
+}
+.step textarea[data-done='true'] {
+  color: var(--n-faint) !important;
+  text-decoration: line-through;
+  text-decoration-color: #a9b6ad;
+}
+.step > button {
+  display: grid;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  margin-top: 2px;
+  border-radius: 6px;
+  color: var(--n-faint);
+  opacity: 0;
+  place-items: center;
+}
+.step:hover > button,
+.step:focus-within > button,
+.step > button:focus-visible {
+  opacity: 1;
+}
+.step > button:hover {
+  background: var(--n-danger-soft);
+  color: var(--n-danger);
+}
+.addStep {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  color: var(--n-faint);
+}
+.form .addStep input:not([type='checkbox']):not([role='combobox']) {
+  flex: 1;
+  height: 28px;
+  padding: 0 4px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.addStep button {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 7px;
+  background: var(--n-active);
+  color: var(--n-active-ink);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+
+/* The note it belongs to */
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.links button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 7px;
+  color: var(--n-accent);
+  font-weight: 500;
+}
+.links button:hover {
+  background: var(--n-hover);
+}
+.links span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.error {
+  margin-top: 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--n-danger-soft);
+  color: var(--n-danger);
+}
+
+/* Stays in view however long the form is */
+.save {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 10px 0;
+  border-top: 1px solid var(--n-line);
+  background: var(--form-bg, var(--n-surface));
+}
+.save > span {
+  min-width: 0;
+  color: var(--n-faint);
+  font-size: 12.5px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-left: -8px;
+  padding-bottom: 14px;
+}
+.actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 7px;
+  color: var(--n-muted);
+  font-size: 12.5px;
+}
+.actions button:hover {
+  background: var(--n-hover);
+  color: var(--n-ink);
+}
+.actions button[data-danger]:hover {
+  background: var(--n-danger-soft);
+  color: var(--n-danger);
+}
+.actions button:disabled {
+  opacity: 0.45;
+}
+
+/* Beside a task's page: its heading stays at the top of the column */
+.form[data-variant='panel'] {
+  max-width: none;
+  margin: 0;
+  padding: 0 16px;
+}
+.form[data-variant='panel'] .heading {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  margin: 0 -16px 6px;
+  padding: 0 10px 0 16px;
+  background: var(--form-bg, var(--n-surface));
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Fingers: 16px text stops phones zooming in on a field, and everything is easier to hit */
+@media (pointer: coarse) {
+  .form {
+    font-size: 15px;
+  }
+  .form input:not([type='checkbox']):not([role='combobox']),
+  .form select,
+  .form textarea:not(.title) {
+    height: 42px;
+    padding-inline: 12px;
+    font-size: 16px;
+  }
+  .form .step textarea:not(.title) {
+    height: auto;
+    padding: 8px 4px;
+  }
+  .title {
+    font-size: 20px;
+  }
+  .prop {
+    grid-template-columns: 1fr;
+    gap: 5px;
+    padding-top: 6px;
+  }
+  .prop > label,
+  .prop > span:first-child,
+  .subLabel {
+    font-size: 13.5px;
+  }
+  .seg button {
+    height: 38px;
+    font-size: 14.5px;
+  }
+  .pills button {
+    height: 38px;
+    padding: 0 13px;
+    font-size: 14.5px;
+  }
+  .form .due input:not([type='checkbox']):not([role='combobox']) {
+    flex: 1 1 100%;
+  }
+  .edit,
+  .step > button {
+    width: 40px;
+    height: 40px;
+    margin-top: 0;
+    opacity: 1;
+  }
+  .step input[type='checkbox'] {
+    width: 22px;
+    height: 22px;
+    margin-top: 10px;
+  }
+  .addStep {
+    height: 44px;
+  }
+  .form .addStep input:not([type='checkbox']):not([role='combobox']) {
+    height: 42px;
+    padding: 0 4px;
+  }
+  .addStep button {
+    height: 36px;
+    padding: 0 14px;
+    font-size: 14px;
+  }
+  .links button,
+  .actions button {
+    height: 40px;
+    padding: 0 12px;
+    font-size: 14.5px;
+  }
+  .save {
+    padding: 12px 0 calc(12px + env(safe-area-inset-bottom));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .steps b {
+    transition: none;
+  }
+}

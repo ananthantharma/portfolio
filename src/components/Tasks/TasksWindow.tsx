@@ -1431,7 +1431,7 @@ export default function TasksWindow({
   );
   const extras = (
     <>
-      {menu && <TaskQuickMenu at={{x: menu.x, y: menu.y}} onClose={() => setMenu(null)} onNotice={setNotice} task={tasks.find(t => t._id === menu.task._id) || menu.task} />}
+      {menu && <TaskQuickMenu anchor={{x: menu.x, y: menu.y}} onClose={() => setMenu(null)} onNotice={setNotice} task={tasks.find(t => t._id === menu.task._id) || menu.task} />}
 
       {assigning && <AssignWorkWindow onClose={() => setAssigning(false)} />}
       {creating && (

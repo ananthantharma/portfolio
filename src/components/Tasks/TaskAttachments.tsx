@@ -1,14 +1,15 @@
 /* eslint-disable react-memo/require-memo, react-memo/require-usememo */
 'use client';
 
-import {AlertCircle, Download, ExternalLink, File as FileIcon, FileArchive, FileSpreadsheet, FileText, Film, Image as ImageIcon, Loader2, Music, Paperclip, Presentation, RotateCcw, UploadCloud, X} from 'lucide-react';
+import {AlertCircle, Download, ExternalLink, File as FileIcon, FileArchive, FileSpreadsheet, FileText, Film, Image as ImageIcon, Loader2, Music, Paperclip, Plus, Presentation, RotateCcw, UploadCloud, X} from 'lucide-react';
 import React, {useEffect, useRef, useState, useSyncExternalStore} from 'react';
-import {createPortal} from 'react-dom';
 
 import {driveIdOf, openLink} from '@/lib/driveFiles';
 
+import {askFirst} from '../Notes/shell/feedback';
+import {Popover} from '../Notes/shell/Menu';
 import {api} from './api';
-import styles from './TaskWorkspace.module.css';
+import styles from './TaskFiles.module.css';
 import {Attachment, Task} from './types';
 
 /** Files attached to tasks live in this folder of the user's Google Drive. */
@@ -67,7 +68,7 @@ export async function uploadToDrive(file: File, onProgress?: (fraction: number) 
 const pending = new Map<string, File[]>();
 const listeners = new Set<() => void>();
 const EMPTY: File[] = [];
-const notify = () => listeners.forEach(fn => fn());
+const announce = () => listeners.forEach(fn => fn());
 const subscribe = (fn: () => void) => {
   listeners.add(fn);
   return () => {
@@ -76,12 +77,12 @@ const subscribe = (fn: () => void) => {
 };
 export const pendingFiles = (key: string) => pending.get(key) || EMPTY;
 export function clearPendingFiles(key: string) {
-  if (pending.delete(key)) notify();
+  if (pending.delete(key)) announce();
 }
 function setPending(key: string, files: File[]) {
   if (files.length) pending.set(key, files);
   else pending.delete(key);
-  notify();
+  announce();
 }
 
 /**
@@ -146,7 +147,7 @@ export function downloadUrl(att: Attachment, index: number, taskId: string) {
 function FileTile({name, type}: {name: string; type?: string}) {
   const kind = fileKind(name, type);
   return (
-    <span className={styles.fileTile} data-tone={kind.tone}>
+    <span className={styles.tile} data-tone={kind.tone}>
       <kind.Icon size={16} />
     </span>
   );
@@ -218,7 +219,13 @@ export default function TaskAttachments({task, pendingKey}: {task?: Task; pendin
   const remove = async (att: Attachment) => {
     if (!taskId || !att._id) return;
     const drive = att.storageType === 'drive';
-    if (!window.confirm(drive ? `Remove “${att.name}” from this task? It also moves to your Google Drive trash, where you can restore it for 30 days.` : `Remove “${att.name}” from this task?`)) return;
+    const isSure = await askFirst({
+      title: `Remove “${att.name}” from this task?`,
+      body: drive ? 'It also moves to your Google Drive trash, where you can restore it for 30 days.' : undefined,
+      confirmLabel: 'Remove',
+      danger: true,
+    });
+    if (!isSure) return;
     setRemoving(att._id);
     setError(null);
     try {
@@ -250,33 +257,35 @@ export default function TaskAttachments({task, pendingKey}: {task?: Task; pendin
         addFiles(e.dataTransfer.files);
       }}
       ref={root}>
-      <div className={styles.filesHead}>
+      <div className={styles.head}>
         <span>
-          <Paperclip size={14} /> Files {count > 0 && <em>{count}</em>}
+          Files {count > 0 && <em>{count}</em>}
         </span>
-        <button onClick={() => input.current?.click()} type="button">
-          <UploadCloud size={14} /> Add files
-        </button>
+        {count + uploads.length > 0 && (
+          <button onClick={() => input.current?.click()} type="button">
+            <Plus size={14} /> Add files
+          </button>
+        )}
         <input hidden multiple onChange={e => (e.target.files && addFiles(e.target.files), (e.target.value = ''))} ref={input} type="file" />
       </div>
 
       {attachments.map((att, index) => (
-        <div className={styles.fileRow} data-busy={removing === att._id} key={att._id || `${att.name}-${index}`}>
+        <div className={styles.row} data-busy={removing === att._id} key={att._id || `${att.name}-${index}`}>
           <FileTile name={att.name} type={att.type} />
-          <a className={styles.fileName} href={openUrl(att, index, taskId!)} rel="noreferrer" target="_blank" title={att.storageType === 'drive' ? `Open ${att.name} in Google Drive` : `Open ${att.name}`}>
+          <a className={styles.name} href={openUrl(att, index, taskId!)} rel="noreferrer" target="_blank" title={att.storageType === 'drive' ? `Open ${att.name} in Google Drive` : `Open ${att.name}`}>
             <b>{att.name}</b>
             <small>
               {[fileKind(att.name, att.type).label, formatBytes(att.size), att.storageType === 'drive' ? 'Google Drive' : ''].filter(Boolean).join(' · ')}
             </small>
           </a>
-          <a aria-label={`Download ${att.name}`} className={styles.fileBtn} download={att.name} href={downloadUrl(att, index, taskId!)} title="Download">
+          <a aria-label={`Download ${att.name}`} className={styles.btn} download={att.name} href={downloadUrl(att, index, taskId!)} title="Download">
             <Download size={15} />
           </a>
-          <a aria-label={`Open ${att.name} in a new tab`} className={styles.fileBtn} href={openUrl(att, index, taskId!)} rel="noreferrer" target="_blank" title={att.storageType === 'drive' ? 'Open in Google Drive' : 'Open'}>
+          <a aria-label={`Open ${att.name} in a new tab`} className={styles.btn} href={openUrl(att, index, taskId!)} rel="noreferrer" target="_blank" title={att.storageType === 'drive' ? 'Open in Google Drive' : 'Open'}>
             <ExternalLink size={15} />
           </a>
           {att._id && (
-            <button aria-label={`Remove ${att.name}`} className={styles.fileBtn} data-danger disabled={removing === att._id} onClick={() => void remove(att)} title="Remove" type="button">
+            <button aria-label={`Remove ${att.name}`} className={styles.btn} data-danger disabled={removing === att._id} onClick={() => void remove(att)} title="Remove" type="button">
               {removing === att._id ? <Loader2 className="animate-spin" size={15} /> : <X size={15} />}
             </button>
           )}
@@ -284,60 +293,57 @@ export default function TaskAttachments({task, pendingKey}: {task?: Task; pendin
       ))}
 
       {uploads.map(upload => (
-        <div className={styles.fileRow} data-state={upload.error ? 'error' : 'uploading'} key={upload.id}>
+        <div className={styles.row} data-state={upload.error ? 'error' : 'uploading'} key={upload.id}>
           <FileTile name={upload.file.name} type={upload.file.type} />
-          <span className={styles.fileName}>
+          <span className={styles.name}>
             <b>{upload.file.name}</b>
             {upload.error ? (
               <small data-error>
                 <AlertCircle size={12} /> {upload.error}
               </small>
             ) : (
-              <span aria-valuemax={100} aria-valuemin={0} aria-valuenow={Math.round(upload.progress * 100)} className={styles.fileBar} role="progressbar">
-                <i style={{width: `${Math.max(4, upload.progress * 100)}%`}} />
+              <span aria-valuemax={100} aria-valuemin={0} aria-valuenow={Math.round(upload.progress * 100)} className={styles.bar} role="progressbar">
+                <i style={{['--done' as string]: Math.max(0.04, upload.progress)}} />
               </span>
             )}
           </span>
           {upload.error ? (
             <>
-              <button aria-label={`Try ${upload.file.name} again`} className={styles.fileBtn} onClick={() => void send(upload)} title="Try again" type="button">
+              <button aria-label={`Try ${upload.file.name} again`} className={styles.btn} onClick={() => void send(upload)} title="Try again" type="button">
                 <RotateCcw size={15} />
               </button>
-              <button aria-label="Dismiss" className={styles.fileBtn} onClick={() => setUploads(list => list.filter(u => u.id !== upload.id))} title="Dismiss" type="button">
+              <button aria-label="Dismiss" className={styles.btn} onClick={() => setUploads(list => list.filter(u => u.id !== upload.id))} title="Dismiss" type="button">
                 <X size={15} />
               </button>
             </>
           ) : (
-            <span className={styles.filePct}>{Math.round(upload.progress * 100)}%</span>
+            <span className={styles.percent}>{Math.round(upload.progress * 100)}%</span>
           )}
         </div>
       ))}
 
       {queued.map((file, index) => (
-        <div className={styles.fileRow} key={`${file.name}-${index}`}>
+        <div className={styles.row} key={`${file.name}-${index}`}>
           <FileTile name={file.name} type={file.type} />
-          <span className={styles.fileName}>
+          <span className={styles.name}>
             <b>{file.name}</b>
             <small>{[fileKind(file.name, file.type).label, formatBytes(file.size), 'Uploads when you create the task'].filter(Boolean).join(' · ')}</small>
           </span>
-          <button aria-label={`Remove ${file.name}`} className={styles.fileBtn} data-danger onClick={() => pendingKey && setPending(pendingKey, queued.filter((_, i) => i !== index))} title="Remove" type="button">
+          <button aria-label={`Remove ${file.name}`} className={styles.btn} data-danger onClick={() => pendingKey && setPending(pendingKey, queued.filter((_, i) => i !== index))} title="Remove" type="button">
             <X size={15} />
           </button>
         </div>
       ))}
 
       {count === 0 && uploads.length === 0 && (
-        <button className={styles.fileDrop} onClick={() => input.current?.click()} type="button">
-          <UploadCloud size={18} />
-          <span>
-            <b>Drop files here</b>, paste a screenshot, or click to choose
-          </span>
-          <small>Stored in your Google Drive, opened from this task</small>
+        <button className={styles.drop} onClick={() => input.current?.click()} type="button">
+          <UploadCloud size={16} />
+          Drop files here, paste a screenshot, or choose. They go to your Google Drive.
         </button>
       )}
-      {dragging && <div className={styles.fileOver}>Drop to attach</div>}
+      {dragging && <div className={styles.over}>Drop to attach</div>}
       {error && (
-        <p className={styles.fileError} role="alert">
+        <p className={styles.error} role="alert">
           {error}
         </p>
       )}
@@ -350,77 +356,47 @@ export default function TaskAttachments({task, pendingKey}: {task?: Task; pendin
  * Renders nothing when the task has no files.
  */
 export function AttachmentChip({task, size = 13, className = ''}: {task: Task; size?: number; className?: string}) {
-  const [at, setAt] = useState<{left: number; top: number} | null>(null);
+  const [isOpen, setIsOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const files = task.attachments || [];
-
-  useEffect(() => {
-    if (!at) return;
-    const close = (event: Event) => {
-      if (event.type === 'keydown' && (event as KeyboardEvent).key !== 'Escape') return;
-      // Clicks and scrolling inside the list itself keep it open
-      if ((event.type === 'pointerdown' || event.type === 'scroll') && (event.target as HTMLElement).closest?.('[data-file-pop]')) return;
-      setAt(null);
-    };
-    window.addEventListener('pointerdown', close);
-    window.addEventListener('keydown', close);
-    window.addEventListener('scroll', close, true);
-    window.addEventListener('resize', close);
-    return () => {
-      window.removeEventListener('pointerdown', close);
-      window.removeEventListener('keydown', close);
-      window.removeEventListener('scroll', close, true);
-      window.removeEventListener('resize', close);
-    };
-  }, [at]);
-
   if (!files.length) return null;
-  const toggle = (event: React.MouseEvent) => {
-    event.stopPropagation();
-    if (at) return setAt(null);
-    const rect = button.current!.getBoundingClientRect();
-    const width = 300;
-    const height = Math.min(files.length, 6) * 46 + 46;
-    setAt({left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)), top: rect.bottom + height + 8 > window.innerHeight ? Math.max(8, rect.top - height - 6) : rect.bottom + 6});
-  };
+  const label = `${files.length} file${files.length === 1 ? '' : 's'}`;
   return (
     <>
       <button
-        aria-expanded={!!at}
-        aria-label={`${files.length} file${files.length === 1 ? '' : 's'} attached`}
-        className={`${styles.fileChip} ${className}`}
-        data-file-pop
-        onClick={toggle}
+        aria-expanded={isOpen}
+        aria-label={`${label} attached`}
+        className={`${styles.chip} ${className}`}
+        onClick={e => {
+          e.stopPropagation();
+          setIsOpen(open => !open);
+        }}
         onPointerDown={e => e.stopPropagation()}
         ref={button}
-        title={`${files.length} file${files.length === 1 ? '' : 's'}. Click to open`}
+        title={`${label}. Click to open`}
         type="button">
         <Paperclip size={size} />
         {files.length}
       </button>
-      {at &&
-        createPortal(
-          <div className={styles.filePop} data-file-pop onClick={e => e.stopPropagation()} role="dialog" style={{left: at.left, top: at.top}}>
-            <header>
-              <Paperclip size={13} /> {files.length} file{files.length === 1 ? '' : 's'}
-            </header>
-            <div>
-              {files.map((att, index) => (
-                <div className={styles.fileRow} key={att._id || `${att.name}-${index}`}>
-                  <FileTile name={att.name} type={att.type} />
-                  <a className={styles.fileName} href={openUrl(att, index, task._id)} rel="noreferrer" target="_blank" title={`Open ${att.name}`}>
-                    <b>{att.name}</b>
-                    <small>{[fileKind(att.name, att.type).label, formatBytes(att.size)].filter(Boolean).join(' · ')}</small>
-                  </a>
-                  <a aria-label={`Download ${att.name}`} className={styles.fileBtn} download={att.name} href={downloadUrl(att, index, task._id)} title="Download">
-                    <Download size={15} />
-                  </a>
-                </div>
-              ))}
-            </div>
-          </div>,
-          document.body,
-        )}
+      {isOpen && button.current && (
+        <Popover anchor={button.current} label={`Files of ${task.title}`} onClose={() => setIsOpen(false)} width={300}>
+          <div className={styles.pop} onClick={e => e.stopPropagation()}>
+            <header>{label}</header>
+            {files.map((att, index) => (
+              <div className={styles.row} key={att._id || `${att.name}-${index}`}>
+                <FileTile name={att.name} type={att.type} />
+                <a className={styles.name} href={openUrl(att, index, task._id)} rel="noreferrer" target="_blank" title={`Open ${att.name}`}>
+                  <b>{att.name}</b>
+                  <small>{[fileKind(att.name, att.type).label, formatBytes(att.size)].filter(Boolean).join(' · ')}</small>
+                </a>
+                <a aria-label={`Download ${att.name}`} className={styles.btn} download={att.name} href={downloadUrl(att, index, task._id)} title="Download">
+                  <Download size={15} />
+                </a>
+              </div>
+            ))}
+          </div>
+        </Popover>
+      )}
     </>
   );
 }

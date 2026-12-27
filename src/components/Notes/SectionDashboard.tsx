@@ -213,7 +213,7 @@ const SectionDashboard = React.memo(function SectionDashboard({
 
   return (
     <div className={styles.page}>
-      <header className={styles.head}>
+      <header className={styles.head} data-named-above>
         <div>
           <h1>{section.name}</h1>
           <p>
@@ -244,7 +244,7 @@ const SectionDashboard = React.memo(function SectionDashboard({
                 ))}
               </select>
             </label>
-            <button className={`${ui.btn} ${ui.outline}`} onClick={newPage} type="button">
+            <button className={`${ui.btn} ${ui.outline} ${styles.onlyWide}`} onClick={newPage} type="button">
               <DocumentPlusIcon />
               New page
             </button>

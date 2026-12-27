@@ -11,7 +11,7 @@ import {saveTaskChanges} from './taskActions';
 import {clearPendingFiles, pendingFiles} from './TaskAttachments';
 import {AssigneePill, linkIcon, useTaskCategories, useTaskGroups, useVendorOptions} from './TaskExtras';
 import {useTaskCollection} from './TaskProvider';
-import {NoteContext, TaskEditor} from './TaskWorkspace';
+import {NoteContext, TaskEditor} from './TaskForm';
 import styles from './TaskWorkspace.module.css';
 import {bucketOf, categoryOf, daysUntil, formatDue, statusOf, subtaskProgress, Task, vendorIdOf, vendorOf} from './types';
 

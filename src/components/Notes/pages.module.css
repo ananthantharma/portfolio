@@ -425,22 +425,6 @@ button.row:focus-visible {
   }
 }
 
-/* Too narrow for the title and its preview side by side */
-@container page (max-width: 520px) {
-  .open {
-    flex-direction: column;
-    align-items: stretch;
-    padding: 6px 8px 7px 4px;
-    line-height: 18.5px;
-  }
-  .open strong {
-    max-width: none;
-  }
-  .open small {
-    flex: none;
-  }
-}
-
 @media (pointer: coarse) {
   .row {
     min-height: 46px;
@@ -468,9 +452,44 @@ button.row:focus-visible {
     height: 36px;
   }
 }
+/* Too narrow for the title and its preview side by side */
+@container page (max-width: 520px) {
+  .open {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 6px 8px 7px 4px;
+    line-height: 18.5px;
+  }
+  .open strong {
+    max-width: none;
+  }
+  .open small {
+    flex: none;
+  }
+}
+
 @media (max-width: 600px) {
   .page {
-    padding: 20px 16px 40px;
+    padding: 14px 16px 40px;
+  }
+  .head {
+    margin-bottom: 10px;
+  }
+  .head[data-named-above] > div:first-of-type {
+    flex: 1 1 auto;
+  }
+  .head[data-named-above] h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .head[data-named-above] p {
+    margin-top: 0;
+  }
+  .onlyWide {
+    display: none;
   }
   .item > .when,
   .item > .due {

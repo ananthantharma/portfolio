@@ -2,15 +2,18 @@
 'use client';
 
 import {Check, ChevronDown, Link2, ListTodo, Plus, Search, Unlink} from 'lucide-react';
+import dynamic from 'next/dynamic';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 
 import {api} from '../../Tasks/api';
+import {FormBones} from '../../Tasks/bones';
 import {saveTaskChanges} from '../../Tasks/taskActions';
 import {AssigneePill, CopySubjectButton, glowStyle, GlowToggles, isAssignedTo, VendorPill} from '../../Tasks/TaskExtras';
 import {useTaskCollection} from '../../Tasks/TaskProvider';
-import {TaskEditor} from '../../Tasks/TaskWorkspace';
 import {daysUntil, extraLinksOf, formatDue, glowOf, isLinkedTo, smartCompare, statusOf, Task, TaskAssignee, TaskVendor, vendorIdOf} from '../../Tasks/types';
 import styles from './VendorPage.module.css';
+
+const TaskEditor = dynamic(() => import('../../Tasks/TaskForm'), {loading: () => <FormBones />, ssr: false});
 
 interface Props {
   vendor: TaskVendor;

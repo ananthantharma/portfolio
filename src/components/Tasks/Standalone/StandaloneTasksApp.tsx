@@ -2074,7 +2074,7 @@ function StandaloneTasksInner() {
         {/* Modals & Portals */}
         {menu && (
           <TaskQuickMenu
-            at={{x: menu.x, y: menu.y}}
+            anchor={{x: menu.x, y: menu.y}}
             onClose={() => setMenu(null)}
             onNotice={setNotice}
             task={tasks.find(t => t._id === menu.task._id) || menu.task}

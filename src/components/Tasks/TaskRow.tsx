@@ -1,169 +1,111 @@
-/* eslint-disable react-memo/require-memo, react-memo/require-usememo */
 'use client';
+/* eslint-disable react-memo/require-memo, react-memo/require-usememo -- small pieces; the row itself is memoized */
+import {Check, MoreHorizontal, Palette, X} from 'lucide-react';
+import React, {useRef, useState} from 'react';
 
-import {Check, Palette, X} from 'lucide-react';
-import React, {useEffect, useRef, useState} from 'react';
-import {createPortal} from 'react-dom';
-
+import {notify} from '../Notes/shell/feedback';
+import {Anchor, Popover} from '../Notes/shell/Menu';
 import {api} from './api';
 import {AttachmentChip} from './TaskAttachments';
-import {useTaskCollection} from './TaskProvider';
-import styles from './TaskWorkspace.module.css';
+import styles from './TaskRow.module.css';
 import {colorOf, colorPatch, daysUntil, formatDue, statusOf, Task, TASK_COLOR_KEYS, TASK_COLORS, TaskColor} from './types';
-
-type At = {left: number; top: number};
 
 /** Saves a task's colour; the list updates as soon as the server answers. */
 export async function setTaskColor(task: Task, color: TaskColor | null) {
   if (colorOf(task) === color) return;
-  await api.update(task._id, colorPatch(color));
+  await api
+    .update(task._id, colorPatch(color))
+    .catch(() => notify('The colour wasn’t saved. Try again.', {tone: 'error'}));
+}
+
+/** "Complete Order chairs, high priority": what the round button on a task does. */
+export const tickLabel = (task: Task) =>
+  `${statusOf(task) === 'done' ? 'Reopen' : 'Complete'} ${task.title}${task.priority && task.priority !== 'None' ? `, ${task.priority.toLowerCase()} priority` : ''}`;
+
+/** The round button that completes a task. Its ring shows the priority. */
+export function Tick({isBusy, onToggle, task}: {isBusy?: boolean; onToggle: (task: Task) => void; task: Task}) {
+  const isDone = statusOf(task) === 'done';
+  const priority = task.priority && task.priority !== 'None' ? task.priority : undefined;
+  return (
+    <button
+      aria-label={tickLabel(task)}
+      aria-pressed={isDone}
+      className={styles.tick}
+      data-priority={isDone ? undefined : priority}
+      disabled={isBusy}
+      onClick={e => {
+        e.stopPropagation();
+        onToggle(task);
+      }}
+      onPointerDown={e => e.stopPropagation()}
+      title={priority && !isDone ? `${priority} priority` : undefined}
+      type="button">
+      <Check strokeWidth={3.5} />
+    </button>
+  );
 }
 
 /** The eight colours (and "none") in a small floating panel. */
-export function ColorMenu({task, at, onClose}: {task: Task; at: At; onClose: () => void}) {
+export function ColorMenu({anchor, onClose, task}: {anchor: Anchor; onClose: () => void; task: Task}) {
   const current = colorOf(task);
-  const panel = useRef<HTMLDivElement>(null);
-  const [error, setError] = useState(false);
-  useEffect(() => {
-    const close = (event: Event) => {
-      if (event.type === 'keydown' && (event as KeyboardEvent).key !== 'Escape') return;
-      if (event.type === 'pointerdown' && panel.current?.contains(event.target as Node)) return;
-      onClose();
-    };
-    window.addEventListener('pointerdown', close);
-    window.addEventListener('keydown', close);
-    window.addEventListener('resize', close);
-    window.addEventListener('scroll', close, true);
-    return () => {
-      window.removeEventListener('pointerdown', close);
-      window.removeEventListener('keydown', close);
-      window.removeEventListener('resize', close);
-      window.removeEventListener('scroll', close, true);
-    };
-  }, [onClose]);
   const pick = (color: TaskColor | null) => {
     onClose();
-    void setTaskColor(task, color).catch(() => setError(true));
+    void setTaskColor(task, color);
   };
-  const width = 236;
-  const left = Math.max(8, Math.min(at.left, window.innerWidth - width - 8));
-  const top = Math.min(at.top, window.innerHeight - 64);
-  return createPortal(
-    <div aria-label={`Colour for ${task.title}`} className={styles.colorMenu} ref={panel} role="menu" style={{left, top}}>
-      <button aria-label="No colour" className={styles.colorNone} data-on={!current} onClick={() => pick(null)} role="menuitemradio" title="No colour (0)" type="button">
-        <X size={12} />
-      </button>
-      {TASK_COLOR_KEYS.map((key, i) => (
-        <button
-          aria-checked={current === key}
-          aria-label={TASK_COLORS[key].label}
-          data-on={current === key}
-          key={key}
-          onClick={() => pick(key)}
-          role="menuitemradio"
-          style={{background: TASK_COLORS[key].dot, ['--ring' as string]: TASK_COLORS[key].dot}}
-          title={`${TASK_COLORS[key].label} (${i + 1})`}
-          type="button"
-        />
-      ))}
-      {error && <span className={styles.colorError}>Not saved</span>}
-    </div>,
-    document.body,
+  return (
+    <Popover align="end" anchor={anchor} label={`Colour for ${task.title}`} onClose={onClose} role="menu" sheet={false}>
+      <div className={styles.colors}>
+        <button aria-checked={!current} aria-label="No colour" className={styles.none} onClick={() => pick(null)} role="menuitemradio" title="No colour (0)" type="button">
+          <X />
+        </button>
+        {TASK_COLOR_KEYS.map((key, i) => (
+          <button
+            aria-checked={current === key}
+            aria-label={TASK_COLORS[key].label}
+            key={key}
+            onClick={() => pick(key)}
+            role="menuitemradio"
+            style={{background: TASK_COLORS[key].dot, ['--ring' as string]: TASK_COLORS[key].dot}}
+            title={`${TASK_COLORS[key].label} (${i + 1})`}
+            type="button"
+          />
+        ))}
+      </div>
+    </Popover>
   );
 }
 
-/**
- * One task on a single line: tick, title, due date and files. The row takes the task's colour.
- * Hover for the palette; right-click anywhere on it, or press 1-8 (0 clears) while it has focus.
- */
-export default function TaskRow({
-  task,
-  selected,
-  completedLabel,
-  onToggle,
-  onOpen,
-}: {
-  task: Task;
-  selected?: boolean;
-  completedLabel?: string;
-  onToggle: () => void;
-  onOpen: () => void;
-}) {
-  const {busy, drafts} = useTaskCollection();
-  const [menu, setMenu] = useState<At | null>(null);
-  const paletteBtn = useRef<HTMLButtonElement>(null);
-  const done = statusOf(task) === 'done';
+/** A small palette button that opens the colours. */
+export function ColorButton({className = '', task}: {className?: string; task: Task}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
   const color = colorOf(task);
-  const tone = color ? TASK_COLORS[color] : null;
-  const d = daysUntil(task.dueDate);
-  // Late tasks show the date they were due (in red) rather than a long "41d overdue"
-  const due = !done && task.dueDate ? (d !== null && d < 0 ? new Date(task.dueDate).toLocaleDateString('en-US', {month: 'short', day: 'numeric'}) : formatDue(task.dueDate)) : '';
-
-  const openPalette = () => {
-    const r = paletteBtn.current?.getBoundingClientRect();
-    if (r) setMenu({left: r.right - 236, top: r.bottom + 6});
-  };
-
   return (
-    <div
-      className={styles.trow}
-      data-color={color || undefined}
-      data-done={done}
-      data-selected={selected}
-      onContextMenu={e => {
-        e.preventDefault();
-        setMenu({left: e.clientX, top: e.clientY + 4});
-      }}
-      onKeyDown={e => {
-        if (e.target !== e.currentTarget) return;
-        if (e.key === 'Enter') return onOpen();
-        if (/^[0-8]$/.test(e.key)) {
-          e.preventDefault();
-          const n = Number(e.key);
-          void setTaskColor(task, n ? TASK_COLOR_KEYS[n - 1] : null).catch(() => undefined);
-        }
-      }}
-      style={tone ? ({['--row-bg' as string]: tone.bg, ['--row-ink' as string]: tone.ink, ['--row-dot' as string]: tone.dot} as React.CSSProperties) : undefined}
-      tabIndex={0}>
+    <>
       <button
-        aria-label={`${done ? 'Reopen' : 'Complete'} ${task.title}`}
-        aria-pressed={done}
-        className={styles.tcheck}
-        disabled={busy.includes(task._id)}
-        onClick={onToggle}
-        type="button">
-        <Check size={10} strokeWidth={3.5} />
-      </button>
-      <button className={styles.ttitle} onClick={onOpen} title={task.title} type="button">
-        {task.title}
-        {drafts[task._id] && <em className={styles.draftDot} title="Unsaved edits" />}
-      </button>
-      <span className={styles.tmeta}>
-        {done && completedLabel ? (
-          <span>{completedLabel}</span>
-        ) : (
-          due && (
-            <span data-late={d !== null && d < 0} data-today={d === 0} title={`${d !== null && d < 0 ? `${-d} day${d === -1 ? '' : 's'} overdue · ` : ''}Due ${new Date(task.dueDate!).toLocaleDateString(undefined, {weekday: 'long', month: 'long', day: 'numeric'})}`}>
-              {due}
-            </span>
-          )
-        )}
-        <AttachmentChip size={12} task={task} />
-      </span>
-      <button
-        aria-expanded={!!menu}
+        aria-expanded={isOpen}
         aria-label={`Colour for ${task.title}`}
-        className={styles.tpalette}
-        onClick={() => (menu ? setMenu(null) : openPalette())}
+        className={`${styles.tool} ${className}`}
+        onClick={e => {
+          e.stopPropagation();
+          setIsOpen(open => !open);
+        }}
         onPointerDown={e => e.stopPropagation()}
-        ref={paletteBtn}
-        title="Colour (right-click, or press 1-8)"
+        ref={button}
+        title="Colour"
         type="button">
-        {color ? <span style={{background: TASK_COLORS[color].dot}} /> : <Palette size={13} />}
+        {color ? <span className={styles.dot} style={{background: TASK_COLORS[color].dot}} /> : <Palette />}
       </button>
-      {menu && <ColorMenu at={menu} onClose={() => setMenu(null)} task={task} />}
-    </div>
+      {isOpen && button.current && <ColorMenu anchor={button.current} onClose={() => setIsOpen(false)} task={task} />}
+    </>
   );
+}
+
+/** The colours a coloured task gives its row, as variables for the styles. */
+export function toneOf(task: Task) {
+  const color = colorOf(task);
+  if (!color) return undefined;
+  return {['--row-bg' as string]: TASK_COLORS[color].bg, ['--row-ink' as string]: TASK_COLORS[color].ink} as React.CSSProperties;
 }
 
 /** Background tint for a coloured task in the larger lists and boards. */
@@ -172,30 +114,91 @@ export function tintStyle(task: Task): React.CSSProperties | undefined {
   return color ? {background: TASK_COLORS[color].bg, borderColor: `${TASK_COLORS[color].dot}66`} : undefined;
 }
 
-/** A small palette button that opens the colour menu (for rows outside the sidebar). */
-export function ColorButton({task, className = ''}: {task: Task; className?: string}) {
-  const [menu, setMenu] = useState<At | null>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const color = colorOf(task);
+/** Keys on a focused row: Enter opens it, 1-8 colour it, 0 clears the colour. */
+export function rowKeys(e: React.KeyboardEvent, task: Task, onOpen: (task: Task) => void) {
+  if (e.target !== e.currentTarget) return;
+  if (e.key === 'Enter') onOpen(task);
+  else if (/^[0-8]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    e.preventDefault();
+    const n = Number(e.key);
+    void setTaskColor(task, n ? TASK_COLOR_KEYS[n - 1] : null);
+  }
+}
+
+/** When a task is due, in a word; late ones show their date in red rather than a long "41d overdue". */
+export function DueText({task}: {task: Task}) {
+  if (!task.dueDate) return null;
+  const days = daysUntil(task.dueDate);
+  const isLate = days !== null && days < 0;
+  const date = new Date(task.dueDate);
   return (
-    <>
-      <button
-        aria-expanded={!!menu}
-        aria-label={`Colour for ${task.title}`}
-        className={`inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 ${className}`}
-        onClick={e => {
-          e.stopPropagation();
-          if (menu) return setMenu(null);
-          const r = button.current!.getBoundingClientRect();
-          setMenu({left: r.right - 236, top: r.bottom + 6});
-        }}
-        onPointerDown={e => e.stopPropagation()}
-        ref={button}
-        title="Colour"
-        type="button">
-        {color ? <span className="h-2.5 w-2.5 rounded-full ring-2 ring-white" style={{background: TASK_COLORS[color].dot}} /> : <Palette size={13} />}
-      </button>
-      {menu && <ColorMenu at={menu} onClose={() => setMenu(null)} task={task} />}
-    </>
+    <span
+      data-late={isLate}
+      data-today={days === 0}
+      title={`${isLate ? `${-days} day${days === -1 ? '' : 's'} overdue · ` : ''}Due ${date.toLocaleDateString(undefined, {day: 'numeric', month: 'long', weekday: 'long'})}`}>
+      {isLate ? date.toLocaleDateString('en-US', {day: 'numeric', month: 'short'}) : formatDue(task.dueDate)}
+    </span>
   );
 }
+
+export type MenuPoint = {x: number; y: number};
+
+/**
+ * One task on a single line: tick, title, due date and files. The row takes the task's colour.
+ * Everything else about it is in the "…" menu, which a right-click opens too.
+ */
+const TaskRow = React.memo(function TaskRow({
+  completedLabel,
+  hasDraft,
+  isBusy,
+  isMenuOpen,
+  isSelected,
+  onMenu,
+  onOpen,
+  onToggle,
+  task,
+}: {
+  completedLabel?: string;
+  hasDraft?: boolean;
+  isBusy?: boolean;
+  isMenuOpen?: boolean;
+  isSelected?: boolean;
+  onMenu: (task: Task, at: Anchor) => void;
+  onOpen: (task: Task) => void;
+  onToggle: (task: Task) => void;
+  task: Task;
+}) {
+  const isDone = statusOf(task) === 'done';
+  return (
+    <div
+      className={styles.row}
+      data-done={isDone}
+      data-menu={isMenuOpen}
+      data-selected={isSelected}
+      data-task-row
+      onContextMenu={e => {
+        e.preventDefault();
+        onMenu(task, {x: e.clientX, y: e.clientY});
+      }}
+      onKeyDown={e => rowKeys(e, task, onOpen)}
+      style={toneOf(task)}
+      tabIndex={0}>
+      <Tick isBusy={isBusy} onToggle={onToggle} task={task} />
+      <button className={styles.title} data-task-title onClick={() => onOpen(task)} title={task.title} type="button">
+        {task.title}
+        {hasDraft && <em className={styles.draft} title="Changes not saved yet" />}
+      </button>
+      <span className={styles.meta}>
+        {isDone && completedLabel ? <span>{completedLabel}</span> : !isDone && <DueText task={task} />}
+        <AttachmentChip size={12} task={task} />
+      </span>
+      <span className={styles.tools}>
+        <ColorButton task={task} />
+        <button aria-expanded={isMenuOpen} aria-label={`More for ${task.title}`} className={styles.tool} onClick={e => onMenu(task, e.currentTarget)} title="More" type="button">
+          <MoreHorizontal />
+        </button>
+      </span>
+    </div>
+  );
+});
+export default TaskRow;
