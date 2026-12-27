@@ -1,306 +1,186 @@
 'use client';
-/**
- * TableActionsPlugin
- *
- * Two features in one plugin:
- * 1. Column resize — drag the right border of any table cell to resize the column.
- * 2. Floating table toolbar — appears when the cursor is inside a table, with
- *    buttons to add/remove rows and columns.
- */
-import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {createPortal} from 'react-dom';
+/* eslint-disable react-memo/require-memo, react-memo/require-usememo -- shown only while the cursor is in a table */
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
-import {$getNearestNodeFromDOMNode, $getNodeByKey} from 'lexical';
 import {
+  $deleteTableColumnAtSelection,
+  $deleteTableRowAtSelection,
+  $getTableNodeFromLexicalNodeOrThrow,
+  $insertTableColumnAtSelection,
+  $insertTableRowAtSelection,
   $isTableCellNode,
   $isTableNode,
   $isTableRowNode,
-  $insertTableColumnAtSelection,
-  $insertTableRowAtSelection,
-  $deleteTableColumnAtSelection,
-  $deleteTableRowAtSelection,
+  $isTableSelection,
+  TableCellNode,
 } from '@lexical/table';
+import {$findMatchingParent} from '@lexical/utils';
+import {$createParagraphNode, $getNearestNodeFromDOMNode, $getNodeByKey, $getSelection, $isRangeSelection, LexicalEditor} from 'lexical';
+import {ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, ArrowUpToLine, Copy, LucideIcon, Minus, Trash2} from 'lucide-react';
+import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
 
-const MIN_COL_WIDTH = 60;
-const RESIZE_ZONE = 6; // px from right border that triggers resize
+import styles from './editor/editor.module.css';
+import {notify} from './shell/feedback';
+import {stay} from './shell/Menu';
 
-// ─── Column Resizer ───────────────────────────────────────────────────────────
+const MIN_WIDTH = 60;
+/** How close to a cell's right edge a drag changes the column's width */
+const EDGE = 6;
 
-function useColumnResizer(editor: ReturnType<typeof useLexicalComposerContext>[0]) {
-  const dragging = useRef(false);
-  const startX = useRef(0);
-  const startWidth = useRef(0);
-  const colIndex = useRef(-1);
-  const domTable = useRef<HTMLTableElement | null>(null);
-  const tableKey = useRef<string | null>(null);
+/** Drag the right edge of a cell to make its column wider or narrower. */
+function useColumnWidths(editor: LexicalEditor) {
+  useEffect(
+    () =>
+      editor.registerRootListener((root, before) => {
+        before?.removeEventListener('pointermove', onHover);
+        before?.removeEventListener('pointerdown', onDown);
+        root?.addEventListener('pointermove', onHover);
+        root?.addEventListener('pointerdown', onDown);
+      }),
+    // The handlers below only use the editor
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [editor],
+  );
+
+  const edgeCell = (event: PointerEvent) => {
+    const cell = event.target instanceof Element ? event.target.closest<HTMLTableCellElement>('td, th') : null;
+    return cell && Math.abs(event.clientX - cell.getBoundingClientRect().right) <= EDGE ? cell : null;
+  };
+  const onHover = (event: PointerEvent) => {
+    const root = event.currentTarget as HTMLElement;
+    const cursor = event.pointerType === 'mouse' && !event.buttons && edgeCell(event) ? 'col-resize' : '';
+    if (!event.buttons && root.style.cursor !== cursor) root.style.cursor = cursor;
+  };
+  const onDown = (event: PointerEvent) => {
+    const cell = event.pointerType === 'mouse' && event.button === 0 ? edgeCell(event) : null;
+    const table = cell?.closest('table');
+    if (!cell || !table) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const root = event.currentTarget as HTMLElement;
+    const column = cell.cellIndex;
+    const from = {width: cell.getBoundingClientRect().width, x: event.clientX};
+    const widthAt = (e: PointerEvent) => Math.round(Math.max(MIN_WIDTH, from.width + e.clientX - from.x));
+    const onMove = (e: PointerEvent) =>
+      Array.from(table.rows).forEach(row => {
+        const at = row.cells[column];
+        if (at) at.style.width = at.style.minWidth = `${widthAt(e)}px`;
+      });
+    const onUp = (e: PointerEvent) => {
+      document.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerup', onUp);
+      root.style.cursor = '';
+      const width = widthAt(e);
+      if (width === Math.round(from.width)) return;
+      editor.update(() => {
+        const node = $getNearestNodeFromDOMNode(cell);
+        const tableNode = node && $findMatchingParent(node, $isTableNode);
+        if (!$isTableNode(tableNode)) return;
+        tableNode.getChildren().forEach(row => {
+          const at = $isTableRowNode(row) ? row.getChildAtIndex(column) : null;
+          if ($isTableCellNode(at)) at.setWidth(width);
+        });
+      });
+    };
+    document.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerup', onUp);
+  };
+}
+
+type Place = {left: number; table: string; top: number};
+
+export function TableActionsPlugin() {
+  const [editor] = useLexicalComposerContext();
+  const [place, setPlace] = useState<Place | null>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  useColumnWidths(editor);
 
   useEffect(() => {
-    const root = editor.getRootElement();
-    if (!root) return;
-
-    function nearRightEdge(cell: HTMLTableCellElement, clientX: number) {
-      const r = cell.getBoundingClientRect();
-      return clientX >= r.right - RESIZE_ZONE && clientX <= r.right + RESIZE_ZONE;
-    }
-
-    function getCellEl(target: EventTarget | null): HTMLTableCellElement | null {
-      let el = target as HTMLElement | null;
-      while (el && el !== root) {
-        if (el.tagName === 'TD' || el.tagName === 'TH') return el as HTMLTableCellElement;
-        el = el.parentElement;
-      }
-      return null;
-    }
-
-    const onMouseMove = (e: MouseEvent) => {
-      if (dragging.current) return;
-      const cell = getCellEl(e.target);
-      root.style.cursor = cell && nearRightEdge(cell, e.clientX) ? 'col-resize' : '';
+    let frame = 0;
+    const look = () => {
+      frame = 0;
+      const root = editor.getRootElement();
+      const isHere = !!root?.contains(document.activeElement) || !!bar.current?.contains(document.activeElement);
+      const found = isHere
+        ? editor.getEditorState().read(() => {
+            const selection = $getSelection();
+            // While words are chosen, their own bar is there instead
+            if (!$isTableSelection(selection) && !($isRangeSelection(selection) && selection.isCollapsed())) return null;
+            const cell = $findMatchingParent(selection.anchor.getNode(), $isTableCellNode) as TableCellNode | null;
+            return cell && {cell: cell.getKey(), table: $getTableNodeFromLexicalNodeOrThrow(cell).getKey()};
+          })
+        : null;
+      const area = root?.closest('[data-editor-scroll]')?.getBoundingClientRect();
+      const table = found && editor.getElementByKey(found.table)?.getBoundingClientRect();
+      const row = found && editor.getElementByKey(found.cell)?.parentElement?.getBoundingClientRect();
+      if (!found || !area || !table || !row || table.bottom < area.top + 40 || table.top > area.bottom - 20) return setPlace(null);
+      // Above the table; when that has scrolled away, at the top of the text, but never over the line being written
+      let top = Math.max(table.top - 42, area.top + 6);
+      if (row.top < top + 38 && row.bottom > top) top = Math.min(row.bottom + 6, area.bottom - 44);
+      const left = Math.max(area.left + 6, table.left);
+      setPlace(prev => (prev && prev.top === top && prev.left === left && prev.table === found.table ? prev : {left, table: found.table, top}));
     };
-
-    const onMouseDown = (e: MouseEvent) => {
-      const cell = getCellEl(e.target);
-      if (!cell || !nearRightEdge(cell, e.clientX)) return;
-      e.preventDefault();
-      e.stopPropagation();
-
-      dragging.current = true;
-      startX.current = e.clientX;
-      startWidth.current = cell.getBoundingClientRect().width;
-      colIndex.current = cell.cellIndex;
-      domTable.current = cell.closest('table') as HTMLTableElement;
-
-      editor.read(() => {
-        try {
-          const node = $getNearestNodeFromDOMNode(cell);
-          if (!$isTableCellNode(node)) return;
-          let p = node.getParent();
-          while (p && !$isTableNode(p)) p = p.getParent();
-          if (p && $isTableNode(p)) tableKey.current = p.getKey();
-        } catch {
-          // ignore
-        }
-      });
-
-      document.addEventListener('mousemove', onDocMove);
-      document.addEventListener('mouseup', onMouseUp);
+    const soon = () => {
+      if (!frame) frame = requestAnimationFrame(look);
     };
-
-    const onDocMove = (e: MouseEvent) => {
-      if (!dragging.current || !domTable.current) return;
-      const newW = Math.max(MIN_COL_WIDTH, startWidth.current + (e.clientX - startX.current));
-      const col = colIndex.current;
-      for (const row of Array.from(domTable.current.rows)) {
-        const c = row.cells[col];
-        if (c) {
-          c.style.width = `${newW}px`;
-          c.style.minWidth = `${newW}px`;
-        }
-      }
-    };
-
-    const onMouseUp = (e: MouseEvent) => {
-      if (!dragging.current) return;
-      const newW = Math.max(MIN_COL_WIDTH, startWidth.current + (e.clientX - startX.current));
-      dragging.current = false;
-      root.style.cursor = '';
-      document.removeEventListener('mousemove', onDocMove);
-      document.removeEventListener('mouseup', onMouseUp);
-
-      // Persist widths back into Lexical nodes
-      if (tableKey.current) {
-        const col = colIndex.current;
-        editor.update(() => {
-          try {
-            const tableNode = $getNodeByKey(tableKey.current!);
-            if (!tableNode || !$isTableNode(tableNode)) return;
-            for (const row of tableNode.getChildren()) {
-              if (!$isTableRowNode(row)) continue;
-              const cell = row.getChildren()[col];
-              if (cell && $isTableCellNode(cell)) {
-                cell.getWritable().setWidth(newW);
-              }
-            }
-          } catch {
-            // ignore
-          }
-        });
-      }
-    };
-
-    root.addEventListener('mousemove', onMouseMove);
-    root.addEventListener('mousedown', onMouseDown);
-
+    const stop = editor.registerUpdateListener(soon);
+    document.addEventListener('scroll', soon, true);
+    document.addEventListener('focusin', soon);
+    document.addEventListener('focusout', soon);
+    window.addEventListener('resize', soon);
     return () => {
-      root.removeEventListener('mousemove', onMouseMove);
-      root.removeEventListener('mousedown', onMouseDown);
-      document.removeEventListener('mousemove', onDocMove);
-      document.removeEventListener('mouseup', onMouseUp);
+      cancelAnimationFrame(frame);
+      stop();
+      document.removeEventListener('scroll', soon, true);
+      document.removeEventListener('focusin', soon);
+      document.removeEventListener('focusout', soon);
+      window.removeEventListener('resize', soon);
     };
   }, [editor]);
-}
 
-// ─── Floating Table Toolbar ───────────────────────────────────────────────────
+  useLayoutEffect(() => {
+    const el = bar.current;
+    if (el && place) el.style.left = `${Math.max(8, Math.min(place.left, window.innerWidth - el.offsetWidth - 8))}px`;
+  }, [place]);
 
-interface ToolbarPos {
-  top: number;
-  left: number;
-}
-
-function TableFloatingToolbar({
-  pos,
-  tableEl,
-  onClose,
-}: {
-  pos: ToolbarPos;
-  tableEl: HTMLTableElement | null;
-  onClose: () => void;
-}) {
-  const [editor] = useLexicalComposerContext();
-  const [copied, setCopied] = React.useState(false);
-
-  const handleCopyTable = async () => {
-    if (!tableEl) return;
-    const html = tableEl.outerHTML;
-    const text = tableEl.innerText;
+  if (!place) return null;
+  const copy = async () => {
+    const el = editor.getElementByKey(place.table);
+    const table = el?.matches('table') ? el : el?.querySelector('table');
+    if (!table) return;
     try {
-      await navigator.clipboard.write([
-        new ClipboardItem({
-          'text/html': new Blob([html], {type: 'text/html'}),
-          'text/plain': new Blob([text], {type: 'text/plain'}),
-        }),
-      ]);
+      await navigator.clipboard.write([new ClipboardItem({'text/html': new Blob([table.outerHTML], {type: 'text/html'}), 'text/plain': new Blob([(table as HTMLElement).innerText], {type: 'text/plain'})})]);
+      notify('Table copied');
     } catch {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
+      notify('Could not copy the table.', {tone: 'error'});
     }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
   };
-
-  const btn = (label: string, title: string, onClick: () => void) => (
-    <button
-      key={label}
-      title={title}
-      onMouseDown={(e) => {
-        e.preventDefault(); // keep editor focus
-        onClick();
-        onClose();
-      }}
-      className="px-2 py-1 text-[11px] font-medium text-slate-600 rounded hover:bg-slate-100 whitespace-nowrap transition-colors">
-      {label}
+  const action = (label: string, Icon: LucideIcon, run: () => void) => (
+    <button aria-label={label} className={styles.tool} data-tip={label} onClick={() => editor.update(run)} type="button">
+      <Icon strokeWidth={1.9} />
     </button>
   );
-
-  const dispatch = (fn: () => void) =>
-    editor.update(fn, {discrete: true});
-
-  return (
-    <div
-      style={{
-        position: 'fixed',
-        top: pos.top,
-        left: pos.left,
-        zIndex: 9999,
-      }}
-      className="flex items-center gap-0.5 px-1 py-1 bg-white rounded-xl border border-slate-200 shadow-xl shadow-slate-200/50 select-none">
-      <button
-        title="Copy entire table"
-        onMouseDown={(e) => { e.preventDefault(); handleCopyTable(); }}
-        className="px-2 py-1 text-[11px] font-medium rounded whitespace-nowrap transition-colors text-blue-600 hover:bg-blue-50">
-        {copied ? '✓ Copied' : 'Copy'}
-      </button>
-      <div className="w-px h-4 bg-slate-200" />
-      {btn('+Row ↑', 'Insert row above', () => dispatch(() => $insertTableRowAtSelection(false)))}
-      {btn('+Row ↓', 'Insert row below', () => dispatch(() => $insertTableRowAtSelection(true)))}
-      <div className="w-px h-4 bg-slate-200" />
-      {btn('+Col ←', 'Insert column left', () => dispatch(() => $insertTableColumnAtSelection(false)))}
-      {btn('+Col →', 'Insert column right', () => dispatch(() => $insertTableColumnAtSelection(true)))}
-      <div className="w-px h-4 bg-slate-200" />
-      {btn('−Row', 'Delete row', () => dispatch(() => $deleteTableRowAtSelection()))}
-      {btn('−Col', 'Delete column', () => dispatch(() => $deleteTableColumnAtSelection()))}
-    </div>
-  );
-}
-
-// ─── Main Plugin ──────────────────────────────────────────────────────────────
-
-interface ToolbarData {
-  pos: ToolbarPos;
-  tableEl: HTMLTableElement;
-}
-
-export function TableActionsPlugin(): React.ReactPortal | null {
-  const [editor] = useLexicalComposerContext();
-  const [toolbarData, setToolbarData] = useState<ToolbarData | null>(null);
-  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useColumnResizer(editor);
-
-  const updateToolbarPosition = useCallback(() => {
-    const root = editor.getRootElement();
-    if (!root) return;
-    const sel = window.getSelection();
-    if (!sel || sel.rangeCount === 0) { setToolbarData(null); return; }
-    const range = sel.getRangeAt(0);
-    let el = range.commonAncestorContainer as HTMLElement;
-    if (el.nodeType === Node.TEXT_NODE) el = el.parentElement!;
-
-    // Walk up to find a table
-    let cell: HTMLTableCellElement | null = null;
-    let cursor: HTMLElement | null = el;
-    while (cursor && cursor !== root) {
-      if (cursor.tagName === 'TD' || cursor.tagName === 'TH') {
-        cell = cursor as HTMLTableCellElement;
-        break;
-      }
-      cursor = cursor.parentElement;
-    }
-
-    if (!cell) { setToolbarData(null); return; }
-
-    const table = cell.closest('table');
-    if (!table) { setToolbarData(null); return; }
-    const rect = table.getBoundingClientRect();
-    setToolbarData({
-      pos: { top: rect.top - 36, left: rect.left },
-      tableEl: table as HTMLTableElement,
-    });
-  }, [editor]);
-
-  useEffect(() => {
-    const root = editor.getRootElement();
-    if (!root) return;
-
-    const onSelChange = () => {
-      if (hideTimer.current) clearTimeout(hideTimer.current);
-      updateToolbarPosition();
-    };
-
-    document.addEventListener('selectionchange', onSelChange);
-    root.addEventListener('click', onSelChange);
-    // Follow the table when the note scrolls
-    window.addEventListener('scroll', onSelChange, true);
-
-    return () => {
-      document.removeEventListener('selectionchange', onSelChange);
-      root.removeEventListener('click', onSelChange);
-      window.removeEventListener('scroll', onSelChange, true);
-    };
-  }, [editor, updateToolbarPosition]);
-
-  if (!toolbarData) return null;
-
   return createPortal(
-    <TableFloatingToolbar
-      pos={toolbarData.pos}
-      tableEl={toolbarData.tableEl}
-      onClose={() => setToolbarData(null)}
-    />,
+    <div aria-label="Table" className={styles.float} onMouseDown={stay} ref={bar} role="toolbar" style={{top: place.top}}>
+      <span className={styles.floatLabel}>Row</span>
+      {action('Add a row above', ArrowUpToLine, () => $insertTableRowAtSelection(false))}
+      {action('Add a row below', ArrowDownToLine, () => $insertTableRowAtSelection(true))}
+      {action('Delete this row', Minus, () => $deleteTableRowAtSelection())}
+      <span className={styles.divider} />
+      <span className={styles.floatLabel}>Column</span>
+      {action('Add a column to the left', ArrowLeftToLine, () => $insertTableColumnAtSelection(false))}
+      {action('Add a column to the right', ArrowRightToLine, () => $insertTableColumnAtSelection(true))}
+      {action('Delete this column', Minus, () => $deleteTableColumnAtSelection())}
+      <span className={styles.divider} />
+      <button aria-label="Copy the table" className={styles.tool} data-tip="Copy the table" onClick={() => void copy()} type="button">
+        <Copy strokeWidth={1.9} />
+      </button>
+      {action('Delete the table', Trash2, () => {
+        const line = $createParagraphNode();
+        $getNodeByKey(place.table)?.replace(line);
+        line.select();
+      })}
+    </div>,
     document.body,
   );
 }

@@ -139,6 +139,8 @@ import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {logoUrl} from '@/lib/logoUrl';
 
+import styles from './IconPicker.module.css';
+
 const LucideIcons = {
   Activity,
   AlertCircle,
@@ -400,24 +402,13 @@ export const IconPicker: React.FC<IconPickerProps> = React.memo(({onSelectIcon, 
     };
   }, [isOpen]);
 
-  // Calculate position on open
+  // Below the button, or above it when there is no room; always inside the window
   useEffect(() => {
-    if (isOpen && buttonRef.current) {
-      const rect = buttonRef.current.getBoundingClientRect();
-      const windowHeight = window.innerHeight;
-      const dropdownHeight = 350; // Approximated max height
-
-      let top = rect.bottom + window.scrollY + 8;
-      // Flip if not enough space below
-      if (rect.bottom + dropdownHeight > windowHeight) {
-        top = rect.top + window.scrollY - 8 - dropdownHeight;
-      }
-
-      setDropdownPosition({
-        top,
-        left: rect.left + window.scrollX,
-      });
-    }
+    if (!isOpen || !buttonRef.current) return;
+    const rect = buttonRef.current.getBoundingClientRect();
+    const height = 330;
+    const top = rect.bottom + height + 8 > window.innerHeight ? Math.max(8, rect.top - 8 - height) : rect.bottom + 8;
+    setDropdownPosition({top, left: Math.max(8, Math.min(rect.left, window.innerWidth - 296))});
   }, [isOpen]);
 
   const handleSelectBrand = () => {
@@ -428,135 +419,104 @@ export const IconPicker: React.FC<IconPickerProps> = React.memo(({onSelectIcon, 
   };
 
   return (
-    <div className="relative">
+    <div className={styles.picker}>
       <button
-        className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 transition-colors hover:bg-gray-50"
+        aria-expanded={isOpen}
+        aria-label={`Icon: ${selectedImage || selectedIcon}. Change it`}
+        className={styles.current}
         onClick={() => setIsOpen(!isOpen)}
         ref={buttonRef}
+        title="Change the icon"
         type="button">
         {selectedImage ? (
           <img
-            alt="Brand Logo"
-            className="h-4 w-4 object-contain"
+            alt=""
             onError={e => {
               e.currentTarget.style.display = 'none';
             }}
             src={logoUrl(selectedImage)}
           />
         ) : (
-          <SelectedIconComponent className="h-4 w-4" />
+          <SelectedIconComponent />
         )}
-
-        <span className="truncate max-w-[100px]">{selectedImage ? selectedImage : selectedIcon}</span>
       </button>
 
       {mounted &&
         isOpen &&
         (createPortal(
-          <div
-            className="animate-in fade-in zoom-in-95 w-72 rounded-xl border border-gray-200 bg-white p-3 shadow-xl duration-200"
-            ref={dropdownRef}
-            style={{
-              position: 'fixed',
-              top: dropdownPosition.top,
-              left: dropdownPosition.left,
-              zIndex: 9999,
-            }}>
-            {/* Tabs */}
-            <div className="flex mb-3 border-b border-gray-100">
-              <button
-                className={`flex-1 pb-2 text-sm font-medium ${
-                  activeTab === 'icons'
-                    ? 'text-blue-600 border-b-2 border-blue-600'
-                    : 'text-gray-500 hover:text-gray-700'
-                }`}
-                onClick={() => setActiveTab('icons')}>
+          <div className={styles.panel} data-n-pop ref={dropdownRef} style={dropdownPosition}>
+            <div className={styles.tabs} role="tablist">
+              <button aria-selected={activeTab === 'icons'} onClick={() => setActiveTab('icons')} role="tab" type="button">
                 Icons
               </button>
-              <button
-                className={`flex-1 pb-2 text-sm font-medium ${
-                  activeTab === 'brand'
-                    ? 'text-blue-600 border-b-2 border-blue-600'
-                    : 'text-gray-500 hover:text-gray-700'
-                }`}
-                onClick={() => setActiveTab('brand')}>
-                Brand Logo
+              <button aria-selected={activeTab === 'brand'} onClick={() => setActiveTab('brand')} role="tab" type="button">
+                Company logo
               </button>
             </div>
 
             {activeTab === 'icons' ? (
               <>
                 <input
+                  aria-label="Search icons"
                   autoFocus
-                  className="mb-3 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 placeholder-gray-400"
+                  className={styles.input}
                   onChange={e => setSearchTerm(e.target.value)}
-                  placeholder="Search icons..."
+                  placeholder="Search icons"
                   type="text"
                   value={searchTerm}
                 />
-                <div className="custom-scrollbar grid max-h-48 grid-cols-5 gap-2 overflow-y-auto">
+                <div className={styles.icons}>
                   {filteredIcons.map(iconName => {
                     const IconComponent = allIcons[iconName];
                     return (
                       <button
-                        className={`flex items-center justify-center rounded-lg p-2 transition-all hover:bg-gray-100 ${
-                          selectedIcon === iconName && !selectedImage
-                            ? 'bg-blue-50 text-blue-600 ring-1 ring-blue-200'
-                            : 'text-gray-500'
-                        }`}
+                        aria-label={iconName.replace('Iconoir_', '')}
+                        aria-pressed={selectedIcon === iconName && !selectedImage}
                         key={iconName}
                         onClick={() => {
                           onSelectIcon(iconName, null); // Clear image
                           setIsOpen(false);
                           setBrandDomain('');
                         }}
-                        title={iconName}
+                        title={iconName.replace('Iconoir_', '')}
                         type="button">
-                        <IconComponent className="h-4 w-4" />
+                        <IconComponent />
                       </button>
                     );
                   })}
+                  {!filteredIcons.length && <p>No icon by that name.</p>}
                 </div>
               </>
             ) : (
-              <div className="flex flex-col gap-3">
-                <div className="text-xs text-gray-500">Enter a domain to use its logo.</div>
+              <div className={styles.brand}>
                 <input
+                  aria-label="Company website"
                   autoFocus
-                  className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 placeholder-gray-400"
-                  onChange={e => { setBrandDomain(e.target.value.trim()); setPreviewError(false); }}
-                  placeholder="e.g. google.com"
+                  className={styles.input}
+                  onChange={e => {
+                    setBrandDomain(e.target.value.trim());
+                    setPreviewError(false);
+                  }}
+                  onKeyDown={e => {
+                    if (e.key !== 'Enter') return;
+                    e.preventDefault();
+                    handleSelectBrand();
+                  }}
+                  placeholder="company.com"
                   type="text"
                   value={brandDomain}
                 />
-
-                {brandDomain && (
-                  <div className="bg-gray-50 rounded-lg p-4 flex items-center justify-center border border-gray-100 min-h-[80px]">
-                    {!previewError ? (
-                      <img
-                        alt="Preview"
-                        className="h-10 w-10 object-contain"
-                        onError={() => setPreviewError(true)}
-                        src={logoUrl(brandDomain)}
-                      />
-                    ) : (
-                      <div className="text-xs text-red-500 flex flex-col items-center gap-1">
-                        <AlertCircle className="h-5 w-5" />
-                        <span>Logo not found</span>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <button
-                  className={`w-full py-2 rounded-lg text-sm font-medium transition-colors ${
-                    brandDomain && !previewError
-                      ? 'bg-blue-600 text-white hover:bg-blue-700'
-                      : 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                  }`}
-                  disabled={!brandDomain || previewError}
-                  onClick={handleSelectBrand}>
-                  Use Logo
+                <div className={styles.preview}>
+                  {!brandDomain ? (
+                    <span>Type a website address to use its logo.</span>
+                  ) : previewError ? (
+                    <span>No logo found for that address.</span>
+                  ) : (
+                    <img alt="Logo preview" onError={() => setPreviewError(true)} src={logoUrl(brandDomain)} />
+                  )}
+                </div>
+                <button className={styles.use} disabled={!brandDomain || previewError} onClick={handleSelectBrand} type="button">
+                  Use this logo
                 </button>
               </div>
             )}

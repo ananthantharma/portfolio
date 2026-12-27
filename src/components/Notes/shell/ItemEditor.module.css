@@ -1,0 +1,114 @@
+.editor {
+  width: 304px;
+  padding: 14px;
+}
+.editor h3 {
+  margin-bottom: 10px;
+  color: var(--n-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.name {
+  display: flex;
+  gap: 8px;
+}
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 26px);
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 12px;
+}
+.swatches button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+}
+.swatches button::before {
+  content: '';
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--swatch);
+  transition: transform 0.14s var(--n-ease);
+}
+.swatches button:hover::before {
+  transform: scale(1.12);
+}
+.swatches button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--swatch);
+}
+.swatches button:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: 1px;
+}
+.kinds {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
+  margin-top: 14px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--n-hover);
+}
+.kinds label {
+  position: relative;
+  padding: 6px 2px;
+  border-radius: 7px;
+  color: var(--n-muted);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+  cursor: pointer;
+}
+.kinds label:has(input:checked) {
+  background: var(--n-surface);
+  color: var(--n-ink);
+  box-shadow: 0 1px 2px rgba(20, 38, 27, 0.14);
+}
+.kinds label:has(input:focus-visible) {
+  outline: 2px solid var(--n-accent);
+}
+.kinds input {
+  position: absolute;
+  opacity: 0;
+}
+.hint {
+  min-height: 34px;
+  margin-top: 7px;
+  color: var(--n-faint);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 14px;
+}
+@media (max-width: 600px) {
+  .editor {
+    width: auto;
+    padding: 18px;
+  }
+  .swatches {
+    grid-template-columns: repeat(7, 40px);
+    row-gap: 6px;
+  }
+  .swatches button {
+    width: 40px;
+    height: 40px;
+  }
+  .swatches button::before {
+    width: 26px;
+    height: 26px;
+  }
+  .kinds label {
+    padding: 11px 2px;
+    font-size: 13px;
+  }
+}

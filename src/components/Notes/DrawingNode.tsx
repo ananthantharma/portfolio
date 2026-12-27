@@ -1,443 +1,287 @@
 'use client';
-/**
- * DrawingNode — embeds a resizable drawing canvas inside the Lexical editor.
- *
- * Tools  : pen, line, rectangle, circle, arrow, eraser
- * Persist: serialises as <img data-lexical-drawing="true"> so it survives
- *          the HTML round-trip (save → load).
+/* eslint-disable react-memo/require-memo, react-memo/require-usememo -- Lexical keeps one of these per drawing and redraws it only when the drawing changes */
+import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
+import {$applyNodeReplacement, $getNodeByKey, DecoratorNode, DOMConversionMap, DOMConversionOutput, DOMExportOutput, LexicalNode, NodeKey, SerializedLexicalNode, Spread} from 'lexical';
+import {Circle, Eraser, LucideIcon, Minus, MoveUpRight, Pencil, Redo2, Square, Trash2, Undo2} from 'lucide-react';
+import React, {useEffect, useRef, useState} from 'react';
+
+import styles from './editor/editor.module.css';
+import {stay} from './shell/Menu';
+
+/*
+ * A drawing in the text. It is saved as a picture with a mark of its own
+ * (<img data-lexical-drawing="true">), so it can be drawn on again later.
  */
-import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {
-  $applyNodeReplacement,
-  DecoratorNode,
-  DOMConversionMap,
-  DOMConversionOutput,
-  DOMExportOutput,
-  EditorConfig,
-  LexicalEditor,
-  LexicalNode,
-  NodeKey,
-  SerializedLexicalNode,
-  Spread,
-} from 'lexical';
 
-// ─── Constants ─────────────────────────────────────────────────────────────────
+const WIDTH = 640;
+const HEIGHT = 320;
+/** Dots per point, so lines are sharp on good screens */
+const SHARP = 2;
 
-const INITIAL_WIDTH = 640;
-const INITIAL_HEIGHT = 320;
+const COLORS = [
+  ['Black', '#17201a'],
+  ['Grey', '#64748b'],
+  ['Red', '#dc2626'],
+  ['Orange', '#ea580c'],
+  ['Yellow', '#eab308'],
+  ['Green', '#16a34a'],
+  ['Blue', '#2563eb'],
+  ['Purple', '#9333ea'],
+];
+const SIZES = [
+  ['Thin line', 2],
+  ['Medium line', 4],
+  ['Thick line', 9],
+] as const;
 
-const PALETTE = [
-  '#000000', '#374151', '#EF4444', '#F97316',
-  '#EAB308', '#22C55E', '#3B82F6', '#8B5CF6',
-  '#EC4899', '#FFFFFF',
+type Tool = 'arrow' | 'circle' | 'eraser' | 'line' | 'pen' | 'rect';
+const TOOLS: Array<{Icon: LucideIcon; label: string; tool: Tool}> = [
+  {tool: 'pen', label: 'Pen', Icon: Pencil},
+  {tool: 'line', label: 'Straight line', Icon: Minus},
+  {tool: 'arrow', label: 'Arrow', Icon: MoveUpRight},
+  {tool: 'rect', label: 'Rectangle', Icon: Square},
+  {tool: 'circle', label: 'Circle', Icon: Circle},
+  {tool: 'eraser', label: 'Eraser', Icon: Eraser},
 ];
 
-// ─── Types ─────────────────────────────────────────────────────────────────────
+export type SerializedDrawingNode = Spread<{dataUrl: string; height: number; width: number}, SerializedLexicalNode>;
+type Point = {x: number; y: number};
 
-type DrawTool = 'pen' | 'line' | 'rect' | 'circle' | 'arrow' | 'eraser';
-
-export type SerializedDrawingNode = Spread<
-  {dataUrl: string; width: number; height: number},
-  SerializedLexicalNode
->;
-
-// ─── Drawing Canvas Component ─────────────────────────────────────────────────
-
-function DrawingCanvas({
-  initialDataUrl,
-  canvasWidth,
-  canvasHeight,
-  onSave,
-  onResize,
-}: {
-  initialDataUrl: string;
-  canvasWidth: number;
-  canvasHeight: number;
-  onSave: (dataUrl: string) => void;
-  onResize: (w: number, h: number) => void;
-}) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [tool, setTool] = useState<DrawTool>('pen');
-  const [color, setColor] = useState('#000000');
-  const [strokeWidth, setStrokeWidth] = useState(3);
-  const [hovered, setHovered] = useState(false);
-
-  // Drawing state
-  const drawing = useRef(false);
-  const startPt = useRef<{x: number; y: number} | null>(null);
-  const snapshot = useRef<ImageData | null>(null);
-
-  // History for undo / redo
-  const history = useRef<string[]>([]);
-  const histIdx = useRef(-1);
-
-  // Latest saved url — used to restore canvas after a resize
-  const latestUrl = useRef(initialDataUrl);
-
-  // ── Initialise ──────────────────────────────────────────────────────────────
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    if (initialDataUrl) {
-      const img = new Image();
-      img.onload = () => {
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        pushHistory(canvas.toDataURL());
-      };
-      img.src = initialDataUrl;
-    } else {
-      pushHistory(canvas.toDataURL());
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // ── Restore after resize ────────────────────────────────────────────────────
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const url = latestUrl.current;
-    const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    if (url) {
-      const img = new Image();
-      img.onload = () => ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      img.src = url;
-    }
-  }, [canvasWidth, canvasHeight]);
-
-  // ── History helpers ─────────────────────────────────────────────────────────
-  function pushHistory(url: string) {
-    history.current = history.current.slice(0, histIdx.current + 1);
-    history.current.push(url);
-    histIdx.current = history.current.length - 1;
-    latestUrl.current = url;
+/** Draws one shape from a to b. */
+function drawShape(ctx: CanvasRenderingContext2D, tool: Tool, a: Point, b: Point) {
+  ctx.beginPath();
+  if (tool === 'rect') ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+  else if (tool === 'circle') {
+    ctx.ellipse((a.x + b.x) / 2, (a.y + b.y) / 2, Math.max(1, Math.abs(b.x - a.x) / 2), Math.max(1, Math.abs(b.y - a.y) / 2), 0, 0, 2 * Math.PI);
+    ctx.stroke();
+  } else {
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+    if (tool !== 'arrow') return;
+    const angle = Math.atan2(b.y - a.y, b.x - a.x);
+    const head = Math.min(10 + ctx.lineWidth * 2, Math.hypot(b.x - a.x, b.y - a.y) * 0.4);
+    ctx.beginPath();
+    ctx.moveTo(b.x - head * Math.cos(angle - Math.PI / 6), b.y - head * Math.sin(angle - Math.PI / 6));
+    ctx.lineTo(b.x, b.y);
+    ctx.lineTo(b.x - head * Math.cos(angle + Math.PI / 6), b.y - head * Math.sin(angle + Math.PI / 6));
+    ctx.stroke();
   }
+}
 
-  function restoreFromUrl(url: string) {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+function Drawing({dataUrl, height, nodeKey, width}: {dataUrl: string; height: number; nodeKey: NodeKey; width: number}) {
+  const [editor] = useLexicalComposerContext();
+  // A new drawing is ready to draw on; one that is there already opens with a click
+  const [isOpen, setIsOpen] = useState(!dataUrl);
+  const [tool, setTool] = useState<Tool>('pen');
+  const [color, setColor] = useState(COLORS[0][1]);
+  const [size, setSize] = useState<number>(SIZES[0][1]);
+  const [steps, setSteps] = useState({at: 0, urls: [dataUrl]});
+  const box = useRef<HTMLSpanElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const shown = useRef<string | null>(null);
+
+  // What is saved is what is shown: also after undo in the note, or a change of size
+  useEffect(() => {
+    const ctx = canvas.current?.getContext('2d');
+    const key = `${width}x${height} ${dataUrl}`;
+    if (!ctx || shown.current === key) return;
+    shown.current = key;
+    const clear = () => {
+      ctx.setTransform(SHARP, 0, 0, SHARP, 0, 0);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, width, height);
+    };
+    if (!dataUrl) return clear();
     const img = new Image();
     img.onload = () => {
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      latestUrl.current = url;
-      onSave(url);
+      if (shown.current !== key) return;
+      clear();
+      ctx.drawImage(img, 0, 0, width, height);
     };
-    img.src = url;
-  }
-
-  const undo = () => {
-    if (histIdx.current <= 0) return;
-    histIdx.current -= 1;
-    restoreFromUrl(history.current[histIdx.current]);
-  };
-
-  const redo = () => {
-    if (histIdx.current >= history.current.length - 1) return;
-    histIdx.current += 1;
-    restoreFromUrl(history.current[histIdx.current]);
-  };
-
-  const clearCanvas = () => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    const url = canvas.toDataURL();
-    pushHistory(url);
-    onSave(url);
-  };
-
-  // ── Canvas helpers ──────────────────────────────────────────────────────────
-  function getPos(e: React.MouseEvent): {x: number; y: number} {
-    const canvas = canvasRef.current!;
-    const rect = canvas.getBoundingClientRect();
-    return {
-      x: ((e.clientX - rect.left) * canvas.width) / rect.width,
-      y: ((e.clientY - rect.top) * canvas.height) / rect.height,
-    };
-  }
-
-  function applyStyle(ctx: CanvasRenderingContext2D) {
-    ctx.strokeStyle = tool === 'eraser' ? '#ffffff' : color;
-    ctx.fillStyle = tool === 'eraser' ? '#ffffff' : color;
-    ctx.lineWidth = tool === 'eraser' ? strokeWidth * 6 : strokeWidth;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-  }
-
-  function drawArrow(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number) {
-    const angle = Math.atan2(y2 - y1, x2 - x1);
-    const head = Math.min(18, Math.hypot(x2 - x1, y2 - y1) * 0.35);
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-    ctx.stroke();
-    if (head > 3) {
-      ctx.beginPath();
-      ctx.moveTo(x2, y2);
-      ctx.lineTo(x2 - head * Math.cos(angle - Math.PI / 6), y2 - head * Math.sin(angle - Math.PI / 6));
-      ctx.lineTo(x2 - head * Math.cos(angle + Math.PI / 6), y2 - head * Math.sin(angle + Math.PI / 6));
-      ctx.closePath();
-      ctx.fill();
-    }
-  }
-
-  // ── Mouse events ────────────────────────────────────────────────────────────
-  const onMouseDown = (e: React.MouseEvent) => {
-    e.preventDefault();
-    const canvas = canvasRef.current!;
-    const ctx = canvas.getContext('2d')!;
-    const pos = getPos(e);
-    drawing.current = true;
-    startPt.current = pos;
-    applyStyle(ctx);
-
-    if (tool === 'pen' || tool === 'eraser') {
-      ctx.beginPath();
-      ctx.moveTo(pos.x, pos.y);
-    } else {
-      snapshot.current = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    }
-  };
-
-  const onMouseMove = (e: React.MouseEvent) => {
-    if (!drawing.current) return;
-    const canvas = canvasRef.current!;
-    const ctx = canvas.getContext('2d')!;
-    const pos = getPos(e);
-    const start = startPt.current!;
-    applyStyle(ctx);
-
-    if (tool === 'pen' || tool === 'eraser') {
-      ctx.lineTo(pos.x, pos.y);
-      ctx.stroke();
-      return;
-    }
-
-    if (snapshot.current) ctx.putImageData(snapshot.current, 0, 0);
-    ctx.beginPath();
-
-    if (tool === 'line') {
-      ctx.moveTo(start.x, start.y);
-      ctx.lineTo(pos.x, pos.y);
-      ctx.stroke();
-    } else if (tool === 'rect') {
-      ctx.strokeRect(start.x, start.y, pos.x - start.x, pos.y - start.y);
-    } else if (tool === 'circle') {
-      const rx = Math.abs(pos.x - start.x) / 2;
-      const ry = Math.abs(pos.y - start.y) / 2;
-      ctx.ellipse(
-        start.x + (pos.x - start.x) / 2,
-        start.y + (pos.y - start.y) / 2,
-        Math.max(1, rx),
-        Math.max(1, ry),
-        0, 0, 2 * Math.PI,
-      );
-      ctx.stroke();
-    } else if (tool === 'arrow') {
-      drawArrow(ctx, start.x, start.y, pos.x, pos.y);
-    }
-  };
-
-  const finalize = useCallback(() => {
-    if (!drawing.current) return;
-    drawing.current = false;
-    startPt.current = null;
-    snapshot.current = null;
-    const canvas = canvasRef.current!;
-    const url = canvas.toDataURL();
-    pushHistory(url);
-    onSave(url);
-  }, [onSave]);
+    img.src = dataUrl;
+  }, [dataUrl, height, width]);
 
   useEffect(() => {
-    document.addEventListener('mouseup', finalize);
-    return () => document.removeEventListener('mouseup', finalize);
-  }, [finalize]);
+    if (!isOpen) return;
+    const onDown = (event: PointerEvent) => {
+      if (!box.current?.contains(event.target as Node)) setIsOpen(false);
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, [isOpen]);
 
-  // ── Canvas resize handle ────────────────────────────────────────────────────
-  const onResizeStart = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const sx = e.clientX, sy = e.clientY;
-    const sw = canvasWidth, sh = canvasHeight;
-    const onMove = (ev: MouseEvent) => {
-      onResize(Math.max(200, sw + (ev.clientX - sx)), Math.max(100, sh + (ev.clientY - sy)));
-    };
-    const onUp = () => {
-      document.removeEventListener('mousemove', onMove);
-      document.removeEventListener('mouseup', onUp);
-    };
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('mouseup', onUp);
+  const change = (run: (node: DrawingNode) => void) =>
+    editor.update(() => {
+      const node = $getNodeByKey(nodeKey);
+      if ($isDrawingNode(node)) run(node.getWritable());
+    });
+  const store = (url: string) => {
+    if (canvas.current && url) shown.current = `${width}x${height} ${url}`;
+    change(node => {
+      node.__dataUrl = url;
+    });
   };
+  const goTo = (at: number) => {
+    if (at < 0 || at >= steps.urls.length) return;
+    setSteps({...steps, at});
+    change(node => {
+      node.__dataUrl = steps.urls[at];
+    });
+  };
+  const add = (url: string) => setSteps(prev => ({at: prev.at + 1, urls: [...prev.urls.slice(0, prev.at + 1), url]}));
 
-  // ── Toolbar button helper ───────────────────────────────────────────────────
-  const TB = ({t, icon, label}: {t: DrawTool; icon: string; label: string}) => (
-    <button
-      key={t}
-      title={label}
-      onClick={() => setTool(t)}
-      className={`w-7 h-7 flex items-center justify-center rounded text-[14px] transition-all ${
-        tool === t ? 'bg-indigo-100 text-indigo-700' : 'hover:bg-slate-100 text-slate-500'
-      }`}>
-      {icon}
+  const draw = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const el = event.currentTarget;
+    const ctx = el.getContext('2d');
+    if (!isOpen || !ctx || event.button > 0) return;
+    event.preventDefault();
+    el.setPointerCapture(event.pointerId);
+    const at = (e: {clientX: number; clientY: number}) => {
+      const area = el.getBoundingClientRect();
+      return {x: ((e.clientX - area.left) * width) / area.width, y: ((e.clientY - area.top) * height) / area.height};
+    };
+    const from = at(event);
+    const before = ctx.getImageData(0, 0, el.width, el.height);
+    const isFree = tool === 'pen' || tool === 'eraser';
+    ctx.strokeStyle = tool === 'eraser' ? '#ffffff' : color;
+    ctx.lineWidth = tool === 'eraser' ? size * 6 : size;
+    ctx.lineCap = ctx.lineJoin = 'round';
+    let last = from;
+    const go = (to: Point) => {
+      if (isFree) {
+        ctx.beginPath();
+        ctx.moveTo(last.x, last.y);
+        ctx.lineTo(to.x, to.y);
+        ctx.stroke();
+      } else {
+        ctx.putImageData(before, 0, 0);
+        drawShape(ctx, tool, from, to);
+      }
+      last = to;
+    };
+    // A tap leaves a dot
+    if (isFree) go({x: from.x + 0.01, y: from.y});
+    const onMove = (e: PointerEvent) => (e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]).forEach(step => go(at(step)));
+    const onEnd = () => {
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerup', onEnd);
+      el.removeEventListener('pointercancel', onEnd);
+      const url = el.toDataURL();
+      add(url);
+      store(url);
+    };
+    el.addEventListener('pointermove', onMove);
+    el.addEventListener('pointerup', onEnd);
+    el.addEventListener('pointercancel', onEnd);
+  };
+  const resize = (event: React.PointerEvent<HTMLSpanElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const grip = event.currentTarget;
+    const el = canvas.current;
+    if (!el) return;
+    grip.setPointerCapture(event.pointerId);
+    const from = {height: el.offsetHeight, width: el.offsetWidth, x: event.clientX, y: event.clientY};
+    let next = {height, width};
+    const onMove = (e: PointerEvent) => {
+      next = {height: Math.round(Math.max(100, from.height + e.clientY - from.y)), width: Math.round(Math.max(200, from.width + e.clientX - from.x))};
+      el.style.width = `${next.width}px`;
+      el.style.aspectRatio = `${next.width} / ${next.height}`;
+    };
+    const onEnd = () => {
+      grip.removeEventListener('pointermove', onMove);
+      grip.removeEventListener('pointerup', onEnd);
+      grip.removeEventListener('pointercancel', onEnd);
+      if (next.width !== width || next.height !== height)
+        change(node => {
+          node.__width = next.width;
+          node.__height = next.height;
+        });
+    };
+    grip.addEventListener('pointermove', onMove);
+    grip.addEventListener('pointerup', onEnd);
+    grip.addEventListener('pointercancel', onEnd);
+  };
+  const press = (label: string, Icon: LucideIcon, run: () => void, isOn?: boolean, isOff?: boolean) => (
+    <button aria-label={label} aria-pressed={isOn} className={styles.tool} data-tip={label} disabled={isOff} key={label} onClick={run} type="button">
+      <Icon strokeWidth={1.9} />
     </button>
   );
 
   return (
-    <div
-      contentEditable={false}
-      className="relative inline-flex flex-col my-2 rounded-xl border border-slate-200 shadow-sm overflow-hidden bg-white"
-      style={{width: canvasWidth + 2, userSelect: 'none'}}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}>
-
-      {/* ── Toolbar ── */}
-      <div
-        className="flex items-center gap-1 px-2 py-1.5 border-b border-slate-100 bg-slate-50/80 flex-wrap"
-        style={{transition: 'opacity 0.2s', opacity: hovered ? 1 : 0.5}}>
-
-        {/* Tools */}
-        <div className="flex items-center gap-0.5">
-          <TB t="pen"    icon="✏️" label="Pen (freehand)" />
-          <TB t="line"   icon="╱"  label="Line" />
-          <TB t="rect"   icon="▭"  label="Rectangle" />
-          <TB t="circle" icon="◯"  label="Circle / Ellipse" />
-          <TB t="arrow"  icon="→"  label="Arrow" />
-          <TB t="eraser" icon="⌫"  label="Eraser" />
-        </div>
-
-        <div className="w-px h-4 bg-slate-200 mx-0.5" />
-
-        {/* Color palette */}
-        <div className="flex items-center gap-0.5 flex-wrap" style={{maxWidth: 112}}>
-          {PALETTE.map(c => (
-            <button
-              key={c}
-              title={c}
-              onClick={() => { setColor(c); if (tool === 'eraser') setTool('pen'); }}
-              style={{
-                backgroundColor: c,
-                border: color === c ? '2px solid #6366f1' : '1px solid #d1d5db',
-              }}
-              className="w-4 h-4 rounded-sm flex-shrink-0 hover:scale-110 transition-transform"
-            />
-          ))}
-        </div>
-
-        <div className="w-px h-4 bg-slate-200 mx-0.5" />
-
-        {/* Stroke width */}
-        <input
-          type="range" min={1} max={20} value={strokeWidth}
-          onChange={e => setStrokeWidth(Number(e.target.value))}
-          title={`Stroke: ${strokeWidth}px`}
-          className="w-16 accent-indigo-500"
-          style={{height: 4}}
+    <span className={styles.drawing} contentEditable={false} data-open={isOpen} ref={box}>
+      <span className={styles.drawingArea}>
+        <canvas
+          aria-label={isOpen ? 'Drawing area' : 'Drawing. Click to change it.'}
+          height={height * SHARP}
+          onClick={() => setIsOpen(true)}
+          onPointerDown={draw}
+          ref={canvas}
+          style={{aspectRatio: `${width} / ${height}`, width}}
+          width={width * SHARP}
         />
-        <span className="text-[10px] text-slate-400 font-mono w-4 text-right">{strokeWidth}</span>
-
-        <div className="w-px h-4 bg-slate-200 mx-0.5" />
-
-        {/* Undo / Redo / Clear */}
-        <button title="Undo" onClick={undo}
-          className="w-6 h-6 flex items-center justify-center rounded text-[12px] hover:bg-slate-100 text-slate-500">
-          ↩
-        </button>
-        <button title="Redo" onClick={redo}
-          className="w-6 h-6 flex items-center justify-center rounded text-[12px] hover:bg-slate-100 text-slate-500">
-          ↪
-        </button>
-        <button title="Clear canvas" onClick={clearCanvas}
-          className="w-6 h-6 flex items-center justify-center rounded text-[12px] hover:bg-rose-50 hover:text-rose-500 text-slate-400 transition-colors">
-          🗑
-        </button>
-      </div>
-
-      {/* ── Canvas ── */}
-      <canvas
-        ref={canvasRef}
-        width={canvasWidth}
-        height={canvasHeight}
-        style={{
-          display: 'block',
-          width: canvasWidth,
-          height: canvasHeight,
-          cursor: tool === 'eraser' ? 'cell' : 'crosshair',
-        }}
-        onMouseDown={onMouseDown}
-        onMouseMove={onMouseMove}
-      />
-
-      {/* ── Resize handle ── */}
-      <div
-        title="Drag to resize"
-        onMouseDown={onResizeStart}
-        style={{
-          position: 'absolute', right: 0, bottom: 0,
-          width: 16, height: 16, cursor: 'se-resize',
-          background: 'linear-gradient(135deg, transparent 50%, #94a3b8 50%)',
-          opacity: hovered ? 1 : 0, transition: 'opacity 0.2s',
-        }}
-      />
-    </div>
+        {isOpen && <span className={styles.drawingGrip} onPointerDown={resize} title="Drag to resize" />}
+      </span>
+      {isOpen && (
+        <span aria-label="Drawing" className={styles.drawingTools} onMouseDown={stay} role="toolbar">
+          {TOOLS.map(({Icon, label, tool: value}) => press(label, Icon, () => setTool(value), tool === value))}
+          <span className={styles.divider} />
+          {COLORS.map(([label, value]) => (
+            <button
+              aria-label={label}
+              aria-pressed={color === value}
+              className={styles.dot}
+              data-tip={label}
+              key={value}
+              onClick={() => {
+                setColor(value);
+                if (tool === 'eraser') setTool('pen');
+              }}
+              type="button">
+              <i style={{background: value}} />
+            </button>
+          ))}
+          <span className={styles.divider} />
+          {SIZES.map(([label, value]) => (
+            <button aria-label={label} aria-pressed={size === value} className={styles.dot} data-tip={label} key={value} onClick={() => setSize(value)} type="button">
+              <i style={{background: 'currentColor', height: value + 2, width: value + 2}} />
+            </button>
+          ))}
+          <span className={styles.divider} />
+          {press('Undo in the drawing', Undo2, () => goTo(steps.at - 1), undefined, steps.at === 0)}
+          {press('Redo in the drawing', Redo2, () => goTo(steps.at + 1), undefined, steps.at === steps.urls.length - 1)}
+          {press('Delete the drawing', Trash2, () =>
+            editor.update(() => {
+              const node = $getNodeByKey(nodeKey);
+              node?.selectPrevious();
+              node?.remove();
+            }),
+          )}
+        </span>
+      )}
+    </span>
   );
 }
 
-// ─── DrawingNode (Lexical DecoratorNode) ──────────────────────────────────────
-
 export class DrawingNode extends DecoratorNode<React.ReactElement> {
   __dataUrl: string;
-  __width: number;
   __height: number;
+  __width: number;
 
-  static getType(): string { return 'drawing'; }
-
+  static getType(): string {
+    return 'drawing';
+  }
   static clone(node: DrawingNode): DrawingNode {
     return new DrawingNode(node.__dataUrl, node.__width, node.__height, node.__key);
   }
-
-  static importJSON(s: SerializedDrawingNode): DrawingNode {
-    return $createDrawingNode({dataUrl: s.dataUrl, width: s.width, height: s.height});
+  static importJSON(node: SerializedDrawingNode): DrawingNode {
+    return $createDrawingNode(node);
   }
-
-  /**
-   * importDOM: intercept <img data-lexical-drawing="true"> at priority 1
-   * so it takes precedence over ImageNode's priority-0 img handler.
-   */
   static importDOM(): DOMConversionMap | null {
     return {
-      // The attribute check MUST be in the outer function so that
-      // getConversionFunction returns null for regular <img> elements and
-      // falls through to ImageNode's priority-0 handler.  Previously the outer
-      // function always returned a non-null descriptor, which caused DrawingNode
-      // (priority 1) to win the bid for every <img> and then silently drop it
-      // when the inner conversion returned null — wiping out all inline images.
-      img: (domNode: HTMLElement) => {
-        if (!domNode.hasAttribute('data-lexical-drawing')) return null;
-        return {
-          conversion: (el: HTMLElement): DOMConversionOutput | null => {
-            const img = el as HTMLImageElement;
-            return {
-              node: $createDrawingNode({
-                dataUrl: img.src,
-                width: img.width || INITIAL_WIDTH,
-                height: img.height || INITIAL_HEIGHT,
-              }),
-            };
-          },
-          priority: 1,
-        };
-      },
+      // The mark is checked here, so every other picture goes to ImageNode
+      img: (img: HTMLElement) => (img.hasAttribute('data-lexical-drawing') ? {conversion: convertDrawing, priority: 1} : null),
     };
   }
 
@@ -449,9 +293,8 @@ export class DrawingNode extends DecoratorNode<React.ReactElement> {
   }
 
   exportJSON(): SerializedDrawingNode {
-    return {type: 'drawing', version: 1, dataUrl: this.__dataUrl, width: this.__width, height: this.__height};
+    return {...super.exportJSON(), dataUrl: this.__dataUrl, height: this.__height, type: 'drawing', version: 1, width: this.__width};
   }
-
   exportDOM(): DOMExportOutput {
     const img = document.createElement('img');
     img.src = this.__dataUrl;
@@ -461,52 +304,32 @@ export class DrawingNode extends DecoratorNode<React.ReactElement> {
     img.style.maxWidth = '100%';
     return {element: img};
   }
-
-  createDOM(_config: EditorConfig): HTMLElement {
-    const div = document.createElement('div');
-    return div;
+  createDOM(): HTMLElement {
+    return document.createElement('div');
   }
-
-  updateDOM(): false { return false; }
-  isInline(): boolean { return false; }
-
-  decorate(editor: LexicalEditor): React.ReactElement {
-    const handleSave = (dataUrl: string) => {
-      editor.update(() => {
-        this.getWritable().__dataUrl = dataUrl;
-      });
-    };
-    const handleResize = (w: number, h: number) => {
-      editor.update(() => {
-        const node = this.getWritable();
-        node.__width = w;
-        node.__height = h;
-      });
-    };
-    return (
-      <DrawingCanvas
-        key={this.__key}
-        initialDataUrl={this.__dataUrl}
-        canvasWidth={this.__width}
-        canvasHeight={this.__height}
-        onSave={handleSave}
-        onResize={handleResize}
-      />
-    );
+  updateDOM(): false {
+    return false;
+  }
+  isInline(): boolean {
+    return false;
+  }
+  decorate(): React.ReactElement {
+    return <Drawing dataUrl={this.__dataUrl} height={this.__height} nodeKey={this.__key} width={this.__width} />;
   }
 }
 
-// ─── Public helpers ────────────────────────────────────────────────────────────
+function convertDrawing(element: HTMLElement): DOMConversionOutput {
+  const img = element as HTMLImageElement;
+  return {
+    node: $createDrawingNode({
+      dataUrl: img.getAttribute('src') || '',
+      height: Number(img.getAttribute('height')) || HEIGHT,
+      width: Number(img.getAttribute('width')) || WIDTH,
+    }),
+  };
+}
 
-export function $createDrawingNode({
-  dataUrl = '',
-  width = INITIAL_WIDTH,
-  height = INITIAL_HEIGHT,
-}: {
-  dataUrl?: string;
-  width?: number;
-  height?: number;
-} = {}): DrawingNode {
+export function $createDrawingNode({dataUrl = '', height = HEIGHT, width = WIDTH}: {dataUrl?: string; height?: number; width?: number} = {}): DrawingNode {
   return $applyNodeReplacement(new DrawingNode(dataUrl, width, height));
 }
 

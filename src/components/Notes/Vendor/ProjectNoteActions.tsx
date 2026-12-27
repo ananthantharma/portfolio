@@ -1,121 +1,75 @@
-/* eslint-disable react-memo/require-usememo, react-memo/require-memo, react/jsx-sort-props */
 'use client';
-
-import {ChevronDown, Gavel, ListChecks, ListTodo, Siren, Sparkles} from 'lucide-react';
-import React, {useEffect, useRef, useState} from 'react';
-import {createPortal} from 'react-dom';
+/* eslint-disable react-memo/require-memo, react-memo/require-usememo -- one button on the open note */
+import {ChevronDown, Gavel, ListChecks, ListTodo, SendToBack, Siren} from 'lucide-react';
+import React, {useState} from 'react';
 
 import {TaskVendor} from '../../Tasks/types';
+import styles from '../editor/note.module.css';
+import type {RichTextHandle} from '../RichTextEditor';
+import {stay, useMenu} from '../shell/Menu';
+import ui from '../shell/ui.module.css';
 import {sectionItems} from './meetingNotes';
 import NoteRecordModal, {NoteRecordRequest} from './NoteRecordModal';
 import {htmlToText} from './vendorApi';
-import styles from './VendorPage.module.css';
 
 interface Props {
-  project: TaskVendor;
-  note: {id: string; title: string};
-  // Current HTML of the open tab (includes unsaved edits)
-  getHtml: () => string;
-  // Vendors have no Decisions section
+  /** Vendors have no Decisions section */
   allowDecisions?: boolean;
+  note: {id: string; title: string};
+  project: TaskVendor;
+  text: React.RefObject<RichTextHandle>;
 }
 
 /**
- * "Create from note" menu for project notes: turn the selected text (or the whole note) into a
- * task, decision, or attention item, or review a meeting note's Action Items / Decisions.
- * Every option opens a prefilled form; nothing is created without confirming.
+ * Turns the chosen text (or the whole note) of a project's or vendor's note into a task,
+ * decision or attention item, or goes through a meeting note's action items and decisions.
+ * Every choice opens a filled-in form; nothing is created without confirming.
  */
-export default function ProjectNoteActions({project, note, getHtml, allowDecisions = true}: Props) {
-  const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<{top: number; left: number} | null>(null);
-  const [selection, setSelection] = useState('');
+const ProjectNoteActions = React.memo(function ProjectNoteActions({allowDecisions = true, note, project, text}: Props) {
+  const {anchor, menu, open} = useMenu();
   const [request, setRequest] = useState<NoteRecordRequest | null>(null);
-  const [found, setFound] = useState<{actions: string[]; decisions: string[]}>({actions: [], decisions: []});
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const isOpen = !!anchor;
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (!menuRef.current?.contains(t) && !buttonRef.current?.contains(t)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-
-  const openMenu = () => {
-    const html = getHtml();
-    setFound({actions: sectionItems(html, 'Action Items'), decisions: allowDecisions ? sectionItems(html, 'Decisions') : []});
-    const rect = buttonRef.current?.getBoundingClientRect();
-    if (rect) {
-      const width = 260;
-      setPos({top: rect.bottom + 6, left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))});
-    }
-    setOpen(true);
+  const openMenu = (event: React.MouseEvent) => {
+    const html = text.current?.getHtml() || '';
+    const chosen = text.current?.choose()?.text.trim();
+    const source = chosen || htmlToText(html);
+    const actions = sectionItems(html, 'Action Items');
+    const decisions = allowDecisions ? sectionItems(html, 'Decisions') : [];
+    open(
+      event,
+      [
+        {kind: 'heading', label: chosen ? 'From the chosen text' : 'From the whole note'},
+        {Icon: ListTodo, label: 'Task…', onSelect: () => setRequest({kind: 'task', text: source})},
+        allowDecisions && {Icon: Gavel, label: 'Decision…', onSelect: () => setRequest({kind: 'decision', text: source, title: chosen ? undefined : note.title})},
+        {Icon: Siren, label: 'Attention item (risk, issue)…', onSelect: () => setRequest({kind: 'attention', text: source})},
+        (actions.length > 0 || decisions.length > 0) && {kind: 'heading', label: 'From its lists'},
+        actions.length > 0 && {hint: String(actions.length), Icon: ListChecks, label: 'Tasks from “Action items”…', onSelect: () => setRequest({items: actions, kind: 'review-tasks'})},
+        decisions.length > 0 && {hint: String(decisions.length), Icon: Gavel, label: 'Decisions from “Decisions”…', onSelect: () => setRequest({items: decisions, kind: 'review-decisions'})},
+      ],
+      'Create from this note',
+      'end',
+    );
   };
-
-  const source = () => selection.trim() || htmlToText(getHtml());
-  const choose = (next: NoteRecordRequest) => {
-    setOpen(false);
-    setRequest(next);
-  };
-  const from = selection.trim() ? 'selection' : 'note';
 
   return (
     <>
       <button
-        aria-expanded={open}
-        className={styles.noteActionsButton}
-        // Capture the highlighted text before the click moves focus out of the editor
-        onMouseDown={() => setSelection(window.getSelection()?.toString() || '')}
-        onClick={() => (open ? setOpen(false) : openMenu())}
-        ref={buttonRef}
-        title={`Create a task${allowDecisions ? ', decision,' : ''} or attention item from this note`}
+        aria-expanded={isOpen}
+        aria-haspopup="menu"
+        aria-label="Create from this note"
+        className={`${ui.btn} ${styles.tool}`}
+        data-tip={isOpen ? undefined : `Make a task${allowDecisions ? ', decision' : ''} or attention item from this note`}
+        onClick={openMenu}
+        onMouseDown={stay}
         type="button">
-        <Sparkles size={13} /> Create from note <ChevronDown size={12} />
+        <SendToBack />
+        <span>Create</span>
+        <ChevronDown className={styles.caret} />
       </button>
-      {open &&
-        pos &&
-        createPortal(
-          <div className={`${styles.noteActionsMenu} ${styles.scope}`} ref={menuRef} role="menu" style={{top: pos.top, left: pos.left}}>
-            <div className={styles.noteActionsHint}>
-              {from === 'selection' ? 'Using the text you selected' : 'Using the whole note (select text first to use just part of it)'}
-            </div>
-            <button onClick={() => choose({kind: 'task', text: source()})} role="menuitem" type="button">
-              <ListTodo size={14} /> Task
-            </button>
-            {allowDecisions && (
-            <button
-              onClick={() => choose({kind: 'decision', text: source(), title: from === 'note' ? note.title : undefined})}
-              role="menuitem"
-              type="button">
-              <Gavel size={14} /> {from === 'note' ? 'Convert to decision' : 'Decision'}
-            </button>
-            )}
-            <button onClick={() => choose({kind: 'attention', text: source()})} role="menuitem" type="button">
-              <Siren size={14} /> Attention item (risk, issue…)
-            </button>
-            {(found.actions.length > 0 || found.decisions.length > 0) && <div className={styles.noteActionsDivider}>From this meeting note</div>}
-            {found.actions.length > 0 && (
-              <button onClick={() => choose({kind: 'review-tasks', items: found.actions})} role="menuitem" type="button">
-                <ListChecks size={14} /> Tasks from Action Items ({found.actions.length})
-              </button>
-            )}
-            {found.decisions.length > 0 && (
-              <button onClick={() => choose({kind: 'review-decisions', items: found.decisions})} role="menuitem" type="button">
-                <Gavel size={14} /> Decisions from Decisions ({found.decisions.length})
-              </button>
-            )}
-          </div>,
-          document.body,
-        )}
+      {menu}
       {request && <NoteRecordModal note={note} onClose={() => setRequest(null)} project={project} request={request} />}
     </>
   );
-}
+});
+export default ProjectNoteActions;

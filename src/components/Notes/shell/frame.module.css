@@ -1,0 +1,685 @@
+/*
+ * The frame of the notes page: sidebar, top bar, list, sheet and tasks. Widths come in as
+ * --side, --list and --tasks (0px when a part is hidden), so the loading picture and the page
+ * itself line up exactly.
+ */
+.frame {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  isolation: isolate;
+  color: var(--n-text);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* ── Sidebar ──────────────────────────────────────────────────────────────── */
+.side {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: var(--side, 56px);
+  min-height: 0;
+  padding: 0 min(8px, var(--side, 56px)) 8px;
+}
+.brand {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: var(--n-ink);
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.brand > i {
+  display: grid;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: var(--n-accent);
+  color: #fff;
+  place-items: center;
+}
+.brand > i svg {
+  width: 13px;
+  height: 13px;
+}
+.nav {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 1px;
+}
+.navItem {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: var(--n-text);
+  font-weight: 500;
+  text-align: left;
+  transition: background-color 0.14s var(--n-ease);
+}
+.navItem > svg {
+  flex-shrink: 0;
+  width: 17px;
+  height: 17px;
+  color: var(--n-muted);
+}
+.navItem > span:first-of-type {
+  flex: 1;
+}
+.navItem:hover {
+  background: var(--n-hover);
+}
+.navItem[aria-current='page'] {
+  background: var(--n-active);
+  color: var(--n-active-ink);
+  font-weight: 600;
+}
+.navItem[aria-current='page'] > svg {
+  color: var(--n-active-ink);
+}
+.navItem:focus-visible,
+.brand:focus-visible,
+.account:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: -2px;
+}
+.count {
+  color: var(--n-faint);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.books {
+  flex: 1;
+  min-height: 0;
+  margin: 10px -8px 0;
+  padding: 0 8px 8px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.foot {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  padding-top: 6px;
+}
+.account {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 7px;
+  border-radius: 8px;
+  color: var(--n-text);
+  font-weight: 500;
+  text-align: left;
+}
+.account:hover,
+.account[aria-expanded='true'] {
+  background: var(--n-hover);
+}
+.account > i {
+  display: grid;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #cfe0d3;
+  color: var(--n-active-ink);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 650;
+  place-items: center;
+}
+.account > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Icons only */
+.side[data-rail='true'] {
+  align-items: center;
+}
+.side[data-rail='true'] .brand {
+  padding: 0;
+}
+.side[data-rail='true'] .nav,
+.side[data-rail='true'] .foot {
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.side[data-rail='true'] .navItem {
+  justify-content: center;
+  width: 40px;
+  height: 36px;
+  padding: 0;
+  border-radius: 10px;
+}
+.side[data-rail='true'] .navItem > svg {
+  width: 19px;
+  height: 19px;
+}
+.side[data-rail='true'] .navItem > span:first-of-type {
+  display: none;
+}
+.side[data-rail='true'] .count {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--n-accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--n-bg);
+}
+.side[data-rail='true'] .books {
+  position: relative;
+  width: 56px;
+  margin: 8px 0 0;
+  padding: 8px 0;
+  scrollbar-width: none;
+}
+.side[data-rail='true'] .account {
+  flex: none;
+  justify-content: center;
+  width: 40px;
+  height: 36px;
+  padding: 0;
+  border-radius: 10px;
+}
+
+/* ── Top bar ──────────────────────────────────────────────────────────────── */
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  /* Focus mode has no sidebar: the sheet keeps its distance from the edge */
+  padding: 0 8px 8px calc(8px - min(8px, var(--side, 56px)));
+}
+.bar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  height: 44px;
+  padding-left: 2px;
+}
+.crumbs {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  min-width: 0;
+  padding-right: 12px;
+}
+.crumbs ol {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.crumbs li {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+}
+/* The note's own name gives way last */
+.crumbs li:last-child {
+  flex-shrink: 0.4;
+}
+.crumbs li > svg {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  color: var(--n-faint);
+  stroke-width: 2.2;
+}
+.crumb {
+  max-width: 260px;
+  padding: 4px 6px;
+  overflow: hidden;
+  border-radius: 6px;
+  color: var(--n-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+a.crumb:hover {
+  background: var(--n-hover);
+  color: var(--n-ink);
+}
+a.crumb:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: -2px;
+}
+.crumb[aria-current] {
+  max-width: 420px;
+  color: var(--n-ink);
+  font-weight: 550;
+}
+.pins {
+  display: flex;
+  flex-shrink: 0;
+  gap: 1px;
+}
+.pins > :nth-child(n + 13) {
+  display: none;
+}
+.divider {
+  flex-shrink: 0;
+  width: 1px;
+  height: 16px;
+  margin: 0 6px;
+  background: var(--n-line-strong);
+}
+.new {
+  display: flex;
+  flex-shrink: 0;
+  margin-left: 6px;
+}
+.new > button:first-child {
+  padding: 0 10px 0 9px;
+  border-radius: 8px 0 0 8px;
+}
+.new > button:last-child {
+  width: 26px;
+  padding: 0;
+  border-radius: 0 8px 8px 0;
+  box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.22);
+}
+.new > button:last-child svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.4;
+}
+
+/* ── List, sheet and tasks ────────────────────────────────────────────────── */
+.columns {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.list {
+  position: relative;
+  flex-shrink: 0;
+  width: var(--list, 256px);
+  min-height: 0;
+}
+.resizer {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  bottom: 0;
+  z-index: var(--z-sticky);
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.resizer::after {
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 3px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--n-accent);
+  content: '';
+  opacity: 0;
+  transition: opacity 0.14s var(--n-ease);
+}
+.resizer:hover::after,
+.resizer:focus-visible::after,
+.resizer[data-on='true']::after {
+  opacity: 0.55;
+}
+.resizer:focus-visible {
+  outline: none;
+}
+.sheet {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--n-surface);
+  box-shadow: var(--n-shadow-sheet);
+  outline: none;
+}
+.fill {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+/* Out of sight but as it was: scroll positions and half-typed text stay */
+.fill[data-away='true'],
+.sheet[data-covered='true'] {
+  visibility: hidden;
+}
+.advanced {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.advanced > button {
+  align-self: flex-start;
+  margin: 8px 12px;
+}
+.advanced > :last-child {
+  flex: 1;
+  min-height: 0;
+}
+.scroll {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.tasks {
+  flex-shrink: 0;
+  width: var(--tasks-usual, 340px);
+  margin-left: 8px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--n-surface);
+  box-shadow: var(--n-shadow-sheet);
+}
+
+/* Small screens: the list and the tasks slide over the note instead of squeezing it */
+.shade {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-drawer);
+  background: var(--n-backdrop);
+  animation: fade 0.18s ease-out;
+}
+.list[data-drawer='true'],
+.tasks[data-drawer='true'] {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  z-index: var(--z-drawer);
+  margin: 0;
+  background: var(--n-panel);
+  box-shadow: var(--n-shadow-dialog);
+}
+.list[data-drawer='true'] {
+  left: 0;
+  width: min(320px, calc(100vw - 56px));
+  padding-top: 10px;
+  border-radius: 0 16px 16px 0;
+  animation: fromLeft 0.22s var(--n-ease);
+}
+.tasks[data-drawer='true'] {
+  right: 0;
+  width: min(380px, calc(100vw - 56px));
+  border-radius: 16px 0 0 16px;
+  background: var(--n-surface);
+  animation: fromRight 0.22s var(--n-ease);
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fromLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+}
+@keyframes fromRight {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+}
+
+/* ── Messages in place of a note ──────────────────────────────────────────── */
+.message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 100%;
+  padding: 24px;
+  color: var(--n-muted);
+  font-size: 13.5px;
+  text-align: center;
+}
+
+@media (max-width: 1240px) {
+  .pins > :nth-child(n + 9) {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .pins > :nth-child(n + 5) {
+    display: none;
+  }
+  .crumb,
+  .crumb[aria-current] {
+    max-width: 220px;
+  }
+}
+@media (min-width: 601px) and (max-width: 900px) {
+  /* A tablet held upright: the notebook and section names make room for the note's */
+  .crumbs li:not(:last-child):not(:nth-last-child(2)) {
+    display: none;
+  }
+}
+
+/* ── Phones ───────────────────────────────────────────────────────────────── */
+.phoneBar {
+  display: none;
+}
+@media (max-width: 600px) {
+  .side {
+    display: none;
+  }
+  .frame {
+    flex-direction: column;
+  }
+  .body {
+    min-height: 0;
+    padding: 0;
+  }
+  .bar {
+    height: 48px;
+    padding: 0 6px 0 4px;
+  }
+  .pins > :nth-child(n + 3) {
+    display: none;
+  }
+  .title {
+    flex: 1;
+    min-width: 0;
+    padding: 0 8px;
+    overflow: hidden;
+    color: var(--n-ink);
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .bar button {
+    width: 40px;
+    height: 40px;
+  }
+  .bar button svg {
+    width: 20px;
+    height: 20px;
+  }
+  .sheet {
+    border-radius: 16px 16px 0 0;
+  }
+  .browse {
+    position: absolute;
+    inset: 0;
+    z-index: var(--z-sticky);
+    display: flex;
+    flex-direction: column;
+    background: var(--n-bg);
+    animation: fade 0.14s ease-out;
+  }
+  .browse > div {
+    flex: 1;
+    min-height: 0;
+    padding: 0 8px 16px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .browse > nav {
+    flex: 1;
+    min-height: 0;
+  }
+  .phoneBar {
+    display: flex;
+    flex-shrink: 0;
+    justify-content: space-around;
+    height: calc(48px + env(safe-area-inset-bottom));
+    padding: 0 4px env(safe-area-inset-bottom);
+    border-top: 1px solid var(--n-line);
+    background: var(--n-panel);
+  }
+  .phoneBar button {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    min-width: 0;
+    height: 48px;
+    border-radius: 10px;
+    color: var(--n-muted);
+    font-size: 11px;
+    font-weight: 500;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .phoneBar button svg {
+    width: 21px;
+    height: 21px;
+  }
+  .phoneBar button[aria-current='page'] {
+    color: var(--n-accent);
+    font-weight: 600;
+  }
+  .phoneBar button:active {
+    background: var(--n-hover);
+  }
+  .phoneBar button[data-new] svg {
+    width: 34px;
+    height: 24px;
+    padding: 3px 8px;
+    border-radius: 12px;
+    background: var(--n-accent);
+    color: #fff;
+    stroke-width: 2;
+  }
+  .phoneBar .count {
+    position: absolute;
+    top: 4px;
+    left: calc(50% + 5px);
+    min-width: 16px;
+    padding: 0 4px;
+    border-radius: 8px;
+    background: var(--n-accent);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 16px;
+    text-align: center;
+    box-shadow: 0 0 0 2px var(--n-panel);
+  }
+}
+
+/* ── While the page loads ─────────────────────────────────────────────────── */
+.bone {
+  display: block;
+  border-radius: 6px;
+  background: var(--n-press);
+}
+.bones {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: breathe 1.4s ease-in-out infinite;
+}
+.loadList {
+  flex-shrink: 0;
+  width: var(--list, 0px);
+  overflow: hidden;
+}
+.loadList > div {
+  padding: 8px 16px;
+}
+.loadTasks {
+  flex-shrink: 0;
+  width: var(--tasks, 340px);
+  margin-left: min(8px, var(--tasks, 340px));
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--n-surface);
+  box-shadow: var(--n-shadow-sheet);
+}
+.loadNote {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 28px 40px;
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.55;
+  }
+}
+@media (max-width: 1240px) {
+  .loadTasks {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .loadList {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .loadNote {
+    padding: 22px 18px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bones,
+  .shade,
+  .list[data-drawer='true'],
+  .tasks[data-drawer='true'],
+  .browse {
+    animation: none;
+  }
+}

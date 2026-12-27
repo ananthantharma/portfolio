@@ -1,700 +1,300 @@
-import {
-  closestCenter,
-  DndContext,
-  DragEndEvent,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors,
-} from '@dnd-kit/core';
-import {arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy} from '@dnd-kit/sortable';
-import {
-  ArrowsUpDownIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  CircleStackIcon,
-  PencilIcon,
-  PlusIcon,
-  StarIcon,
-  TrashIcon,
-} from '@heroicons/react/24/outline';
-import {useSession} from 'next-auth/react';
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+'use client';
+/* eslint-disable react-memo/require-memo, react-memo/require-usememo -- a short list; its rows are memoized */
+import {closestCenter, DndContext, DragEndEvent, DragOverlay, MouseSensor, TouchSensor, useSensor, useSensors} from '@dnd-kit/core';
+import {arrayMove, SortableContext, useSortable, verticalListSortingStrategy} from '@dnd-kit/sortable';
+import {CSS} from '@dnd-kit/utilities';
+import {BarsArrowDownIcon, EllipsisHorizontalIcon, PencilSquareIcon, PlusIcon, TrashIcon} from '@heroicons/react/24/outline';
+import {ArrowDown, ArrowUp, Pin, PinOff} from 'lucide-react';
+import React, {useCallback, useMemo, useRef, useState} from 'react';
 
-import {logoUrl} from '@/lib/logoUrl';
-import {INoteCategory} from '@/models/NoteCategory';
+import {NOWHERE, placeToHash} from '@/lib/notes/place';
+import type {INoteCategory} from '@/models/NoteCategory';
 
 import {useBadgeSettings} from './BadgeSettingsContext';
-import {ColorPicker} from './ColorPicker';
-import {IconPicker} from './IconPicker';
-import {SortableItem} from './SortableItem';
+import {DueDot, NoteStat, useNoteStats} from './openTasks';
+import ItemEditor from './shell/ItemEditor';
+import {Tile} from './shell/ItemIcon';
+import {Anchor, MenuEntry, useMenu} from './shell/Menu';
+import styles from './shell/rows.module.css';
+import ui from './shell/ui.module.css';
+import {stopClickAfterDrag} from './stopClickAfterDrag';
+import type {NotesActions} from './useNotes';
 
-// ─── Monogram helpers ─────────────────────────────────────────────────────────
+const PINNED_KEY = 'NOTES_PINNED_CATEGORIES';
+const SORT_KEY = 'NOTES_NOTEBOOKS_SORT_ALPHA';
 
-const PASTEL_PAIRS: [string, string][] = [
-  ['#EAF3DE', '#27500A'],
-  ['#EDF2FF', '#1E3A8A'],
-  ['#FFF7ED', '#7C2D12'],
-  ['#F5F3FF', '#4C1D95'],
-  ['#FFF1F2', '#881337'],
-  ['#ECFDF5', '#064E3B'],
-  ['#FFF9F0', '#7C3400'],
-  ['#EEF2FF', '#312E81'],
-  ['#F0FDFA', '#134E4A'],
-  ['#FDF4FF', '#581C87'],
-  ['#F7FEE7', '#365314'],
-  ['#ECFEFF', '#164E63'],
-];
-
-function getMonogramPastel(name: string): [string, string] {
-  const hash = name.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-  return PASTEL_PAIRS[hash % PASTEL_PAIRS.length];
+function readPinned(): string[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PINNED_KEY) || '[]');
+    return Array.isArray(saved) ? saved.map(String) : [];
+  } catch {
+    return [];
+  }
 }
+const readFlag = (key: string) => {
+  try {
+    return localStorage.getItem(key) === 'true';
+  } catch {
+    return false;
+  }
+};
+const store = (key: string, value: string) => {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // storage unavailable
+  }
+};
 
-function getMonogram(name: string): string {
-  const words = name.trim().split(/\s+/);
-  if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
-  return name.slice(0, 2).toUpperCase();
-}
-
-interface CategoryListProps {
-  embedded?: boolean;
-  categories: INoteCategory[];
-  selectedCategoryId: string | null;
-  onSelectCategory: (id: string) => void;
-  onAddCategory: (
-    name: string,
-    color?: string,
-    icon?: string,
-    image?: string | null,
-    kind?: 'standard' | 'vendor' | 'project' | 'people',
-  ) => Promise<void>;
-  onRenameCategory: (id: string, name: string, color?: string, icon?: string, image?: string | null) => Promise<void>;
-  onDeleteCategory: (id: string) => Promise<void>;
-  onReorderCategories: (newOrder: INoteCategory[]) => void;
-  loading: boolean;
-  isCollapsed: boolean;
-  onToggleCollapse: () => void;
-  badgeCounts?: Record<string, {todo: {count: number; minDays: number | null}; important: number; flagged: number}>;
-  dbSize?: string | null;
-}
-
-// Extracted Item Component to handle memoization
-const CategoryItem = React.memo<{
-  category: INoteCategory;
-  isSelected: boolean;
-  onSelect: (id: string) => void;
-  onEdit: (category: INoteCategory) => void;
-  onDelete: (id: string) => void;
-  onTogglePin: (id: string) => void;
+interface RowProps {
+  draggable: boolean;
+  isMenuOpen: boolean;
+  isOn: boolean;
   isPinned: boolean;
-  isCollapsed: boolean;
-  badgeStats?: {todo: {count: number; minDays: number | null}; important: number; flagged: number};
-}>(({category, isSelected, onSelect, onEdit, onDelete, onTogglePin, isPinned, isCollapsed, badgeStats}) => {
+  notebook: INoteCategory;
+  onMenu: (event: React.MouseEvent, notebook: INoteCategory) => void;
+  onOpen: (event: React.MouseEvent, id: string) => void;
+  rail: boolean;
+  stat?: NoteStat;
+}
+
+const Row = React.memo(function Row({draggable, isMenuOpen, isOn, isPinned, notebook, onMenu, onOpen, rail, stat}: RowProps) {
+  const id = String(notebook._id);
   const {getBadgeStyle} = useBadgeSettings();
-
-  const renderBadges = () => {
-    if (!badgeStats) return null;
-    const {todo} = badgeStats;
-    if (!todo || todo.count === 0) return null;
-
-    // Replaced custom badge logic with getBadgeStyle
-    const {className, style} = getBadgeStyle(todo.minDays);
-
+  const {isDragging, listeners, setNodeRef, transform, transition} = useSortable({disabled: !draggable, id});
+  const href = placeToHash({...NOWHERE, categoryId: id});
+  const style = {transform: CSS.Translate.toString(transform), transition};
+  if (rail) {
+    const badge = stat?.todo.count ? getBadgeStyle(stat.todo.minDays) : null;
     return (
-      <div className={`flex items-center gap-1 ${isCollapsed ? 'absolute -top-1 -right-2' : 'flex-shrink-0'}`}>
-        <span
-          className={`flex h-3 min-w-[12px] items-center justify-center rounded-full px-1 text-[8px] font-bold text-white shadow-sm ring-1 ring-white ${className}`}
-          style={style}>
-          {todo.count}
-        </span>
-      </div>
-    );
-  };
-
-  if (isCollapsed) {
-    const [monoBg, monoFg] = getMonogramPastel(category.name);
-    return (
-      <button
-        className={`relative p-1.5 rounded-lg transition-colors duration-150 ${
-          isSelected ? 'bg-stone-100' : 'hover:bg-black/[0.04]'
-        }`}
-        onClick={() => onSelect(category._id as string)}
-        title={category.name}>
-        {category.image ? (
-          <img
-            alt={category.name}
-            className="h-6 w-6 rounded-md object-contain"
-            onError={e => {
-              e.currentTarget.style.display = 'none';
-              (e.currentTarget.nextSibling as HTMLElement)?.classList.remove('hidden');
-            }}
-            src={logoUrl(category.image)}
-          />
-        ) : null}
-        <div
-          className={`h-6 w-6 rounded-md flex items-center justify-center text-[10px] font-bold ${
-            category.image ? 'hidden' : ''
-          }`}
-          style={{backgroundColor: monoBg, color: monoFg}}>
-          {getMonogram(category.name)}
-        </div>
-        {renderBadges()}
-        {isPinned && (
-          <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-amber-400 ring-1 ring-white" />
-        )}
-      </button>
+      <li className={isDragging ? styles.moving : undefined} ref={setNodeRef} style={style} {...listeners}>
+        <a
+          aria-current={isOn ? 'page' : undefined}
+          aria-label={notebook.name}
+          className={styles.tile}
+          data-on={isOn}
+          data-tip={badge ? `${notebook.name} · ${stat?.todo.count} to-do${stat?.todo.count === 1 ? '' : 's'}` : notebook.name}
+          data-tip-side="right"
+          draggable={false}
+          href={href}
+          onClick={e => onOpen(e, id)}
+          onContextMenu={e => onMenu(e, notebook)}>
+          <Tile item={notebook} size={24} />
+          {badge && <i className={badge.className} style={badge.style} />}
+        </a>
+      </li>
     );
   }
-
-  const [monoBg, monoFg] = getMonogramPastel(category.name);
   return (
-    <SortableItem id={category._id as string}>
-      <div
-        className={`group relative flex cursor-pointer items-center justify-between rounded-lg px-[10px] py-[7px] text-[12.5px] transition-colors duration-150 ${
-          isSelected
-            ? 'bg-stone-100/80 text-stone-900 font-semibold'
-            : 'text-stone-500 hover:bg-black/[0.04] hover:text-stone-900'
-        }`}
-        onClick={() => onSelect(category._id as string)}>
-        <div className="flex items-center gap-2.5 overflow-hidden">
-          {/* Monogram avatar / Clearbit logo */}
-          {category.image ? (
-            <img
-              alt={category.name}
-              className="h-[18px] w-[18px] rounded-md object-contain flex-shrink-0"
-              onError={e => {
-                e.currentTarget.style.display = 'none';
-                (e.currentTarget.nextSibling as HTMLElement)?.classList.remove('hidden');
-              }}
-              src={logoUrl(category.image)}
-            />
-          ) : null}
-          <div
-            className={`h-[18px] w-[18px] rounded-md flex items-center justify-center text-[8px] font-bold flex-shrink-0 ${
-              category.image ? 'hidden' : ''
-            }`}
-            style={{backgroundColor: monoBg, color: monoFg}}>
-            {getMonogram(category.name)}
-          </div>
-          <span className="truncate">{category.name}</span>
-        </div>
-
-        <div className="ml-auto flex items-center gap-0.5">
-          {renderBadges()}
-          <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-            <button
-              className={`rounded p-1 transition-colors ${
-                isPinned ? 'text-amber-400 hover:bg-amber-50' : 'text-stone-300 hover:bg-stone-100 hover:text-amber-400'
-              }`}
-              onClick={e => {
-                e.stopPropagation();
-                onTogglePin(category._id as string);
-              }}
-              title={isPinned ? 'Unpin' : 'Pin to top'}>
-              <StarIcon className="h-3 w-3" />
-            </button>
-            <button
-              className="rounded p-1 text-stone-400 hover:bg-stone-200 hover:text-[#365238] transition-colors"
-              onClick={e => {
-                e.stopPropagation();
-                onEdit(category);
-              }}>
-              <PencilIcon className="h-3.5 w-3.5" />
-            </button>
-            <button
-              className="rounded p-1 text-stone-400 hover:bg-red-50 hover:text-red-600 transition-colors"
-              onClick={e => {
-                e.stopPropagation();
-                if (confirm('Are you sure you want to delete this notebook?')) {
-                  onDelete(category._id as string);
-                }
-              }}>
-              <TrashIcon className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
+    <li className={isDragging ? styles.moving : undefined} ref={setNodeRef} style={style}>
+      <div className={styles.row} data-menu={isMenuOpen} data-on={isOn} onContextMenu={e => onMenu(e, notebook)}>
+        <a aria-current={isOn ? 'page' : undefined} className={styles.link} draggable={false} href={href} onClick={e => onOpen(e, id)} {...listeners}>
+          <Tile item={notebook} size={20} />
+          <span className={styles.name}>{notebook.name}</span>
+          <span className={styles.meta}>
+            <DueDot stat={stat} />
+            {isPinned && <Pin aria-label="Pinned" className={styles.pinned} fill="currentColor" strokeWidth={1.6} />}
+          </span>
+        </a>
+        <button aria-haspopup="menu" aria-label={`Options for ${notebook.name}`} className={styles.more} onClick={e => onMenu(e, notebook)} type="button">
+          <EllipsisHorizontalIcon />
+        </button>
       </div>
-    </SortableItem>
+    </li>
   );
 });
 
-CategoryItem.displayName = 'CategoryItem';
+/** Every notebook: pinned ones first, then your own order (drag) or A–Z. */
+const CategoryList = React.memo(function CategoryList({
+  actions,
+  categories,
+  failed,
+  onOpened,
+  rail = false,
+  selectedId,
+}: {
+  actions: NotesActions;
+  categories?: INoteCategory[];
+  failed?: boolean;
+  onOpened?: () => void;
+  /** Icons only */
+  rail?: boolean;
+  selectedId: string | null;
+}) {
+  const stats = useNoteStats().categories;
+  const [pinned, setPinned] = useState(readPinned);
+  const [isAlpha, setIsAlpha] = useState(() => readFlag(SORT_KEY));
+  const [editor, setEditor] = useState<{anchor: Anchor; notebook?: INoteCategory} | null>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const {anchor, menu, open} = useMenu();
 
-const CategoryList: React.FC<CategoryListProps> = React.memo(
-  ({
-    categories,
-    embedded = false,
-    isCollapsed,
-    loading,
-    onAddCategory,
-    onDeleteCategory,
-    onRenameCategory,
-    onReorderCategories,
-    onSelectCategory,
-    onToggleCollapse,
-    selectedCategoryId,
-    badgeCounts,
-    dbSize,
-  }) => {
-    const [isAdding, setIsAdding] = useState(false);
-    const [newKind, setNewKind] = useState<'standard' | 'vendor' | 'project' | 'people'>('standard');
+  const {rest, top} = useMemo(() => {
+    const all = categories || [];
+    const others = all.filter(notebook => !pinned.includes(String(notebook._id)));
+    return {
+      rest: isAlpha ? [...others].sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true, sensitivity: 'base'})) : others,
+      top: all.filter(notebook => pinned.includes(String(notebook._id))),
+    };
+  }, [categories, isAlpha, pinned]);
 
-    const {data: session} = useSession();
-    const userName = useMemo(() => {
-      const n = (session?.user as any)?.name || session?.user?.email || '';
-      return n.split(' ')[0].split('@')[0];
-    }, [session]);
-    const userInitial = useMemo(() => {
-      const n = (session?.user as any)?.name || session?.user?.email || 'U';
-      return n.charAt(0).toUpperCase();
-    }, [session]);
-
-    // ── Pinned notebooks (persisted) ──────────────────────────────────────────
-    const [pinnedIds, setPinnedIds] = useState<Set<string>>(() => {
-      if (typeof window === 'undefined') return new Set<string>();
-      try {
-        const saved = localStorage.getItem('NOTES_PINNED_CATEGORIES');
-        return saved ? new Set<string>(JSON.parse(saved)) : new Set<string>();
-      } catch {
-        return new Set<string>();
-      }
+  const togglePin = useCallback((id: string) => {
+    setPinned(prev => {
+      const next = prev.includes(id) ? prev.filter(other => other !== id) : [...prev, id];
+      store(PINNED_KEY, JSON.stringify(next));
+      return next;
     });
+  }, []);
+  const reorder = useCallback((from: number, to: number) => void actions.reorderNotebooks([...top, ...arrayMove(rest, from, to)]), [actions, rest, top]);
 
-    useEffect(() => {
-      localStorage.setItem('NOTES_PINNED_CATEGORIES', JSON.stringify([...pinnedIds]));
-    }, [pinnedIds]);
-
-    const togglePin = useCallback((id: string) => {
-      setPinnedIds(prev => {
-        const next = new Set(prev);
-        if (next.has(id)) next.delete(id);
-        else next.add(id);
-        return next;
-      });
-    }, []);
-
-    // ── Sort ─────────────────────────────────────────────────────────────────
-    const [sortAlpha, setSortAlpha] = useState(false);
-
-    const pinnedCategories = useMemo(
-      () => categories.filter(c => pinnedIds.has(c._id as string)),
-      [categories, pinnedIds],
-    );
-    const unpinnedCategories = useMemo(() => {
-      const rest = categories.filter(c => !pinnedIds.has(c._id as string));
-      if (sortAlpha) return [...rest].sort((a, b) => a.name.localeCompare(b.name));
-      return rest;
-    }, [categories, pinnedIds, sortAlpha]);
-    const [newCategoryName, setNewCategoryName] = useState('');
-    const [newCategoryColor, setNewCategoryColor] = useState('#000000');
-    const [newCategoryIcon, setNewCategoryIcon] = useState('Folder');
-    const [newCategoryImage, setNewCategoryImage] = useState<string | null>(null);
-
-    const [editingId, setEditingId] = useState<string | null>(null);
-    const [editName, setEditName] = useState('');
-    const [editColor, setEditColor] = useState('#000000');
-    const [editIcon, setEditIcon] = useState('Folder');
-    const [editImage, setEditImage] = useState<string | null>(null);
-
-    const sensors = useSensors(
-      useSensor(PointerSensor, {
-        activationConstraint: {
-          distance: 8,
-        },
-      }),
-      useSensor(KeyboardSensor, {
-        coordinateGetter: sortableKeyboardCoordinates,
-      }),
-    );
-
-    const handleDragEnd = useCallback(
-      (event: DragEndEvent) => {
-        const {active, over} = event;
-
-        if (over && active.id !== over.id) {
-          const oldIndex = unpinnedCategories.findIndex(c => c._id === active.id);
-          const newIndex = unpinnedCategories.findIndex(c => c._id === over.id);
-
-          if (oldIndex !== -1 && newIndex !== -1) {
-            const reorderedUnpinned = arrayMove(unpinnedCategories, oldIndex, newIndex);
-            onReorderCategories([...pinnedCategories, ...reorderedUnpinned]);
-          }
-        }
-      },
-      [unpinnedCategories, pinnedCategories, onReorderCategories],
-    );
-
-    const handleAdd = useCallback(() => {
-      if (newCategoryName.trim()) {
-        onAddCategory(newCategoryName, newCategoryColor, newCategoryIcon, newCategoryImage, newKind);
-        setNewKind('standard');
-        setNewCategoryName('');
-        setNewCategoryColor('#000000');
-        setNewCategoryIcon('Folder');
-        setNewCategoryImage(null);
-        setIsAdding(false);
+  const now = useRef({dragging, isAlpha, pinned, reorder, rest});
+  now.current = {dragging, isAlpha, pinned, reorder, rest};
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const onMenu = useCallback(
+    (event: React.MouseEvent, notebook: INoteCategory) => {
+      const id = String(notebook._id);
+      const target = event.currentTarget as HTMLElement;
+      // A long press on a phone starts a drag, and the browser reports it as a right-click too
+      if (now.current.dragging) {
+        event.preventDefault();
+        return;
       }
-    }, [newCategoryName, newCategoryColor, newCategoryIcon, newCategoryImage, newKind, onAddCategory]);
+      const isPinned = now.current.pinned.includes(id);
+      const at = now.current.rest.findIndex(item => item._id === id);
+      const canMove = !now.current.isAlpha && !isPinned;
+      const entries: MenuEntry[] = [
+        {label: isPinned ? 'Unpin' : 'Pin to the top', Icon: isPinned ? PinOff : Pin, onSelect: () => togglePin(id)},
+        {label: 'Rename, icon and colour', Icon: PencilSquareIcon, onSelect: () => setEditor({anchor: target, notebook})},
+        canMove && at > 0 && {label: 'Move up', Icon: ArrowUp, onSelect: () => now.current.reorder(at, at - 1)},
+        canMove && at < now.current.rest.length - 1 && {label: 'Move down', Icon: ArrowDown, onSelect: () => now.current.reorder(at, at + 1)},
+        {kind: 'separator'},
+        {label: 'Delete', Icon: TrashIcon, danger: true, onSelect: () => void actions.removeNotebook(notebook)},
+      ];
+      setMenuFor(id);
+      open(event, entries, `Options for ${notebook.name}`);
+    },
+    [actions, open, togglePin],
+  );
+  const onOpen = useCallback(
+    (event: React.MouseEvent, id: string) => {
+      // New tab, new window or download: leave those to the browser
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      actions.go({...NOWHERE, categoryId: id});
+      onOpened?.();
+    },
+    [actions, onOpened],
+  );
 
-    const startEditing = useCallback((category: INoteCategory) => {
-      setEditingId(category._id as string);
-      setEditName(category.name);
-      setEditColor(category.color || '#000000');
-      setEditIcon(category.icon || 'Folder');
-      setEditImage(category.image || null);
-    }, []);
+  const sensors = useSensors(useSensor(MouseSensor, {activationConstraint: {distance: 8}}), useSensor(TouchSensor, {activationConstraint: {delay: 250, tolerance: 8}}));
+  const onDragEnd = ({active, over}: DragEndEvent) => {
+    setDragging(null);
+    if (!over || active.id === over.id) return;
+    const from = rest.findIndex(item => item._id === active.id);
+    const to = rest.findIndex(item => item._id === over.id);
+    if (from !== -1 && to !== -1) reorder(from, to);
+  };
 
-    const handleRename = useCallback(() => {
-      if (editingId && editName.trim()) {
-        onRenameCategory(editingId, editName, editColor, editIcon, editImage);
-        setEditingId(null);
-        setEditName('');
-        setEditColor('#000000');
-        setEditIcon('Folder');
-        setEditImage(null);
-      }
-    }, [editingId, editName, editColor, editIcon, editImage, onRenameCategory]);
-
-    const handleIconSelect = useCallback(
-      (icon: string, image?: string | null) => {
-        if (editingId) {
-          setEditIcon(icon);
-          setEditImage(image || null);
-        } else {
-          setNewCategoryIcon(icon);
-          setNewCategoryImage(image || null);
-        }
-      },
-      [editingId],
+  const row = (notebook: INoteCategory, isPinned: boolean) => {
+    const id = String(notebook._id);
+    return (
+      <Row
+        draggable={!isPinned && !isAlpha}
+        isMenuOpen={!!anchor && menuFor === id}
+        isOn={id === selectedId}
+        isPinned={isPinned}
+        key={id}
+        notebook={notebook}
+        onMenu={onMenu}
+        onOpen={onOpen}
+        rail={rail}
+        stat={stats[id]}
+      />
     );
-
-    if (loading) {
-      return (
-        <div className="flex h-full flex-col gap-2 p-3">
-          {[1, 2, 3].map(i => (
-            <div
-              className="h-8 rounded-lg bg-stone-200/60 animate-pulse"
-              key={i}
-              style={{animationDelay: `${i * 100}ms`}}
-            />
+  };
+  const moved = dragging ? rest.find(item => item._id === dragging) : null;
+  const listClass = `${styles.list} ${rail ? styles.rail : ''}`;
+  return (
+    <nav aria-label="Notebooks">
+      {!rail && (
+        <div className={styles.head}>
+          <span>Notebooks</span>
+          <button
+            aria-label={isAlpha ? 'Back to your own order' : 'Sort notebooks A to Z'}
+            aria-pressed={isAlpha}
+            className={`${ui.iconBtn} ${ui.small}`}
+            data-tip={isAlpha ? 'Back to your own order' : 'Sort A to Z'}
+            onClick={() => {
+              store(SORT_KEY, String(!isAlpha));
+              setIsAlpha(!isAlpha);
+            }}
+            type="button">
+            <BarsArrowDownIcon />
+          </button>
+          <button aria-label="New notebook" className={`${ui.iconBtn} ${ui.small}`} data-tip="New notebook" onClick={e => setEditor({anchor: e.currentTarget})} type="button">
+            <PlusIcon />
+          </button>
+        </div>
+      )}
+      {!categories && !failed && (
+        <div className={`${listClass} ${styles.waiting}`}>
+          {[64, 48, 72, 55].map(width => (
+            <span className={styles.wait} key={width} style={{'--w': rail ? '0' : `${width}%`} as React.CSSProperties} />
           ))}
         </div>
-      );
-    }
-
-    return (
-      <div className="flex h-full flex-col">
-        {/* Header */}
-        <div className="flex items-center justify-between px-3 py-2.5 flex-shrink-0">
-          {!isCollapsed && (
-            <h2 className="text-[11px] font-medium text-stone-400/80">Notebooks</h2>
-          )}
-          <div className={`flex items-center gap-0.5 ${isCollapsed ? 'mx-auto flex-col' : ''}`}>
-            {!isCollapsed && (
-              <button
-                className={`rounded-md p-1 transition-colors duration-150 ${
-                  sortAlpha
-                    ? 'text-[#55734c] bg-[#eef3e8]'
-                    : 'text-stone-400 hover:bg-black/[0.04] hover:text-stone-600'
-                }`}
-                onClick={() => setSortAlpha(v => !v)}
-                title="Sort alphabetically">
-                <ArrowsUpDownIcon className="h-3.5 w-3.5" />
-              </button>
-            )}
-            {!embedded && (
-              <button
-                className="rounded-md p-1 text-stone-400 hover:bg-black/[0.04] hover:text-stone-600 transition-colors duration-150"
-                onClick={onToggleCollapse}
-                title={isCollapsed ? 'Expand Notebooks' : 'Collapse Notebooks'}>
-                {isCollapsed ? (
-                  <ChevronRightIcon className="h-3.5 w-3.5" />
-                ) : (
-                  <ChevronLeftIcon className="h-3.5 w-3.5" />
-                )}
-              </button>
-            )}
-            <button
-              className="rounded-md p-1 text-stone-400 hover:bg-black/[0.04] hover:text-stone-600 transition-colors duration-150"
-              onClick={() => {
-                if (isCollapsed) onToggleCollapse();
-                setIsAdding(true);
-              }}
-              title="Add Notebook">
-              <PlusIcon className="h-3.5 w-3.5" />
-            </button>
-          </div>
+      )}
+      {failed && !rail && (
+        <p className={styles.note}>
+          Your notebooks couldn’t be loaded.{' '}
+          <button onClick={() => actions.retry('categories')} type="button">
+            Try again
+          </button>
+        </p>
+      )}
+      {categories && !categories.length && !rail && (
+        <p className={styles.note}>
+          A notebook holds sections and pages.{' '}
+          <button onClick={e => setEditor({anchor: e.currentTarget})} type="button">
+            Make your first one
+          </button>
+        </p>
+      )}
+      {!!top.length && <ul className={listClass}>{top.map(notebook => row(notebook, true))}</ul>}
+      <DndContext
+        collisionDetection={closestCenter}
+        onDragCancel={() => setDragging(null)}
+        onDragEnd={onDragEnd}
+        onDragStart={({active}) => {
+          stopClickAfterDrag();
+          setDragging(String(active.id));
+        }}
+        sensors={sensors}>
+        <SortableContext items={rest.map(notebook => String(notebook._id))} strategy={verticalListSortingStrategy}>
+          <ul className={listClass}>{rest.map(notebook => row(notebook, false))}</ul>
+        </SortableContext>
+        <DragOverlay dropAnimation={null}>{moved && <span className={styles.ghost}>{moved.name}</span>}</DragOverlay>
+      </DndContext>
+      {rail && (
+        <div className={styles.list} style={{alignItems: 'center'}}>
+          <button aria-label="New notebook" className={styles.tile} data-tip="New notebook" data-tip-side="right" onClick={e => setEditor({anchor: e.currentTarget})} type="button">
+            <PlusIcon height={18} width={18} />
+          </button>
         </div>
-
-        {/* List */}
-        {!isCollapsed ? (
-          <div className="flex-1 overflow-y-auto custom-scrollbar p-2 min-h-0">
-            {isAdding && (
-              <div className="mb-2 rounded-xl border border-black/[0.06] bg-white p-3 shadow-lg relative z-20">
-                <div className="mb-3">
-                  <input
-                    autoFocus
-                    className="w-full border-b border-black/[0.06] px-1 py-1 text-[13px] font-medium outline-none focus:border-[#7d9b70] text-stone-900"
-                    onChange={e => setNewCategoryName(e.target.value)}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter') handleAdd();
-                      if (e.key === 'Escape') setIsAdding(false);
-                      e.stopPropagation();
-                    }}
-                    onPointerDown={e => e.stopPropagation()}
-                    placeholder="Notebook name"
-                    type="text"
-                    value={newCategoryName}
-                  />
-                </div>
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <IconPicker
-                    onSelectIcon={handleIconSelect}
-                    selectedIcon={newCategoryIcon}
-                    selectedImage={newCategoryImage}
-                  />
-                </div>
-                <div className="mb-3">
-                  <ColorPicker onSelectColor={setNewCategoryColor} selectedColor={newCategoryColor} />
-                </div>
-                <fieldset className="mb-3 rounded-lg bg-stone-50 p-2 text-[12px] text-stone-700">
-                  <legend className="sr-only">Notebook type</legend>
-                  {(
-                    [
-                      ['standard', 'Regular notebook', 'Sections hold pages.'],
-                      ['vendor', 'Vendor notebook', 'Each section is a vendor: org chart, contacts, tasks, links, agreements, notes.'],
-                      ['project', 'Project notebook', 'Each section is a project: contacts, tasks, links, agreements, meeting notes.'],
-                      ['people', 'People notebook', 'Each section is a person: details, tasks you assign them, talking points, 1:1 notes.'],
-                    ] as const
-                  ).map(([value, label, hint]) => (
-                    <label className="flex cursor-pointer items-start gap-2 rounded-md p-1 hover:bg-white" key={value}>
-                      <input
-                        checked={newKind === value}
-                        className="mt-0.5"
-                        name="new-notebook-kind"
-                        onChange={() => setNewKind(value)}
-                        type="radio"
-                      />
-                      <span>
-                        <strong className="font-semibold">{label}</strong>
-                        <span className="block text-[11px] text-stone-500">{hint}</span>
-                      </span>
-                    </label>
-                  ))}
-                </fieldset>
-                <div className="flex justify-end gap-2">
-                  <button
-                    className="rounded-lg px-2 py-1 text-xs font-medium text-stone-500 hover:bg-stone-100"
-                    onClick={() => setIsAdding(false)}>
-                    Cancel
-                  </button>
-                  <button
-                    className="rounded-lg bg-[#405b43] px-3 py-1 text-xs font-medium text-white hover:bg-[#2e4731] shadow-sm"
-                    onClick={handleAdd}>
-                    Add
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
-              {/* Pinned notebooks */}
-              {pinnedCategories.length > 0 && (
-                <>
-                  <p className="px-1.5 pb-0.5 pt-1 text-[12px] font-medium text-stone-400/60">
-                    Pinned
-                  </p>
-                  <ul className="space-y-0.5 mb-2">
-                    {pinnedCategories.map(category => {
-                      if (editingId === category._id) {
-                        return (
-                          <div
-                            className="rounded-xl border border-[#dfe5d7] bg-white p-3 shadow-md ring-1 ring-[#e0e7d9] relative z-20"
-                            key={category._id as string}>
-                            <div className="mb-3">
-                              <input
-                                autoFocus
-                                className="w-full border-b border-black/[0.06] px-1 py-1 text-[13px] font-medium outline-none focus:border-[#7d9b70] text-stone-900"
-                                onChange={e => setEditName(e.target.value)}
-                                onKeyDown={e => {
-                                  if (e.key === 'Enter') handleRename();
-                                  if (e.key === 'Escape') setEditingId(null);
-                                  e.stopPropagation();
-                                }}
-                                onPointerDown={e => e.stopPropagation()}
-                                type="text"
-                                value={editName}
-                              />
-                            </div>
-                            <div className="flex items-center justify-between gap-2 mb-3">
-                              <IconPicker
-                                onSelectIcon={handleIconSelect}
-                                selectedIcon={editIcon}
-                                selectedImage={editImage}
-                              />
-                            </div>
-                            <div className="mb-3">
-                              <ColorPicker onSelectColor={setEditColor} selectedColor={editColor} />
-                            </div>
-                            <div className="flex justify-end gap-2">
-                              <button
-                                className="rounded-lg px-2 py-1 text-xs font-medium text-stone-500 hover:bg-stone-100"
-                                onClick={() => setEditingId(null)}>
-                                Cancel
-                              </button>
-                              <button
-                                className="rounded-lg bg-green-600 px-3 py-1 text-xs font-medium text-white hover:bg-green-700 shadow-sm shadow-green-200"
-                                onClick={handleRename}>
-                                Save
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      }
-                      return (
-                        <CategoryItem
-                          badgeStats={badgeCounts?.[category._id as string]}
-                          category={category}
-                          isCollapsed={false}
-                          isPinned
-                          isSelected={selectedCategoryId === category._id}
-                          key={category._id as string}
-                          onDelete={onDeleteCategory}
-                          onEdit={startEditing}
-                          onSelect={onSelectCategory}
-                          onTogglePin={togglePin}
-                        />
-                      );
-                    })}
-                  </ul>
-                  <p className="px-1.5 pb-0.5 pt-1 text-[12px] font-medium text-stone-400/60">
-                    All
-                  </p>
-                </>
-              )}
-
-              {/* All notebooks (DnD-sortable, unpinned only) */}
-              <DndContext collisionDetection={closestCenter} onDragEnd={handleDragEnd} sensors={sensors}>
-                <SortableContext
-                  items={unpinnedCategories.map(c => c._id as string)}
-                  strategy={verticalListSortingStrategy}>
-                  <ul className="space-y-0.5">
-                    {unpinnedCategories.map(category => {
-                      if (editingId === category._id) {
-                        return (
-                          <div
-                            className="rounded-xl border border-[#dfe5d7] bg-white p-3 shadow-md ring-1 ring-[#e0e7d9] relative z-20"
-                            key={category._id as string}>
-                            <div className="mb-3">
-                              <input
-                                autoFocus
-                                className="w-full border-b border-black/[0.06] px-1 py-1 text-[13px] font-medium outline-none focus:border-[#7d9b70] text-stone-900"
-                                onChange={e => setEditName(e.target.value)}
-                                onKeyDown={e => {
-                                  if (e.key === 'Enter') handleRename();
-                                  if (e.key === 'Escape') setEditingId(null);
-                                  e.stopPropagation();
-                                }}
-                                onPointerDown={e => e.stopPropagation()}
-                                type="text"
-                                value={editName}
-                              />
-                            </div>
-                            <div className="flex items-center justify-between gap-2 mb-3">
-                              <IconPicker
-                                onSelectIcon={handleIconSelect}
-                                selectedIcon={editIcon}
-                                selectedImage={editImage}
-                              />
-                            </div>
-                            <div className="mb-3">
-                              <ColorPicker onSelectColor={setEditColor} selectedColor={editColor} />
-                            </div>
-                            <div className="flex justify-end gap-2">
-                              <button
-                                className="rounded-lg px-2 py-1 text-xs font-medium text-stone-500 hover:bg-stone-100"
-                                onClick={() => setEditingId(null)}>
-                                Cancel
-                              </button>
-                              <button
-                                className="rounded-lg bg-green-600 px-3 py-1 text-xs font-medium text-white hover:bg-green-700 shadow-sm shadow-green-200"
-                                onClick={handleRename}>
-                                Save
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      }
-                      return (
-                        <CategoryItem
-                          badgeStats={badgeCounts?.[category._id as string]}
-                          category={category}
-                          isCollapsed={false}
-                          isPinned={false}
-                          isSelected={selectedCategoryId === category._id}
-                          key={category._id as string}
-                          onDelete={onDeleteCategory}
-                          onEdit={startEditing}
-                          onSelect={onSelectCategory}
-                          onTogglePin={togglePin}
-                        />
-                      );
-                    })}
-                  </ul>
-                </SortableContext>
-              </DndContext>
-            </div>
-          </div>
-        ) : (
-          <div className="flex flex-col items-center gap-2 pt-4">
-            {categories.map(category => (
-              <CategoryItem
-                badgeStats={badgeCounts?.[category._id as string]}
-                category={category}
-                isCollapsed={true}
-                isPinned={pinnedIds.has(category._id as string)}
-                isSelected={selectedCategoryId === category._id}
-                key={category._id as string}
-                onDelete={onDeleteCategory}
-                onEdit={startEditing}
-                onSelect={onSelectCategory}
-                onTogglePin={togglePin}
-              />
-            ))}
-          </div>
-        )}
-
-        {/* User chip + storage footer */}
-        {!embedded && !isCollapsed && (
-          <div className="flex-shrink-0 border-t border-stone-100/60">
-            <div className="flex items-center gap-2 px-3 py-2.5">
-              {session?.user?.image ? (
-                <img
-                  alt="avatar"
-                  className="w-5 h-5 rounded-full object-cover flex-shrink-0"
-                  src={session.user.image}
-                />
-              ) : (
-                <div className="w-5 h-5 rounded-full bg-[#dbdfd2] flex items-center justify-center flex-shrink-0">
-                  <span className="text-[#526044] text-[10px] font-medium">{userInitial}</span>
-                </div>
-              )}
-              <span className="text-[11px] font-medium text-stone-600 truncate flex-1">{userName}</span>
-              {dbSize && (
-                <span className="flex items-center gap-1 text-[10px] text-stone-300 flex-shrink-0">
-                  <CircleStackIcon className="h-2.5 w-2.5" />
-                  {dbSize}
-                </span>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  },
-);
-
-CategoryList.displayName = 'CategoryList';
+      )}
+      {menu}
+      {editor && (
+        <ItemEditor
+          anchor={editor.anchor}
+          initial={editor.notebook && {color: editor.notebook.color || '#000000', icon: editor.notebook.icon || 'Folder', image: editor.notebook.image || null, name: editor.notebook.name}}
+          onClose={() => setEditor(null)}
+          onSubmit={look => void (editor.notebook ? actions.renameNotebook(editor.notebook, look) : actions.addNotebook(look))}
+          placeholder="Notebook name"
+          submitLabel={editor.notebook ? 'Save' : 'Create'}
+          title={editor.notebook ? 'Edit notebook' : 'New notebook'}
+          withKind={!editor.notebook}
+        />
+      )}
+    </nav>
+  );
+});
 
 export default CategoryList;

@@ -1,0 +1,785 @@
+/* What stands around a note's text: its name, tabs, tasks, AI and files */
+.note {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--n-surface);
+  container: note / inline-size;
+}
+.note > :last-child {
+  flex: 1;
+  min-height: 0;
+}
+
+/* ── Name and tools ───────────────────────────────────────────────────────── */
+.head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  padding: 4px 10px 0 12px;
+}
+.title {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 8px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--n-ink);
+  font-size: 20px;
+  font-weight: 640;
+  letter-spacing: -0.02em;
+  line-height: 34px;
+  text-overflow: ellipsis;
+  transition: background-color 0.14s var(--n-ease);
+}
+.title::placeholder {
+  color: var(--n-faint);
+}
+.title:hover {
+  background: var(--n-panel);
+}
+.title:focus {
+  background: var(--n-surface);
+  outline: none;
+  box-shadow:
+    inset 0 0 0 1px var(--n-accent),
+    0 0 0 3px rgba(44, 95, 67, 0.14);
+}
+.state {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  color: var(--n-faint);
+  font-size: 12px;
+  cursor: default;
+}
+.state svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.4;
+}
+/* As wide as its longest word, so the title doesn't shift while saving */
+.state span {
+  min-width: 41px;
+}
+.state[data-save-state='error'],
+.state[data-save-state='conflict'] {
+  color: var(--n-danger);
+  font-weight: 550;
+}
+.tools {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 1px;
+}
+.tool {
+  padding: 0 9px;
+  color: var(--n-muted);
+}
+.tool[aria-expanded='true'] {
+  background: var(--n-active);
+  color: var(--n-active-ink);
+}
+.tool b {
+  min-width: 17px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--n-active);
+  color: var(--n-active-ink);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 17px;
+}
+.tool .caret {
+  width: 11px;
+  height: 11px;
+  margin: 0 -2px 0 -3px;
+  opacity: 0.75;
+  stroke-width: 2.6;
+}
+.important {
+  color: var(--n-warn) !important;
+}
+.flagged {
+  color: var(--n-danger) !important;
+}
+.important[aria-pressed='true'] {
+  background: var(--n-warn-soft);
+}
+.flagged[aria-pressed='true'] {
+  background: var(--n-danger-soft);
+}
+
+/* ── Tabs ─────────────────────────────────────────────────────────────────── */
+.tabRow {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  height: 34px;
+  padding: 0 10px 2px 12px;
+}
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  height: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none !important;
+}
+.tab {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: 27px;
+  border-radius: 8px;
+  color: var(--n-muted);
+  font-size: 13px;
+  touch-action: manipulation;
+}
+.tab[data-dragging='true'] {
+  z-index: 1;
+  background: var(--n-surface);
+  box-shadow: var(--n-shadow-pop);
+}
+.tab > [role='tab'] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 9px;
+  border-radius: 8px;
+  color: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color 0.12s var(--n-ease),
+    color 0.12s var(--n-ease);
+}
+.tab > [role='tab'] > span {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tab:hover > [role='tab'] {
+  background: var(--n-hover);
+  color: var(--n-ink);
+}
+.tab[data-active='true'] {
+  background: var(--n-active);
+  color: var(--n-active-ink);
+}
+.tab[data-active='true'] > [role='tab'] {
+  padding-right: 4px;
+  background: none;
+  color: inherit;
+  font-weight: 600;
+}
+.tab > button:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: -2px;
+}
+.tab i {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(20, 38, 27, 0.16);
+}
+.tab [role='tab'] svg {
+  flex-shrink: 0;
+  width: 13px;
+  height: 13px;
+}
+.tab b {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  text-align: center;
+}
+.tabMore {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  margin-right: 3px;
+  border-radius: 6px;
+  color: inherit;
+  opacity: 0.8;
+  place-items: center;
+}
+.tabMore:hover,
+.tabMore[aria-expanded='true'] {
+  background: var(--n-press);
+  opacity: 1;
+}
+.tabMore svg {
+  width: 14px;
+  height: 14px;
+}
+.tab input {
+  height: 100%;
+  min-width: 6ch;
+  max-width: 260px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--n-surface);
+  color: var(--n-ink);
+  font: inherit;
+  font-weight: 550;
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--n-accent);
+}
+.dots {
+  display: grid;
+  grid-template-columns: repeat(5, 28px);
+  gap: 6px;
+}
+.dots button {
+  height: 28px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(20, 38, 27, 0.16);
+}
+.dots button:hover {
+  box-shadow:
+    inset 0 0 0 1px rgba(20, 38, 27, 0.16),
+    0 0 0 2px var(--n-line-strong);
+}
+.dots button[aria-pressed='true'] {
+  box-shadow:
+    inset 0 0 0 1px rgba(20, 38, 27, 0.16),
+    0 0 0 2px var(--n-surface),
+    0 0 0 4px var(--n-accent);
+}
+
+/* ── Can't be saved ───────────────────────────────────────────────────────── */
+.notice {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 2px 12px 6px;
+  padding: 7px 8px 7px 12px;
+  border-radius: 10px;
+  background: var(--n-danger-soft);
+  color: var(--n-ink);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.notice[data-tone='warn'] {
+  background: var(--n-warn-soft);
+}
+.notice > svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--n-danger);
+}
+.notice[data-tone='warn'] > svg {
+  color: var(--n-warn);
+}
+.notice p {
+  flex: 1 1 240px;
+}
+.notice b {
+  font-weight: 600;
+}
+.notice > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ── To-dos ───────────────────────────────────────────────────────────────── */
+.tasks {
+  padding: 10px;
+}
+.tasks form {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.tasks form > input {
+  flex: 1;
+  min-width: 0;
+}
+.day {
+  position: relative;
+  display: grid;
+  flex-shrink: 0;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 8px;
+  color: var(--n-muted);
+  cursor: pointer;
+  place-items: center;
+}
+.day:hover {
+  background: var(--n-hover);
+  color: var(--n-ink);
+}
+.day:focus-within {
+  outline: 2px solid var(--n-accent);
+  outline-offset: -1px;
+}
+.day[data-set='true'] {
+  background: var(--n-active);
+  color: var(--n-active-ink);
+  font-weight: 550;
+}
+/* The browser's own date field lies under the word, so its calendar opens from here */
+.day input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.addTask {
+  width: 32px;
+  height: 32px;
+  background: var(--n-accent);
+  color: #fff;
+}
+.addTask:hover {
+  background: var(--n-accent-hover);
+  color: #fff;
+}
+.tasks ul,
+.found {
+  max-height: 288px;
+  margin: 8px -4px 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  scrollbar-width: thin;
+}
+.tasks li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 4px;
+  border-radius: 8px;
+}
+.tasks li:hover {
+  background: var(--n-panel);
+}
+.tasks li > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--n-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tasks li[data-done='true'] > span {
+  color: var(--n-faint);
+  text-decoration: line-through;
+}
+.tasks small {
+  flex-shrink: 0;
+  max-width: 100px;
+  overflow: hidden;
+  color: var(--n-faint);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tasks small[data-late='true'] {
+  color: var(--n-danger);
+}
+.tick {
+  position: relative;
+  display: grid;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid #9aa79e;
+  border-radius: 6px;
+  color: #fff;
+  place-items: center;
+}
+/* Easier to hit than it looks */
+.tick::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+.tick:hover {
+  border-color: var(--n-accent);
+}
+.tick:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: 2px;
+}
+.tick[aria-checked='true'] {
+  border-color: var(--n-accent);
+  background: var(--n-accent);
+}
+.tick svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+}
+.tasks li > button:last-child {
+  opacity: 0;
+}
+.tasks li:hover > button:last-child,
+.tasks li > button:last-child:focus-visible {
+  opacity: 1;
+}
+.tasks p {
+  padding: 14px 4px 6px;
+  color: var(--n-muted);
+  line-height: 1.5;
+}
+.tasks footer {
+  display: flex;
+  gap: 2px;
+  margin: 8px -4px -4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--n-line);
+}
+.found button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  text-align: left;
+}
+.found button:hover,
+.found button:focus-visible {
+  background: var(--n-hover);
+  outline: none;
+}
+.found button > span {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--n-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.found small {
+  max-width: 100%;
+}
+.problem {
+  color: var(--n-danger) !important;
+}
+
+/* ── AI ───────────────────────────────────────────────────────────────────── */
+.ai {
+  width: min(660px, calc(100vw - 32px));
+  max-height: min(720px, calc(100dvh - 48px));
+  overflow: hidden;
+  font-size: 13px;
+}
+.ai[open] {
+  display: flex;
+  flex-direction: column;
+}
+.ai > header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 9px;
+  height: 52px;
+  padding: 0 11px 0 18px;
+}
+.ai > header > svg {
+  width: 17px;
+  height: 17px;
+  color: var(--n-accent);
+}
+.ai h2 {
+  flex: 1;
+  color: var(--n-ink);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.answer {
+  flex: 1;
+  min-height: 150px;
+  padding: 2px 20px 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: 15px;
+  outline: none;
+}
+.answer > :first-child {
+  margin-top: 0;
+}
+.ai footer {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 18px 14px;
+  border-top: 1px solid var(--n-line);
+}
+.gap {
+  flex: 1;
+}
+.ai form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.ai form > label {
+  margin: 0 18px 8px;
+  color: var(--n-muted);
+}
+.ai form > textarea {
+  width: auto;
+  min-height: 120px;
+  margin: 0 18px 16px;
+  resize: vertical;
+}
+.thinking p {
+  color: var(--n-muted);
+  font-size: 13px;
+}
+.thinking i {
+  display: block;
+  width: 92%;
+  height: 11px;
+  margin-top: 14px;
+  border-radius: 6px;
+  background: var(--n-line);
+  animation: breathe 1.3s ease-in-out infinite alternate;
+}
+.thinking i:nth-of-type(2) {
+  width: 97%;
+  animation-delay: 0.15s;
+}
+.thinking i:nth-of-type(3) {
+  width: 58%;
+  animation-delay: 0.3s;
+}
+@keyframes breathe {
+  to {
+    opacity: 0.45;
+  }
+}
+
+/* ── Files ────────────────────────────────────────────────────────────────── */
+.files {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.attach {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+}
+.attach > button {
+  height: 26px;
+  color: var(--n-muted);
+}
+.attach > button:first-child {
+  padding: 0 7px;
+}
+.attach > button:last-child {
+  width: 18px;
+}
+.attach > button:last-child svg {
+  width: 11px;
+  height: 11px;
+  stroke-width: 2.6;
+}
+.fileList {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none !important;
+}
+.file {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  max-width: 230px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--n-hover);
+  color: var(--n-text);
+  font-size: 12.5px;
+}
+.file > svg {
+  margin-left: 8px;
+}
+.file svg {
+  flex-shrink: 0;
+  width: 13px;
+  height: 13px;
+  color: var(--n-faint);
+}
+.file b {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file small {
+  margin-right: 8px;
+  color: var(--n-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.file > b:last-child {
+  margin-right: 8px;
+}
+.file a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 100%;
+  padding-left: 8px;
+  border-radius: 7px;
+  color: inherit;
+  text-decoration: none;
+}
+.file a:hover b {
+  color: var(--n-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.file button {
+  display: grid;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  margin-right: 1px;
+  border-radius: 6px;
+  place-items: center;
+}
+.file button:hover {
+  background: var(--n-press);
+}
+.file button:hover svg {
+  color: var(--n-ink);
+}
+.file a:focus-visible,
+.file button:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: -1px;
+}
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* ── Narrow notes and phones ──────────────────────────────────────────────── */
+@container note (max-width: 600px) {
+  .head {
+    gap: 4px;
+    height: 48px;
+    padding: 4px 6px 0 8px;
+  }
+  .title {
+    font-size: 18px;
+  }
+  .tool {
+    padding: 0 8px;
+  }
+  .tool > span,
+  .tool > .caret,
+  .state[data-save-state='saved'],
+  .state span {
+    display: none;
+  }
+  .state[data-save-state='error'] span,
+  .state[data-save-state='conflict'] span {
+    display: inline;
+  }
+  .tabRow {
+    padding: 0 6px 2px 8px;
+  }
+  .notice {
+    margin: 2px 8px 6px;
+  }
+}
+@media (pointer: coarse) {
+  .tools > button {
+    min-width: 40px;
+    height: 40px;
+  }
+  .tabRow {
+    height: 42px;
+  }
+  .tab {
+    height: 34px;
+  }
+  .tab > [role='tab'] {
+    padding: 0 12px;
+  }
+  .tabMore {
+    width: 32px;
+    height: 32px;
+  }
+  .tasks li {
+    min-height: 44px;
+  }
+  .tasks li > button:last-child {
+    width: 36px;
+    height: 36px;
+    opacity: 1;
+  }
+  .found button {
+    min-height: 44px;
+  }
+  .file {
+    height: 34px;
+  }
+  .file button {
+    width: 34px;
+    height: 34px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .thinking i {
+    animation: none;
+  }
+  .spin {
+    animation-duration: 3s;
+  }
+  .title,
+  .tab > [role='tab'] {
+    transition: none;
+  }
+}

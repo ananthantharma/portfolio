@@ -1,495 +1,308 @@
 'use client';
-
-import {
-  ArrowRightIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  DocumentDuplicateIcon,
-  DocumentPlusIcon,
-  DocumentTextIcon,
-  FolderIcon,
-  FolderOpenIcon,
-  MapPinIcon,
-  PlusCircleIcon,
-  StarIcon,
-} from '@heroicons/react/24/outline';
+/* eslint-disable react-memo/require-memo, react-memo/require-usememo -- rows are memoized */
+import {ChevronRightIcon, DocumentPlusIcon, EllipsisHorizontalIcon, PencilSquareIcon, StarIcon} from '@heroicons/react/24/outline';
 import {StarIcon as StarSolid} from '@heroicons/react/24/solid';
+import {Pin} from 'lucide-react';
 import React, {useCallback, useMemo, useRef, useState} from 'react';
 
-import {INoteCategory} from '@/models/NoteCategory';
-import {INotePage} from '@/models/NotePage';
-import {INoteSection} from '@/models/NoteSection';
+import {placeToHash} from '@/lib/notes/place';
+import type {INoteCategory} from '@/models/NoteCategory';
+import type {INoteSection} from '@/models/NoteSection';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+import {followLink} from './NotesHome';
+import {DueDot, NoteStat, useNoteStats} from './openTasks';
+import styles from './pages.module.css';
+import {shortDate, timeAgo} from './shell/time';
+import ui from './shell/ui.module.css';
+import type {NotesActions, PageEntry} from './useNotes';
+import {usePageMenu} from './usePageMenu';
 
-type BadgeStat = {todo: {count: number; minDays: number | null}; important: number; flagged: number};
+const SORTS = [
+  {key: 'own', label: 'Your order'},
+  {key: 'edited', label: 'Last edited'},
+  {key: 'created', label: 'Newest first'},
+  {key: 'title', label: 'A to Z'},
+] as const;
+type Sort = (typeof SORTS)[number]['key'];
+const SORT_KEY = 'NOTES_SECTION_SORT';
+const time = (value: unknown) => (value ? new Date(value as string).getTime() : 0);
 
-export interface SectionDashboardProps {
-  pages: INotePage[];
-  loadingPages: boolean;
-  currentSection: INoteSection | undefined;
-  currentCategory: INoteCategory | undefined;
-  badgeCounts: Record<string, BadgeStat>;
-  onOpenPage: (id: string, tabId?: string) => void;
-  onAddPage: (title: string) => void;
-  onUpdatePage: (id: string, updates: Partial<INotePage>) => Promise<void>;
+function sorted(pages: PageEntry[], sort: Sort) {
+  if (sort === 'own') return pages;
+  const compare = {
+    created: (a: PageEntry, b: PageEntry) => time(b.createdAt) - time(a.createdAt),
+    edited: (a: PageEntry, b: PageEntry) => time(b.updatedAt) - time(a.updatedAt),
+    title: (a: PageEntry, b: PageEntry) => (a.title || '').localeCompare(b.title || '', undefined, {numeric: true, sensitivity: 'base'}),
+  }[sort];
+  return [...pages].sort(compare);
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function formatDate(date: Date | string): string {
-  return new Date(date).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'});
+interface ItemProps {
+  actions: NotesActions;
+  isDescribing: boolean;
+  isMenuOpen: boolean;
+  onDescribe: (id: string | null) => void;
+  onMenu: (event: React.MouseEvent, page: PageEntry) => void;
+  page: PageEntry;
+  place: {categoryId: string; sectionId: string};
+  stat?: NoteStat;
 }
 
-function formatTimeAgo(date: Date | string): string {
-  const ms = Date.now() - new Date(date).getTime();
-  const mins = Math.floor(ms / 60000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  if (days < 7) return `${days}d ago`;
-  const wks = Math.floor(days / 7);
-  if (wks < 5) return `${wks}w ago`;
-  return new Date(date).toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
-}
-
-// ─── PageCard ─────────────────────────────────────────────────────────────────
-
-interface PageCardProps {
-  page: INotePage;
-  isExpanded: boolean;
-  isEditing: boolean;
-  descDraft: string;
-  descRef: React.RefObject<HTMLTextAreaElement>;
-  badge: BadgeStat | undefined;
-  onToggleExpand: (id: string) => void;
-  onOpenPage: (id: string, tabId?: string) => void;
-  onToggleStar: (page: INotePage) => void;
-  onTogglePin: (page: INotePage) => void;
-  onStartEditing: (page: INotePage) => void;
-  onDescChange: (text: string) => void;
-  onSaveDesc: (pageId: string) => void;
-  onCancelEditing: () => void;
-}
-
-const PageCard = React.memo<PageCardProps>(
-  ({
-    page,
-    isExpanded,
-    isEditing,
-    descDraft,
-    descRef,
-    badge,
-    onToggleExpand,
-    onOpenPage,
-    onToggleStar,
-    onTogglePin,
-    onStartEditing,
-    onDescChange,
-    onSaveDesc,
-    onCancelEditing,
-  }) => {
-    const pid = page._id as string;
-    const tabs = useMemo(() => [...(page.tabs || [])].sort((a, b) => a.order - b.order), [page.tabs]);
-    const taskCount = badge?.todo?.count || 0;
-    const description = page.description || '';
-    const isStarred = !!page.isStarred;
-    const isPinned = !!page.isPinned;
-    const pageColor = page.color && page.color !== '#000000' ? page.color : undefined;
-
-    return (
-      <div
-        className={`group flex flex-col rounded-xl border transition-colors duration-200 overflow-hidden ${
-          isPinned
-            ? 'border-amber-200/70 bg-amber-50/30 hover:border-amber-300/70'
-            : 'border-stone-200/70 bg-white/60 hover:bg-white hover:border-stone-300'
-        }`}>
-        {/* ── Main row ── */}
-        <div className="flex items-start gap-2 sm:gap-3 px-3 sm:px-4 pt-4 pb-3">
-          {/* Expand toggle + folder icon */}
-          <div className="flex items-center gap-1 flex-shrink-0 mt-[3px]">
-            <button
-              onClick={() => tabs.length > 0 && onToggleExpand(pid)}
-              className={`p-0.5 rounded transition-colors ${
-                tabs.length > 0 ? 'text-stone-400 hover:text-stone-700' : 'text-stone-200 cursor-default'
-              }`}>
-              {isExpanded ? (
-                <ChevronDownIcon className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronRightIcon className="h-3.5 w-3.5" />
-              )}
-            </button>
-            <button
-              onClick={() => (tabs.length > 0 ? onToggleExpand(pid) : onOpenPage(pid))}
-              className="flex-shrink-0 p-0.5 rounded-lg hover:bg-stone-100 transition-colors"
-              title={tabs.length > 0 ? 'Expand tabs' : 'Open page'}>
-              {isExpanded ? (
-                <FolderOpenIcon className="h-5 w-5" style={pageColor ? {color: pageColor} : undefined} />
-              ) : (
-                <FolderIcon className="h-5 w-5" style={pageColor ? {color: pageColor} : undefined} />
-              )}
-            </button>
-          </div>
-
-          {/* Title + description + meta */}
-          <div className="flex-1 min-w-0">
-            {/* Title */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                className="text-left text-[14px] font-semibold text-stone-800 leading-snug hover:text-stone-950"
-                onClick={() => onOpenPage(pid)}
-                type="button">
-                {page.title || 'Untitled'}
-              </button>
-              {isPinned && (
-                <span className="inline-flex items-center gap-1 text-[12px] text-amber-700 flex-shrink-0">
-                  <MapPinIcon className="h-3 w-3" /> Pinned
-                </span>
-              )}
-              {isStarred && <StarSolid className="h-3 w-3 text-amber-400 flex-shrink-0" />}
-            </div>
-
-            {/* Description — inline editable */}
-            <div className="mt-1.5">
-              {isEditing ? (
-                <textarea
-                  ref={descRef}
-                  value={descDraft}
-                  onChange={e => onDescChange(e.target.value)}
-                  onBlur={() => onSaveDesc(pid)}
-                  onKeyDown={e => {
-                    if (e.key === 'Escape') {
-                      e.preventDefault();
-                      onCancelEditing();
-                    }
-                    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                      e.preventDefault();
-                      onSaveDesc(pid);
-                    }
-                    e.stopPropagation();
-                  }}
-                  placeholder="Add a description"
-                  rows={2}
-                  className="w-full text-[12px] text-stone-600 bg-stone-50 border border-stone-200 rounded-lg px-2.5 py-1.5 resize-none focus:outline-none focus:border-[#7d9b70] min-h-[52px] leading-relaxed"
-                />
-              ) : (
-                <p
-                  onClick={() => onStartEditing(page)}
-                  className={`text-[12px] leading-relaxed cursor-text transition-colors ${
-                    description ? 'text-stone-500 hover:text-stone-700' : 'text-stone-400 hover:text-stone-500'
-                  }`}>
-                  {description || 'Add a description'}
-                </p>
-              )}
-            </div>
-
-            {/* Meta: tabs count + dates */}
-            <div className="flex items-center gap-2 mt-2 flex-wrap">
-              {tabs.length > 0 && (
-                <button
-                  onClick={() => onToggleExpand(pid)}
-                  className="flex items-center gap-1 text-[11px] text-stone-400 hover:text-stone-600 transition-colors">
-                  <DocumentDuplicateIcon className="h-3 w-3" />
-                  {tabs.length} tab{tabs.length !== 1 ? 's' : ''}
-                </button>
-              )}
-              {tabs.length > 0 && page.createdAt && (
-                <span className="hidden sm:inline text-stone-200 text-[11px]">·</span>
-              )}
-              {page.createdAt && (
-                <span className="hidden sm:inline text-[11px] text-stone-400">Created {formatDate(page.createdAt)}</span>
-              )}
-              {page.updatedAt && (
-                <>
-                  <span className="text-stone-200 text-[11px]">·</span>
-                  <span className="text-[11px] text-stone-400">Modified {formatTimeAgo(page.updatedAt)}</span>
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* Right side: badge + star + pin + open */}
-          <div className="flex items-center gap-0.5 sm:gap-1 flex-shrink-0 mt-[3px]">
-            {taskCount > 0 && (
-              <span className="text-[12px] tabular-nums text-stone-500 mr-2">
-                {taskCount} {taskCount === 1 ? 'task' : 'tasks'}
-              </span>
-            )}
-            <button
-              onClick={() => onToggleStar(page)}
-              title={isStarred ? 'Unstar' : 'Star'}
-              className={`p-1.5 rounded-lg transition-colors ${
-                isStarred
-                  ? 'text-amber-400 hover:text-amber-500 hover:bg-amber-50'
-                  : 'text-stone-300 hover:text-amber-400 hover:bg-amber-50'
-              }`}>
-              {isStarred ? <StarSolid className="h-3.5 w-3.5" /> : <StarIcon className="h-3.5 w-3.5" />}
-            </button>
-            <button
-              onClick={() => onTogglePin(page)}
-              title={isPinned ? 'Unpin' : 'Pin to top'}
-              className={`p-1.5 rounded-lg transition-colors ${
-                isPinned
-                  ? 'text-amber-500 hover:text-amber-600 hover:bg-amber-50'
-                  : 'text-stone-300 hover:text-[#55734c] hover:bg-[#eef3e8]'
-              }`}>
-              <MapPinIcon className="h-3.5 w-3.5" />
-            </button>
-            <button
-              onClick={() => onOpenPage(pid)}
-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#405b43] hover:bg-[#2e4731] text-white text-[11px] font-semibold transition-colors ml-1 shadow-sm"
-              title="Open page">
-              <span className="hidden sm:inline">Open</span> <ArrowRightIcon className="h-3 w-3" />
-            </button>
-          </div>
-        </div>
-
-        {/* ── Tab list (expanded) ── */}
-        {isExpanded && tabs.length > 0 && (
-          <div className="border-t border-stone-100/80 px-4 pb-3 pt-1">
-            <p className="text-[12px] font-medium text-stone-400 px-2 py-1.5">
-              Tabs · {tabs.length}
-            </p>
-            <div className="flex flex-col gap-0.5">
-              {tabs.map((tab, idx) => (
-                <button
-                  key={tab._id || idx}
-                  onClick={() => onOpenPage(pid, tab._id)}
-                  className="group/tab flex items-center gap-2.5 px-2 py-2 rounded-lg text-left hover:bg-stone-50 transition-colors">
-                  <div
-                    className={`flex-shrink-0 w-5 h-5 rounded-md flex items-center justify-center ${
-                      tab.isImportant ? 'bg-amber-100' : 'bg-stone-100'
-                    }`}>
-                    <DocumentTextIcon
-                      className={`h-3 w-3 ${tab.isImportant ? 'text-amber-500' : 'text-stone-400'}`}
-                    />
-                  </div>
-                  <span className="text-[12px] text-stone-600 group-hover/tab:text-stone-900 transition-colors flex-1 min-w-0 truncate font-medium">
-                    {tab.title || 'Untitled tab'}
-                  </span>
-                  <div className="flex items-center gap-1.5 opacity-0 group-hover/tab:opacity-100 transition-opacity">
-                    {tab.isFlagged && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-rose-400 flex-shrink-0" />
-                    )}
-                    {tab.isImportant && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-amber-400 flex-shrink-0" />
-                    )}
-                    <span className="text-[11px] text-stone-400 group-hover/tab:text-[#55734c] transition-colors flex-shrink-0 font-medium">
-                      Open →
-                    </span>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  },
-);
-
-PageCard.displayName = 'PageCard';
-
-// ─── Loading skeleton ─────────────────────────────────────────────────────────
-
-function DashboardSkeleton() {
+/** One or two lines on what a page is for. Enter or leaving the field saves, Esc doesn't. */
+function DescriptionField({initial, label, onDone}: {initial: string; label: string; onDone: (text: string | null) => void}) {
+  const [draft, setDraft] = useState(initial);
+  const isDone = useRef(false);
+  const finish = (text: string | null) => {
+    // Closing the field also blurs it: only the first answer counts
+    if (isDone.current) return;
+    isDone.current = true;
+    onDone(text);
+  };
   return (
-    <div className="flex flex-col gap-2">
-      {[1, 2, 3].map(i => (
-        <div
-          key={i}
-          className="h-20 rounded-xl border border-stone-100 bg-white/60 animate-pulse"
-          style={{animationDelay: `${i * 80}ms`}}
-        />
-      ))}
+    <div className={styles.describe}>
+      <textarea
+        aria-label={label}
+        autoFocus
+        className={ui.field}
+        onBlur={() => finish(draft.trim())}
+        onChange={e => setDraft(e.target.value)}
+        onKeyDown={e => {
+          if (e.key === 'Escape') {
+            e.stopPropagation();
+            finish(null);
+          } else if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            finish(draft.trim());
+          }
+        }}
+        placeholder="What this page is for"
+        rows={2}
+        value={draft}
+      />
     </div>
   );
 }
 
-// ─── Section Dashboard ────────────────────────────────────────────────────────
-
-const SectionDashboard = React.memo<SectionDashboardProps>(
-  ({pages, loadingPages, currentSection, currentCategory, badgeCounts, onOpenPage, onAddPage, onUpdatePage}) => {
-    const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
-    const [editingDescId, setEditingDescId] = useState<string | null>(null);
-    const [descDraft, setDescDraft] = useState('');
-    const descRef = useRef<HTMLTextAreaElement>(null);
-
-    const pinnedPages = useMemo(() => pages.filter(p => !!p.isPinned), [pages]);
-    const starredUnpinnedPages = useMemo(
-      () => pages.filter(p => !!p.isStarred && !p.isPinned),
-      [pages],
-    );
-    const regularPages = useMemo(
-      () => pages.filter(p => !p.isPinned && !p.isStarred),
-      [pages],
-    );
-
-    const totalTasks = useMemo(
-      () => pages.reduce((sum, p) => sum + (badgeCounts[p._id as string]?.todo?.count || 0), 0),
-      [pages, badgeCounts],
-    );
-
-    const toggleExpand = useCallback((id: string) => {
-      setExpandedIds(prev => {
-        const next = new Set(prev);
-        if (next.has(id)) next.delete(id);
-        else next.add(id);
-        return next;
-      });
-    }, []);
-
-    const handleToggleStar = useCallback(
-      async (page: INotePage) => {
-        await onUpdatePage(page._id as string, {isStarred: !page.isStarred});
-      },
-      [onUpdatePage],
-    );
-
-    const handleTogglePin = useCallback(
-      async (page: INotePage) => {
-        await onUpdatePage(page._id as string, {isPinned: !page.isPinned});
-      },
-      [onUpdatePage],
-    );
-
-    const startEditing = useCallback((page: INotePage) => {
-      setEditingDescId(page._id as string);
-      setDescDraft(page.description || '');
-      setTimeout(() => descRef.current?.focus(), 30);
-    }, []);
-
-    const saveDesc = useCallback(
-      async (pageId: string) => {
-        setEditingDescId(null);
-        await onUpdatePage(pageId, {description: descDraft} as Partial<INotePage>);
-      },
-      [descDraft, onUpdatePage],
-    );
-
-    const cancelEditing = useCallback(() => {
-      setEditingDescId(null);
-      setDescDraft('');
-    }, []);
-
-    const hasPinnedOrStarred = pinnedPages.length > 0 || starredUnpinnedPages.length > 0;
-
-    const renderCard = (page: INotePage) => {
-      const pid = page._id as string;
-      return (
-        <PageCard
-          key={pid}
-          page={page}
-          isExpanded={expandedIds.has(pid)}
-          isEditing={editingDescId === pid}
-          descDraft={descDraft}
-          descRef={descRef}
-          badge={badgeCounts[pid]}
-          onToggleExpand={toggleExpand}
-          onOpenPage={onOpenPage}
-          onToggleStar={handleToggleStar}
-          onTogglePin={handleTogglePin}
-          onStartEditing={startEditing}
-          onDescChange={setDescDraft}
-          onSaveDesc={saveDesc}
-          onCancelEditing={cancelEditing}
+const Item = React.memo(function Item({actions, isDescribing, isMenuOpen, onDescribe, onMenu, page, place, stat}: ItemProps) {
+  const id = String(page._id);
+  const title = page.title || 'Untitled';
+  const [isOpen, setIsOpen] = useState(false);
+  const tabs = useMemo(() => [...(page.tabs || [])].sort((a, b) => a.order - b.order), [page.tabs]);
+  const to = {...place, pageId: id};
+  const preview = page.description || page.text?.slice(0, 200) || '';
+  const marked = tabs.some(tab => tab.isImportant || tab.isFlagged);
+  return (
+    <li onContextMenu={e => onMenu(e, page)}>
+      <div className={styles.item} data-menu={isMenuOpen} data-off={!!page.isInactive}>
+        <button
+          aria-label={page.isStarred ? `Remove the star from ${title}` : `Star ${title}`}
+          aria-pressed={!!page.isStarred}
+          className={styles.star}
+          onClick={() => void actions.updatePage(id, {isStarred: !page.isStarred})}
+          type="button">
+          {page.isStarred ? <StarSolid /> : <StarIcon />}
+        </button>
+        <a
+          className={styles.open}
+          data-page-id={id}
+          href={placeToHash(to)}
+          onClick={e => followLink(e, () => actions.go(to))}
+          title={[page.createdAt && `Created ${shortDate(page.createdAt)}`, page.updatedAt && `Edited ${shortDate(page.updatedAt)}`].filter(Boolean).join('\n')}>
+          <strong>
+            <span>{title}</span>
+            {page.isPinned && <Pin aria-label="Pinned" fill="currentColor" strokeWidth={1.6} />}
+          </strong>
+          <small data-own={!!page.description}>{preview || 'Empty page'}</small>
+        </a>
+        <span className={styles.due}>
+          <DueDot stat={stat} />
+        </span>
+        {(tabs.length > 1 || marked) && (
+          <button aria-expanded={isOpen} aria-label={`${tabs.length} tabs of ${title}`} className={styles.tabs} onClick={() => setIsOpen(!isOpen)} type="button">
+            {tabs.length} {tabs.length === 1 ? 'tab' : 'tabs'}
+            <ChevronRightIcon />
+          </button>
+        )}
+        <span className={styles.when}>{timeAgo(page.updatedAt)}</span>
+        <button aria-haspopup="menu" aria-label={`Options for ${title}`} className={`${ui.iconBtn} ${ui.small} ${styles.more}`} onClick={e => onMenu(e, page)} type="button">
+          <EllipsisHorizontalIcon />
+        </button>
+      </div>
+      {isDescribing && (
+        <DescriptionField
+          initial={page.description || ''}
+          label={`Description of ${title}`}
+          onDone={text => {
+            onDescribe(null);
+            if (text !== null && text !== (page.description || '')) void actions.updatePage(id, {description: text});
+          }}
         />
-      );
-    };
+      )}
+      {isOpen && (
+        <ul className={styles.tabList}>
+          {tabs.map(tab => (
+            <li key={tab._id}>
+              <a href={placeToHash(to)} onClick={e => followLink(e, () => actions.go(to, {tabId: tab._id}))}>
+                {tab.isImportant && <i aria-label="Important" data-tip="Important" />}
+                {tab.isFlagged && <i aria-label="Flagged" data-flag data-tip="Flagged" />}
+                <span>{tab.title || 'Untitled tab'}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+});
 
-    return (
-      <div className="h-full overflow-y-auto custom-scrollbar px-4 py-6 sm:px-6 sm:py-8">
-        {/* ── Header ── */}
-        <div className="mb-8">
-          <p className="text-[12px] font-medium text-stone-500 mb-2">{currentCategory?.name} · Section</p>
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h1 className="font-[Georgia,'Times_New_Roman',serif] text-[32px] font-normal leading-[1.15] tracking-[-0.02em] text-stone-900">{currentSection?.name}</h1>
-              <p className="text-[13px] tabular-nums text-stone-500 mt-2">
-                {pages.length} page{pages.length !== 1 ? 's' : ''}
-                {totalTasks > 0 && (
-                  <> · {totalTasks} open task{totalTasks !== 1 ? 's' : ''}</>
-                )}
-                {pinnedPages.length > 0 && <> · {pinnedPages.length} pinned</>}
-              </p>
-            </div>
-            {pages.length > 0 && (
-              <button
-                onClick={() => onAddPage('New Page')}
-                className="flex h-9 items-center gap-2 px-4 rounded-lg bg-[#405b43] hover:bg-[#2e4731] active:scale-[0.98] text-white text-[13px] font-medium transition-[background-color,transform] shadow-sm flex-shrink-0">
-                <DocumentPlusIcon className="h-4 w-4" /> New page
-              </button>
-            )}
-          </div>
+/** A section with no page open: its pages, one row each, ready to open. */
+const SectionDashboard = React.memo(function SectionDashboard({
+  actions,
+  hasFailed,
+  notebook,
+  onMovePage,
+  pages,
+  section,
+}: {
+  actions: NotesActions;
+  hasFailed?: boolean;
+  notebook: INoteCategory;
+  onMovePage: (page: PageEntry) => void;
+  pages?: PageEntry[];
+  section: INoteSection;
+}) {
+  const id = String(section._id);
+  const notebookId = String(notebook._id);
+  const stats = useNoteStats().pages;
+  const {elements, openId, openPageMenu} = usePageMenu({actions, notebookId, onMovePage});
+  const [describing, setDescribing] = useState<string | null>(null);
+  const [sort, setSort] = useState<Sort>(() => {
+    try {
+      const saved = localStorage.getItem(SORT_KEY);
+      return SORTS.find(option => option.key === saved)?.key || 'own';
+    } catch {
+      return 'own';
+    }
+  });
+  const place = useMemo(() => ({categoryId: notebookId, sectionId: id}), [id, notebookId]);
+  const groups = useMemo(() => {
+    const all = sorted(pages || [], sort);
+    const pinned = all.filter(page => page.isPinned);
+    const starred = all.filter(page => page.isStarred && !page.isPinned);
+    const rest = all.filter(page => !page.isPinned && !page.isStarred);
+    return [
+      {label: 'Pinned', pages: pinned},
+      {label: 'Starred', pages: starred},
+      {label: pinned.length || starred.length ? 'More pages' : '', pages: rest},
+    ].filter(group => group.pages.length);
+  }, [pages, sort]);
+  const toDos = (pages || []).reduce((sum, page) => sum + (stats[String(page._id)]?.todo.count || 0), 0);
+
+  const now = useRef({pages, sort});
+  now.current = {pages, sort};
+  const onMenu = useCallback(
+    (event: React.MouseEvent, page: PageEntry) =>
+      openPageMenu(event, page, {
+        around: now.current.pages || [page],
+        extra: [{label: page.description ? 'Edit the description' : 'Add a description', Icon: PencilSquareIcon, onSelect: () => setDescribing(String(page._id))}],
+        isSorted: now.current.sort !== 'own',
+      }),
+    [openPageMenu],
+  );
+  const newPage = () => void actions.addPage({categoryId: notebookId, sectionId: id}, {title: 'New Page'});
+
+  return (
+    <div className={styles.page}>
+      <header className={styles.head}>
+        <div>
+          <h1>{section.name}</h1>
+          <p>
+            {pages ? (pages.length === 1 ? '1 page' : `${pages.length} pages`) : 'Loading…'}
+            {toDos > 0 && ` · ${toDos === 1 ? '1 to-do' : `${toDos} to-dos`}`}
+          </p>
         </div>
-
-        {/* ── Content ── */}
-        {loadingPages ? (
-          <DashboardSkeleton />
-        ) : pages.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 gap-4 rounded-2xl border border-dashed border-stone-200">
-            <FolderIcon className="h-7 w-7 text-stone-300" />
-            <p className="text-[13px] text-stone-500">No pages in {currentSection?.name || 'this section'} yet</p>
-            <button
-              onClick={() => onAddPage('New Page')}
-              className="flex h-9 items-center gap-2 px-4 rounded-lg bg-[#405b43] hover:bg-[#2e4731] active:scale-[0.98] text-white text-[13px] font-medium transition-[background-color,transform] shadow-sm">
-              <DocumentPlusIcon className="h-4 w-4" /> New page
-            </button>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-2">
-            {/* Pinned */}
-            {pinnedPages.length > 0 && (
-              <div className="flex flex-col gap-2 mb-2">
-                <div className="flex items-center gap-1.5">
-                  <MapPinIcon className="h-3 w-3 text-amber-500" />
-                  <p className="text-[12px] font-medium text-amber-500">Pinned</p>
-                </div>
-                {pinnedPages.map(renderCard)}
-              </div>
-            )}
-
-            {/* Starred (not pinned) */}
-            {starredUnpinnedPages.length > 0 && (
-              <div className="flex flex-col gap-2 mb-2">
-                <div className="flex items-center gap-1.5">
-                  <StarSolid className="h-3 w-3 text-amber-400" />
-                  <p className="text-[12px] font-medium text-amber-400">Starred</p>
-                </div>
-                {starredUnpinnedPages.map(renderCard)}
-              </div>
-            )}
-
-            {/* Divider */}
-            {hasPinnedOrStarred && regularPages.length > 0 && (
-              <div className="flex items-center gap-3 my-1">
-                <div className="flex-1 h-px bg-stone-100" />
-                <p className="text-[12px] font-medium text-stone-500">All pages</p>
-                <div className="flex-1 h-px bg-stone-100" />
-              </div>
-            )}
-
-            {/* Regular */}
-            {regularPages.map(renderCard)}
-
-            {/* Add page */}
-            <button
-              onClick={() => onAddPage('New Page')}
-              className="group flex items-center justify-center gap-2 px-4 py-4 rounded-xl border border-dashed border-stone-200 hover:border-stone-300 hover:bg-stone-50/40 transition-colors mt-1">
-              <PlusCircleIcon className="h-4 w-4 text-stone-300 group-hover:text-stone-400 transition-colors" />
-              <span className="text-[12px] text-stone-400 group-hover:text-stone-500 transition-colors font-medium">
-                New page
-              </span>
+        {!!pages?.length && (
+          <div className={styles.actions}>
+            <label className={styles.kind}>
+              Sort
+              <select
+                aria-label="Sort pages"
+                className={ui.field}
+                onChange={e => {
+                  setSort(e.target.value as Sort);
+                  try {
+                    localStorage.setItem(SORT_KEY, e.target.value);
+                  } catch {
+                    // storage unavailable
+                  }
+                }}
+                value={sort}>
+                {SORTS.map(option => (
+                  <option key={option.key} value={option.key}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button className={`${ui.btn} ${ui.outline}`} onClick={newPage} type="button">
+              <DocumentPlusIcon />
+              New page
             </button>
           </div>
         )}
-      </div>
-    );
-  },
-);
-
-SectionDashboard.displayName = 'SectionDashboard';
+      </header>
+      {pages ? (
+        pages.length ? (
+          groups.map(group => (
+            <section aria-label={group.label || 'Pages'} className={styles.group} key={group.label}>
+              {group.label && <h2>{group.label}</h2>}
+              <ul className={styles.rows}>
+                {group.pages.map(page => (
+                  <Item
+                    actions={actions}
+                    isDescribing={describing === page._id}
+                    isMenuOpen={openId === page._id}
+                    key={String(page._id)}
+                    onDescribe={setDescribing}
+                    onMenu={onMenu}
+                    page={page}
+                    place={place}
+                    stat={stats[String(page._id)]}
+                  />
+                ))}
+              </ul>
+            </section>
+          ))
+        ) : (
+          <div className={styles.empty}>
+            <p>No pages in {section.name} yet.</p>
+            <div className={styles.actions}>
+              <button className={`${ui.btn} ${ui.primary}`} onClick={newPage} type="button">
+                <DocumentPlusIcon />
+                Write the first page
+              </button>
+            </div>
+          </div>
+        )
+      ) : hasFailed ? (
+        <div className={styles.empty}>
+          <p>These pages couldn’t be loaded.</p>
+          <div className={styles.actions}>
+            <button className={`${ui.btn} ${ui.outline}`} onClick={() => actions.retry(`pages:${id}`)} type="button">
+              Try again
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div aria-label="Loading" className={styles.bones} role="status">
+          {['64%', '48%', '71%', '55%'].map(width => (
+            <span key={width} style={{width}} />
+          ))}
+        </div>
+      )}
+      {elements}
+    </div>
+  );
+});
 
 export default SectionDashboard;

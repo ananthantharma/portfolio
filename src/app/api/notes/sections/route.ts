@@ -3,6 +3,7 @@ import {NextResponse} from 'next/server';
 import {getServerSession} from 'next-auth';
 
 import dbConnect from '@/lib/dbConnect';
+import {listSections} from '@/lib/notes/lists';
 import NoteSection from '@/models/NoteSection';
 import {authOptions} from '@/lib/auth';
 
@@ -24,6 +25,10 @@ export async function GET(request: Request) {
   const categoryId = searchParams.get('categoryId');
 
   try {
+    // The notes page gets its counts from /api/notes/stats, so it asks for the list alone
+    if (searchParams.get('counts') === '0') {
+      return NextResponse.json({success: true, data: await listSections(session.user.email, categoryId)});
+    }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const query: any = {userEmail: session.user.email};
     if (categoryId) query.categoryId = categoryId;

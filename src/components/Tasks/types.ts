@@ -44,6 +44,8 @@ export interface Task {
   vendorSectionId?: TaskVendor | string | null;
   /** More vendors, projects or people it's linked to; vendorSectionId is the main one (it groups the task) */
   alsoLinkedTo?: (TaskVendor | string)[] | null;
+  /** The note's tab it was made from */
+  tabId?: string;
   tabName?: string;
   order?: number;
   aiGenerated?: boolean;

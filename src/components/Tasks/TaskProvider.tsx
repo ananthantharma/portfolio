@@ -18,7 +18,8 @@ type Collection = {
 };
 const TaskContext = createContext<Collection | null>(null);
 
-export const TaskProvider = React.memo(function TaskProvider({children}: {children: React.ReactNode}) {
+/** `email`: who is signed in, when the page already knows; otherwise the session is waited for. */
+export const TaskProvider = React.memo(function TaskProvider({children, email: known}: {children: React.ReactNode; email?: string}) {
   const {data: session, status} = useSession();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
@@ -44,9 +45,9 @@ export const TaskProvider = React.memo(function TaskProvider({children}: {childr
     setBusy(Array.from(inFlight.current));
     try {await action();} finally {inFlight.current.delete(key); setBusy(Array.from(inFlight.current));}
   }, []);
-  const email = session?.user?.email;
+  const email = known || (status === 'authenticated' ? session?.user?.email : null);
   const refresh = useCallback(async () => {
-    if (status !== 'authenticated' || !email) return;
+    if (!email) return;
     const request = ++generation.current;
     const startedAt = revision.current;
     setLoading(true);
@@ -70,7 +71,7 @@ export const TaskProvider = React.memo(function TaskProvider({children}: {childr
     } finally {
       if (request === generation.current) setLoading(false);
     }
-  }, [email, status]);
+  }, [email]);
 
   useEffect(() => {
     setTasks([]);

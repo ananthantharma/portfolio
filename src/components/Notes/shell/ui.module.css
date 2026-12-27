@@ -1,0 +1,484 @@
+/* The notes page's shared controls. Colours come from src/app/notes/notes.css. */
+
+/* ── Buttons ──────────────────────────────────────────────────────────────── */
+.btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  color: var(--n-text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    background-color 0.14s var(--n-ease),
+    color 0.14s var(--n-ease),
+    box-shadow 0.14s var(--n-ease);
+}
+.btn svg,
+.iconBtn svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+.btn:hover {
+  background: var(--n-hover);
+  color: var(--n-ink);
+}
+.btn:active {
+  background: var(--n-press);
+}
+.btn:disabled,
+.iconBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.btn:focus-visible,
+.iconBtn:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: 1px;
+}
+.primary {
+  background: var(--n-accent);
+  color: #fff;
+}
+.primary:hover {
+  background: var(--n-accent-hover);
+  color: #fff;
+}
+.primary:active {
+  background: #1b3d2a;
+}
+.outline {
+  background: var(--n-surface);
+  box-shadow: inset 0 0 0 1px var(--n-line-strong);
+}
+.outline:hover {
+  background: var(--n-panel);
+  box-shadow: inset 0 0 0 1px #bcc7be;
+}
+.danger {
+  background: var(--n-danger);
+  color: #fff;
+}
+.danger:hover {
+  background: #8f1b13;
+  color: #fff;
+}
+
+.iconBtn {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: var(--n-muted);
+  transition:
+    background-color 0.14s var(--n-ease),
+    color 0.14s var(--n-ease);
+}
+.iconBtn:hover {
+  background: var(--n-hover);
+  color: var(--n-ink);
+}
+.iconBtn:active {
+  background: var(--n-press);
+}
+.iconBtn[aria-pressed='true'],
+.iconBtn[aria-expanded='true'] {
+  background: var(--n-active);
+  color: var(--n-active-ink);
+}
+.small {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+.small svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* ── Fields ───────────────────────────────────────────────────────────────── */
+.field {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--n-line-strong);
+  border-radius: 8px;
+  background: var(--n-surface);
+  color: var(--n-ink);
+  font-size: 13px;
+  line-height: 1.3;
+  transition:
+    border-color 0.14s var(--n-ease),
+    box-shadow 0.14s var(--n-ease);
+}
+.field::placeholder {
+  color: var(--n-faint);
+  opacity: 1;
+}
+.field:hover {
+  border-color: #bcc7be;
+}
+.field:focus {
+  border-color: var(--n-accent);
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(44, 95, 67, 0.14);
+}
+textarea.field {
+  height: auto;
+  padding: 8px 10px;
+  line-height: 1.5;
+}
+
+/* Search box: an icon, a borderless input and an optional clear button */
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px 0 10px;
+  border-radius: 8px;
+  background: var(--n-hover);
+  color: var(--n-faint);
+  transition:
+    background-color 0.14s var(--n-ease),
+    box-shadow 0.14s var(--n-ease);
+}
+.search:focus-within {
+  background: var(--n-surface);
+  box-shadow:
+    inset 0 0 0 1px var(--n-accent),
+    0 0 0 3px rgba(44, 95, 67, 0.14);
+}
+.search > svg {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+}
+.search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--n-ink);
+  font-size: 13px;
+  outline: none;
+  box-shadow: none;
+}
+.search input::placeholder {
+  color: var(--n-faint);
+  opacity: 1;
+}
+
+.kbd {
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: var(--n-hover);
+  color: var(--n-faint);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+/* ── Menus and small panels (drawn at the end of <body>) ──────────────────── */
+.pop {
+  position: fixed;
+  z-index: var(--z-menu);
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 12px;
+  background: var(--n-surface);
+  color: var(--n-text);
+  box-shadow: var(--n-shadow-pop);
+  font-size: 13px;
+  outline: none;
+  animation: pop 0.14s var(--n-ease);
+  transform-origin: var(--from, top left);
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(-2px);
+  }
+}
+.shade {
+  display: none;
+}
+
+.menu {
+  padding: 5px;
+}
+.menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  color: var(--n-text);
+  font-size: 13px;
+  font-weight: 450;
+  line-height: 1.3;
+  text-align: left;
+}
+.menu button > svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--n-faint);
+}
+.menu button > span {
+  flex: 1;
+  min-width: 0;
+}
+.menu button > small {
+  color: var(--n-faint);
+  font-size: 12px;
+}
+.menu button:hover,
+.menu button:focus {
+  background: var(--n-hover);
+  color: var(--n-ink);
+  outline: none;
+}
+.menu button:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--n-ring);
+}
+.menu button[aria-checked='true'] {
+  color: var(--n-active-ink);
+  font-weight: 500;
+}
+.menu button[data-danger='true'],
+.menu button[data-danger='true'] > svg {
+  color: var(--n-danger);
+}
+.menu button[data-danger='true']:hover,
+.menu button[data-danger='true']:focus {
+  background: var(--n-danger-soft);
+}
+.menu button:disabled {
+  opacity: 0.45;
+}
+.menu hr {
+  height: 1px;
+  margin: 5px 8px;
+  border: 0;
+  background: var(--n-line);
+}
+.menuHeading {
+  padding: 6px 8px 3px;
+  color: var(--n-faint);
+  font-size: 12px;
+}
+
+/* On a phone every menu is a sheet at the bottom, with finger-sized rows */
+@media (max-width: 600px) {
+  .pop[data-sheet='true'] {
+    inset: auto 0 0 !important;
+    width: auto !important;
+    max-width: none;
+    max-height: 80dvh;
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+    border-radius: 18px 18px 0 0;
+    animation: sheet 0.22s var(--n-ease);
+  }
+  @keyframes sheet {
+    from {
+      transform: translateY(24px);
+      opacity: 0;
+    }
+  }
+  .shade {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-menu);
+    display: block;
+    background: var(--n-backdrop);
+    animation: fade 0.18s ease-out;
+  }
+  .menu {
+    padding: 8px;
+  }
+  .menu button {
+    min-height: 44px;
+    padding: 8px 12px;
+    font-size: 15px;
+  }
+  .menu button > svg {
+    width: 19px;
+    height: 19px;
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ── Tooltip ──────────────────────────────────────────────────────────────── */
+.tip {
+  position: fixed;
+  z-index: var(--z-tip);
+  max-width: 260px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: #1c2620;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  pointer-events: none;
+  box-shadow: 0 6px 18px -6px rgba(20, 38, 27, 0.45);
+  animation: fade 0.12s ease-out;
+}
+.tip kbd {
+  margin-left: 7px;
+  color: #b9c7bd;
+  font-family: inherit;
+}
+
+/* ── Notices ──────────────────────────────────────────────────────────────── */
+.toasts {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(440px, calc(100vw - 32px));
+  min-height: 38px;
+  padding: 7px 8px 7px 14px;
+  border-radius: 10px;
+  background: #1c2620;
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.4;
+  pointer-events: auto;
+  box-shadow: 0 14px 34px -10px rgba(20, 38, 27, 0.5);
+  animation: rise 0.2s var(--n-ease);
+}
+.toast > svg {
+  flex-shrink: 0;
+  width: 17px;
+  height: 17px;
+  color: #9ed4b2;
+}
+.toast[data-tone='error'] > svg {
+  color: #ffb4a8;
+}
+.toast button {
+  flex-shrink: 0;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+.toast button:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.toast button:focus-visible {
+  outline: 2px solid #9ed4b2;
+}
+.toast > span:last-child {
+  padding-right: 6px;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (max-width: 600px) {
+  .toasts {
+    bottom: calc(64px + env(safe-area-inset-bottom));
+  }
+}
+
+/* ── Dialogs (native <dialog>, so focus and Esc come with it) ─────────────── */
+.dialog {
+  width: min(400px, calc(100vw - 32px));
+  max-width: none;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: var(--n-surface);
+  color: var(--n-text);
+  box-shadow: var(--n-shadow-dialog);
+  animation: dialog 0.18s var(--n-ease);
+}
+.dialog::backdrop {
+  background: var(--n-backdrop);
+  animation: fade 0.18s ease-out;
+}
+@keyframes dialog {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+}
+.confirm {
+  padding: 20px;
+}
+.confirm h2 {
+  color: var(--n-ink);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.confirm p {
+  margin-top: 6px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.confirm footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pop,
+  .tip,
+  .toast,
+  .shade,
+  .dialog,
+  .dialog::backdrop {
+    animation: none !important;
+  }
+  .btn,
+  .iconBtn,
+  .field,
+  .search {
+    transition: none;
+  }
+}

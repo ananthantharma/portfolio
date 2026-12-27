@@ -1,0 +1,44 @@
+.tile {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: var(--tile);
+  height: var(--tile);
+  overflow: hidden;
+  border-radius: calc(var(--tile) * 0.3);
+  background: color-mix(in srgb, var(--tint) 15%, #fff);
+  color: color-mix(in srgb, var(--tint) 82%, #10231a);
+  font-size: calc(var(--tile) * 0.42);
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.tile svg {
+  width: 62%;
+  height: 62%;
+  stroke-width: 2;
+}
+.tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.tile[data-image='true'] {
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--n-line);
+}
+.tile[data-image='true'] img {
+  padding: 12%;
+}
+.tile[data-person='true'] {
+  border-radius: 50%;
+}
+
+.glyph {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  object-fit: contain;
+}

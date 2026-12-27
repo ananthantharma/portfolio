@@ -1,0 +1,178 @@
+.palette {
+  width: min(620px, calc(100vw - 24px));
+  max-width: none;
+  max-height: min(560px, 76dvh);
+  margin: 12dvh auto auto;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 16px;
+  background: var(--n-surface);
+  color: var(--n-text);
+  box-shadow: var(--n-shadow-dialog);
+  animation: open 0.16s var(--n-ease);
+}
+.palette[open] {
+  display: flex;
+  flex-direction: column;
+}
+.palette::backdrop {
+  background: var(--n-backdrop);
+}
+@keyframes open {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.99);
+  }
+}
+.head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 11px;
+  height: 50px;
+  padding: 0 14px 0 16px;
+  border-bottom: 1px solid var(--n-line);
+}
+.head > svg {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  color: var(--n-faint);
+}
+.head > svg[data-busy='true'] {
+  animation: busy 0.9s ease-in-out infinite alternate;
+}
+@keyframes busy {
+  to {
+    opacity: 0.35;
+  }
+}
+.head input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--n-ink);
+  font-size: 15px;
+  outline: none;
+  box-shadow: none;
+}
+.head input::placeholder {
+  color: var(--n-faint);
+  opacity: 1;
+}
+.summary {
+  display: flex;
+  flex-shrink: 0;
+  gap: 10px;
+  max-height: 190px;
+  padding: 12px 18px;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--n-line);
+  background: var(--n-accent-soft);
+  color: var(--n-active-ink);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+.summary svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+}
+.list {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 8px 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.list h3 {
+  padding: 10px 10px 4px;
+  color: var(--n-faint);
+  font-size: 12px;
+  font-weight: 500;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.row > svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--n-faint);
+}
+.row strong {
+  flex-shrink: 0;
+  max-width: 66%;
+  overflow: hidden;
+  color: var(--n-ink);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row mark {
+  background: none;
+  color: var(--n-accent);
+  font-weight: 650;
+}
+.row span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--n-faint);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row small {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--n-faint);
+  font-size: 12px;
+}
+.row[aria-selected='true'] {
+  background: var(--n-active);
+}
+.row[aria-selected='true'] :is(span, small, svg) {
+  color: var(--n-muted);
+}
+.none {
+  padding: 28px 12px;
+  color: var(--n-muted);
+  font-size: 13.5px;
+  text-align: center;
+}
+@media (max-width: 600px) {
+  .palette {
+    width: 100vw;
+    max-height: 100dvh;
+    height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+  }
+  .row {
+    min-height: 46px;
+    font-size: 15px;
+  }
+  .head kbd {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .palette,
+  .head > svg[data-busy='true'] {
+    animation: none;
+  }
+}

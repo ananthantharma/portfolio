@@ -1,0 +1,353 @@
+/* Rows of the notebook list and the sections-and-pages list */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding-left: calc(var(--level, 0) * 14px);
+  border-radius: 8px;
+  color: var(--n-text);
+  font-size: 13px;
+  -webkit-tap-highlight-color: transparent;
+}
+.row:hover,
+.row[data-menu='true'] {
+  background: var(--n-hover);
+}
+.row[data-on='true'] {
+  background: var(--n-active);
+  color: var(--n-active-ink);
+  font-weight: 550;
+}
+.row[data-within='true'] {
+  color: var(--n-ink);
+  font-weight: 550;
+}
+.row[data-drop='true'] {
+  background: var(--n-accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--n-accent);
+}
+.row[data-off='true'] {
+  color: var(--n-faint);
+}
+.row[data-off='true'] .name {
+  text-decoration: line-through;
+  text-decoration-color: var(--n-line-strong);
+}
+.moving {
+  opacity: 0.35;
+}
+
+/* The name covers the whole row, except for the arrow and the menu button */
+.link {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 8px;
+  border-radius: 8px;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+  -webkit-touch-callout: none;
+}
+.link > svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--n-faint);
+}
+.link:focus-visible,
+.fold:focus-visible,
+.more:focus-visible,
+.head button:focus-visible,
+.head a:focus-visible,
+.add:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: -2px;
+}
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.meta {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 7px;
+  color: var(--n-faint);
+  font-size: 12px;
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
+}
+.meta svg {
+  width: 13px;
+  height: 13px;
+}
+.meta .pinned {
+  color: var(--n-star);
+}
+.tasks {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.due {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--n-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.due i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.fold {
+  display: grid;
+  flex-shrink: 0;
+  width: 22px;
+  height: 100%;
+  margin-right: -6px;
+  border-radius: 6px;
+  color: var(--n-faint);
+  place-items: center;
+}
+.fold:hover {
+  color: var(--n-ink);
+}
+.fold svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.4;
+  transition: transform 0.16s var(--n-ease);
+}
+.fold[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+/* Kept in place at all times, so it never slides over a name */
+.more {
+  display: grid;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  margin-right: 3px;
+  border-radius: 6px;
+  color: var(--n-muted);
+  opacity: 0;
+  place-items: center;
+}
+.more svg {
+  width: 16px;
+  height: 16px;
+}
+.more:hover {
+  background: var(--n-press);
+  color: var(--n-ink);
+}
+.row:hover .more,
+.row[data-menu='true'] .more,
+.more:focus-visible {
+  opacity: 1;
+}
+
+.add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px 0 calc(8px + var(--level, 0) * 14px);
+  border-radius: 8px;
+  color: var(--n-faint);
+  font-size: 13px;
+  text-align: left;
+}
+.add svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+.add:hover {
+  background: var(--n-hover);
+  color: var(--n-ink);
+}
+
+/* A group's name, with its own small buttons */
+.head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  padding: 0 3px 0 8px;
+  border-radius: 8px;
+  color: var(--n-faint);
+  font-size: 12px;
+  font-weight: 500;
+}
+.head > :first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.head button {
+  border-radius: 6px;
+}
+.note {
+  padding: 4px 8px 8px;
+  color: var(--n-faint);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.note button {
+  color: var(--n-accent);
+  font-weight: 550;
+}
+.note button:hover {
+  text-decoration: underline;
+}
+
+/* While a list loads */
+.wait {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px;
+}
+.wait::before {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  background: var(--n-press);
+  content: '';
+}
+.wait::after {
+  width: var(--w, 60%);
+  height: 9px;
+  border-radius: 5px;
+  background: var(--n-press);
+  content: '';
+}
+.waiting {
+  animation: breathe 1.4s ease-in-out infinite;
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+/* What follows the pointer while something is dragged */
+.ghost {
+  display: inline-flex;
+  align-items: center;
+  max-width: 240px;
+  height: 30px;
+  padding: 0 12px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--n-surface);
+  box-shadow: var(--n-shadow-pop);
+  color: var(--n-ink);
+  font-size: 13px;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: grabbing;
+}
+
+/* ── Icons only (narrow sidebar) ──────────────────────────────────────────── */
+.rail {
+  align-items: center;
+  gap: 4px;
+}
+.tile {
+  position: relative;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  color: var(--n-muted);
+  place-items: center;
+}
+.tile:hover {
+  background: var(--n-hover);
+}
+.tile[data-on='true'] {
+  background: var(--n-active);
+  box-shadow: inset 0 0 0 1.5px rgba(44, 95, 67, 0.35);
+}
+.tile:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: 1px;
+}
+.tile > i {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--n-bg);
+}
+
+/* Fingers get taller rows, and the menu button is always there */
+@media (pointer: coarse) {
+  .row {
+    height: 42px;
+    font-size: 15px;
+  }
+  .add {
+    height: 42px;
+    font-size: 15px;
+  }
+  .head {
+    height: 36px;
+    font-size: 13px;
+  }
+  .fold {
+    width: 34px;
+  }
+  .fold svg {
+    width: 15px;
+    height: 15px;
+  }
+  .more {
+    width: 40px;
+    height: 40px;
+    margin-right: 0;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fold svg {
+    transition: none;
+  }
+  .waiting {
+    animation: none;
+  }
+  .due i {
+    animation: none !important;
+  }
+}
