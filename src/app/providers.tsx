@@ -1,8 +1,9 @@
 'use client';
 
-import {SessionProvider} from 'next-auth/react';
 import {usePathname, useSearchParams} from 'next/navigation';
-import {useEffect, Suspense} from 'react';
+import type {Session} from 'next-auth';
+import {SessionProvider} from 'next-auth/react';
+import {Suspense,useEffect} from 'react';
 
 function LogVisitTracker() {
   const pathname = usePathname();
@@ -31,9 +32,13 @@ function LogVisitTracker() {
   return null;
 }
 
-export function Providers({children}: {children: React.ReactNode}) {
+/**
+ * `session` is the sign-in the server already checked for this page, so screens don't wait
+ * for the browser to ask again. Switching back to the tab doesn't re-ask either.
+ */
+export function Providers({children, session}: {children: React.ReactNode; session: Session | null}) {
   return (
-    <SessionProvider>
+    <SessionProvider refetchOnWindowFocus={false} session={session}>
       <Suspense fallback={null}>
         <LogVisitTracker />
       </Suspense>

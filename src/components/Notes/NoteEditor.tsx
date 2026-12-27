@@ -44,6 +44,20 @@ import RewriteModal from './RewriteModal'; // Import RewriteModal
 import ExecutiveModal from './ExecutiveModal';
 import {useBadgeSettings} from './BadgeSettingsContext'; // Added import
 
+// The saved Organize prompt, fetched once per visit instead of every time a note opens
+let organizePromptRequest: Promise<string | null> | null = null;
+function loadOrganizePrompt() {
+  organizePromptRequest ??= fetch('/api/prompts/organize')
+    .then(res => res.json())
+    .then(data => (typeof data.prompt === 'string' ? data.prompt : null))
+    .catch(e => {
+      console.error('Failed to fetch organize prompt', e);
+      organizePromptRequest = null;
+      return null;
+    });
+  return organizePromptRequest;
+}
+
 const AiMarkdown = dynamic(() => import('./AiMarkdown'), {ssr: false});
 
 const REFINE_PROMPT = `System: Act as a communications ghostwriter. Return ONLY the rewritten text. No intros, no outros, no quotes.
@@ -166,18 +180,13 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
 
   // Fetch Saved Organize Prompt
   useEffect(() => {
-    const fetchPrompt = async () => {
-      try {
-        const res = await fetch('/api/prompts/organize');
-        const data = await res.json();
-        if (data.prompt) {
-          setOrganizePrompt(data.prompt);
-        }
-      } catch (e) {
-        console.error('Failed to fetch organize prompt', e);
-      }
+    let live = true;
+    void loadOrganizePrompt().then(prompt => {
+      if (live && prompt) setOrganizePrompt(prompt);
+    });
+    return () => {
+      live = false;
     };
-    fetchPrompt();
   }, []);
 
   // Tab Flag Handlers
@@ -708,6 +717,7 @@ const NoteEditor: React.FC<NoteEditorProps> = React.memo(({onSave, page, initial
         body: JSON.stringify({prompt: customPrompt}),
       });
       setOrganizePrompt(customPrompt);
+      organizePromptRequest = Promise.resolve(customPrompt);
     } catch (e) {
       console.error('Failed to save prompt:', e);
     }

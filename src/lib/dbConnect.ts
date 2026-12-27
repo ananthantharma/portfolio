@@ -33,8 +33,11 @@ async function dbConnect() {
       authSource: '$external',
       tls: true,
       tlsAllowInvalidCertificates: true,
-      maxPoolSize: 1, // Restrict to 1 connection per lambda to avoid Oracle limits
-      maxIdleTimeMS: 5000, // Close idle connections quickly
+      // A few connections so a request's parallel queries really run together, kept for a
+      // minute so the next click doesn't log in to the database again. Still small enough
+      // (with mongodb.ts: at most 5 per server instance) to stay well inside Oracle's limit.
+      maxPoolSize: 3,
+      maxIdleTimeMS: 60_000,
     };
 
     cached.promise = mongoose.connect(MONGODB_URI!, opts).then(mongoose => {

@@ -6,6 +6,7 @@ import {cleanTags, faviconFor} from '@/lib/bookmarkFields';
 import dbConnect from '@/lib/dbConnect';
 import {readLinkPreview} from '@/lib/linkPreview';
 import {getClientPromise} from '@/lib/mongodb';
+import {saveSearchText} from '@/lib/notes/searchText';
 import {logActivity} from '@/lib/projectActivity';
 import Contact from '@/models/Contact';
 import NoteCategory from '@/models/NoteCategory';
@@ -163,6 +164,7 @@ export const TOOLS: Tool[] = [
         order,
         noteDate: new Date(),
       });
+      await saveSearchText(page);
       if (section) await logActivity(userEmail, section._id, {type: 'note', action: 'created', label: 'Note added', title, refId: String(page._id)});
       return {text: `Created note "${title}" in ${book.name}${section ? ` › ${section.name}` : ''} (id ${page._id}).`, summary: title};
     },
@@ -196,6 +198,7 @@ export const TOOLS: Tool[] = [
       }
       tab.content = `${tab.content || ''}${html}`;
       await page.save();
+      await saveSearchText(page);
       return {text: `Added to "${page.title}" (tab "${tab.title}").`, summary: page.title};
     },
   },

@@ -45,7 +45,7 @@ export async function POST(req: Request) {
   }
 }
 
-export async function GET(_req: Request) {
+export async function GET(req: Request) {
   try {
     const session = await getServerSession(authOptions);
     if (!session || !session.user?.email) {
@@ -53,7 +53,12 @@ export async function GET(_req: Request) {
     }
 
     await dbConnect();
-    const contacts = await Contact.find({userEmail: session.user.email}).sort({name: 1});
+    // ?lite=1: names and details without photos, for pickers that never show them
+    const lite = new URL(req.url).searchParams.get('lite') === '1';
+    const contacts = await Contact.find({userEmail: session.user.email})
+      .select(lite ? '-photo' : '')
+      .sort({name: 1})
+      .lean();
     return NextResponse.json({success: true, data: contacts});
   } catch (error) {
     console.error('Error fetching Contacts:', error);

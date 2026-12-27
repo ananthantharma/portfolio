@@ -1,15 +1,15 @@
-export const dynamic = 'force-dynamic';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {Readable} from 'node:stream';
 
 import {NextResponse} from 'next/server';
 import {getServerSession} from 'next-auth';
 
+import {authOptions} from '@/lib/auth';
 import {ensureFolder} from '@/lib/googleDrive';
 import {getGoogleAccessToken, getGoogleDrive} from '@/lib/googleTokens';
 import {isDriveUploadUrl} from '@/lib/noteAttachments';
 
-import {authOptions} from '@/lib/auth';
+export const dynamic = 'force-dynamic';
 
 export const runtime = 'nodejs';
 
@@ -65,22 +65,6 @@ export async function POST(req: Request) {
     const drive = await getGoogleDrive(session);
     if (!drive) {
       return NextResponse.json({error: 'Unauthorized'}, {status: 401});
-    }
-
-    console.log('Drive API Client (POST): Initialized');
-
-    // DEBUG: Check Token Scopes
-    try {
-      const tokenInfo = await drive.about.get({fields: 'user'});
-      console.log('Drive API Test (About): Success', tokenInfo.data.user?.emailAddress);
-    } catch (e: any) {
-      console.error('Drive API Test (About): Failed', e.message);
-      // Determine if it's a scope issue
-      if (e.code === 403) {
-        console.error(
-          'Drive API: 403 Forbidden - Likely missing scopes. Current scopes unknown (client-side), but API rejected request.',
-        );
-      }
     }
 
     // Determine content type to distinguish between JSON (initiate) and FormData (upload/chunk)

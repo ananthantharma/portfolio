@@ -1,10 +1,12 @@
-export const dynamic = 'force-dynamic';
 import {NextResponse} from 'next/server';
 import {getServerSession} from 'next-auth';
 
-import dbConnect from '@/lib/dbConnect';
-import NotePage from '@/models/NotePage';
 import {authOptions} from '@/lib/auth';
+import dbConnect from '@/lib/dbConnect';
+import {saveSearchText} from '@/lib/notes/searchText';
+import NotePage from '@/models/NotePage';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET(_request: Request, {params}: {params: {id: string}}) {
   const session = await getServerSession(authOptions);
@@ -47,6 +49,7 @@ export async function PUT(request: Request, {params}: {params: {id: string}}) {
     if (!page) {
       return NextResponse.json({success: false, error: 'Page not found'}, {status: 404});
     }
+    if (body.tabs !== undefined || body.content !== undefined) await saveSearchText(page);
     return NextResponse.json({success: true, data: page});
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);

@@ -1,4 +1,3 @@
-export const dynamic = 'force-dynamic';
 /* eslint-disable simple-import-sort/imports */
 import '@/models/NotePage'; // Ensure NotePage is registered for population
 import '@/models/NoteSection'; // Ensure NoteSection is registered for population
@@ -13,6 +12,8 @@ import mongoose from 'mongoose';
 import dbConnect from '@/lib/dbConnect';
 import {logActivity} from '@/lib/projectActivity';
 import ToDo, {cleanExtraLinks, VENDOR_POPULATE} from '@/models/ToDo';
+
+export const dynamic = 'force-dynamic';
 
 export const runtime = 'nodejs';
 
@@ -157,7 +158,23 @@ export async function GET(req: Request) {
 
     await dbConnect();
 
-    const includeOlderDone = new URL(req.url).searchParams.get('olderDone') === '1';
+    const params = new URL(req.url).searchParams;
+    // ?count=open: just how many tasks are still open, for badges
+    if (params.get('count') === 'open') {
+      const count = await ToDo.countDocuments({userEmail: session.user.email, isCompleted: {$ne: true}, status: {$ne: 'done'}});
+      return NextResponse.json({success: true, count});
+    }
+    // One note's open tasks, for its tab badges: just what the badges need
+    const sourcePageId = params.get('sourcePageId');
+    if (sourcePageId) {
+      if (!mongoose.isValidObjectId(sourcePageId)) return NextResponse.json({success: true, data: []});
+      const pageTodos = await ToDo.find({userEmail: session.user.email, sourcePageId, isCompleted: {$ne: true}})
+        .select('title tabId tabName dueDate isCompleted status sourcePageId')
+        .lean();
+      return NextResponse.json({success: true, data: pageTodos});
+    }
+
+    const includeOlderDone = params.get('olderDone') === '1';
     const cutoff = new Date(Date.now() - DONE_WINDOW_DAYS * 24 * 60 * 60 * 1000);
     // Tasks completed before completedAt existed fall back to their last update time
     const recentOrOpen = {
@@ -174,28 +191,29 @@ export async function GET(req: Request) {
       ],
     };
 
-    const todos = await ToDo.find({userEmail: session.user.email, ...(includeOlderDone ? {} : recentOrOpen)})
-      .select('-attachments.data') // Exclude heavy data to prevent 2GB transfers
-      .sort({createdAt: -1})
-      .populate({
-        path: 'sourcePageId',
-        select: 'title sectionId',
-        populate: {
-          path: 'sectionId',
-          select: 'categoryId',
-        },
-      })
-      .populate(VENDOR_POPULATE(session.user.email));
-
-    // How many older completed tasks were left out, so the list can offer to load them
-    let olderDoneCount = 0;
-    if (!includeOlderDone) {
-      try {
-        olderDoneCount = await ToDo.countDocuments({userEmail: session.user.email, ...olderDone});
-      } catch (countError) {
-        console.error('Could not count older completed To Dos:', countError);
-      }
-    }
+    // The list and the count of older completed tasks are independent: run them together
+    const [todos, olderDoneCount] = await Promise.all([
+      ToDo.find({userEmail: session.user.email, ...(includeOlderDone ? {} : recentOrOpen)})
+        .select('-attachments.data') // Exclude heavy data to prevent 2GB transfers
+        .sort({createdAt: -1})
+        .populate({
+          path: 'sourcePageId',
+          select: 'title sectionId',
+          populate: {
+            path: 'sectionId',
+            select: 'categoryId',
+          },
+        })
+        .populate(VENDOR_POPULATE(session.user.email))
+        .lean(),
+      // How many older completed tasks were left out, so the list can offer to load them
+      includeOlderDone
+        ? Promise.resolve(0)
+        : ToDo.countDocuments({userEmail: session.user.email, ...olderDone}).catch(countError => {
+            console.error('Could not count older completed To Dos:', countError);
+            return 0;
+          }),
+    ]);
 
     console.log(`Fetched ${todos.length} todos${includeOlderDone ? ' (including older completed)' : `, ${olderDoneCount} older completed skipped`}`);
     return NextResponse.json({success: true, data: todos, olderDoneCount, doneWindowDays: DONE_WINDOW_DAYS});

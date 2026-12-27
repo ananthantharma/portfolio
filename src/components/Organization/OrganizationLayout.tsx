@@ -161,11 +161,9 @@ export default function OrganizationLayout() {
 
   const fetchActiveTaskCount = useCallback(async () => {
     try {
-      const response = await axios.get('/api/todos');
-      if (response.data.success && Array.isArray(response.data.data)) {
-        const incomplete = response.data.data.filter((todo: any) => !todo.isCompleted);
-        setActiveTaskCount(incomplete.length);
-      }
+      // Just the number, not the whole task list
+      const response = await axios.get('/api/todos?count=open');
+      if (response.data.success && typeof response.data.count === 'number') setActiveTaskCount(response.data.count);
     } catch (error) {
       console.error('Error fetching active task count:', error);
     }
@@ -187,7 +185,9 @@ export default function OrganizationLayout() {
   useEffect(() => {
     fetchActiveTaskCount();
     fetchSourcingCount();
+    // Skipped while the tab is in the background
     const interval = setInterval(() => {
+      if (document.hidden) return;
       fetchActiveTaskCount();
       fetchSourcingCount();
     }, 60000);
@@ -226,7 +226,9 @@ export default function OrganizationLayout() {
       }
     };
     fetchBadgeStats();
-    const interval = setInterval(fetchBadgeStats, 30000);
+    const interval = setInterval(() => {
+      if (!document.hidden) fetchBadgeStats();
+    }, 120000);
     return () => clearInterval(interval);
   }, []);
 

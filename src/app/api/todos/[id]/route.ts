@@ -1,11 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import {NextResponse} from 'next/server';
-import {getServerSession} from 'next-auth';
-import {authOptions} from '@/lib/auth';
 import '@/models/NotePage';
 import '@/models/NoteSection'; // registered for vendor population
-import mongoose from 'mongoose';
 
+import mongoose from 'mongoose';
+import {NextResponse} from 'next/server';
+import {getServerSession} from 'next-auth';
+
+import {authOptions} from '@/lib/auth';
 import dbConnect from '@/lib/dbConnect';
 import {ActivityEntry, logActivity} from '@/lib/projectActivity';
 import TaskPage from '@/models/TaskPage';
@@ -138,6 +139,8 @@ export async function PUT(req: Request, {params}: {params: {id: string}}) {
       if (!data.isCompleted) data.completedAt = null;
     }
     const updatedToDo = await ToDo.findOneAndUpdate({_id: id, userEmail: session.user.email}, {$set: data}, {new: true, runValidators: true})
+      // Embedded files from older uploads can be megabytes: never send them back on an edit
+      .select('-attachments.data')
       .populate({
         path: 'sourcePageId',
         select: 'title',

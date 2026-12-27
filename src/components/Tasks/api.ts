@@ -2,7 +2,13 @@
 
 import {Task} from './types';
 
-export type TaskChange = {type: 'upsert'; task: Task} | {type: 'remove'; id: string} | {type: 'reload'};
+export type TaskChange = {type: 'upsert'; task: Task} | {type: 'remove'; id: string} | {type: 'reload'} | {type: 'order'; updates: {id: string; order: number}[]};
+
+/** Apply new positions to a task list (the server already saved them). */
+export function withOrder(tasks: Task[], updates: {id: string; order: number}[]): Task[] {
+  const rank = new Map(updates.map(u => [u.id, u.order]));
+  return tasks.map(t => (rank.has(t._id) ? {...t, order: rank.get(t._id)!} : t));
+}
 const listeners = new Set<(change: TaskChange) => void>();
 const queues = new Map<string, Promise<unknown>>();
 export function subscribeTasks(listener: (change: TaskChange) => void) {
@@ -74,6 +80,7 @@ export const api = {
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({updates}),
     });
-    publish({type: 'reload'});
+    // The new positions are known: move the tasks in place instead of downloading the whole list again
+    publish({type: 'order', updates});
   },
 };

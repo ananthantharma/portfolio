@@ -3,7 +3,7 @@
 import {useSession} from 'next-auth/react';
 import React, {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState} from 'react';
 
-import {api, subscribeTasks, TaskChange} from './api';
+import {api, subscribeTasks, TaskChange, withOrder} from './api';
 import {Task} from './types';
 
 type Collection = {
@@ -25,7 +25,8 @@ export const TaskProvider = React.memo(function TaskProvider({children}: {childr
   const [error, setError] = useState<string | null>(null);
   const generation = useRef(0);
   const revision = useRef(0);
-  const changes = useRef(new Map<string, {revision: number; change: Exclude<TaskChange, {type: 'reload'}>}>());
+  const changes = useRef(new Map<string, {revision: number; change: Exclude<TaskChange, {type: 'reload'} | {type: 'order'}>}>());
+  const loadedAt = useRef(0);
   const [drafts, setDrafts] = useState<Record<string, Partial<Task>>>({});
   const [busy, setBusy] = useState<string[]>([]);
   // Older completed tasks stay out of every refresh until asked for once this visit
@@ -63,6 +64,7 @@ export const TaskProvider = React.memo(function TaskProvider({children}: {childr
       });
       setTasks(Array.from(merged.values()));
       setError(null);
+      loadedAt.current = Date.now();
     } catch (cause) {
       if (request === generation.current) setError(cause instanceof Error ? cause.message : 'Could not load tasks.');
     } finally {
@@ -81,14 +83,20 @@ export const TaskProvider = React.memo(function TaskProvider({children}: {childr
   useEffect(() => subscribeTasks(change => {
     revision.current++;
     if (change.type === 'reload') {void refresh(); return;}
+    if (change.type === 'order') {setTasks(previous => withOrder(previous, change.updates)); return;}
     changes.current.set(change.type === 'remove' ? change.id : change.task._id, {revision: revision.current, change});
     setTasks(previous => change.type === 'remove' ? previous.filter(task => task._id !== change.id) :
       previous.some(task => task._id === change.task._id) ? previous.map(task => task._id === change.task._id ? change.task : task) : [change.task, ...previous]);
   }), [refresh]);
+  // Coming back to the tab catches changes made elsewhere (the phone, another tab), but at
+  // most once a minute: switching windows back and forth shouldn't download the list each time
   useEffect(() => {
-    const onFocus = () => {void refresh();};
-    window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - loadedAt.current < 60_000) return;
+      void refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
   }, [refresh]);
   const loadOlderDone = useCallback(async () => {
     includeOlderDone.current = true;

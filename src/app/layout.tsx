@@ -1,6 +1,10 @@
 import 'tailwindcss/tailwind.css';
 import '../globalStyles.scss';
 
+import {getServerSession} from 'next-auth';
+
+import {authOptions} from '@/lib/auth';
+
 import {Providers} from './providers';
 
 export const metadata = {
@@ -8,11 +12,12 @@ export const metadata = {
   description: 'Personal Finance Manager',
 };
 
-export default function RootLayout({children}: {children: React.ReactNode}) {
+export default async function RootLayout({children}: {children: React.ReactNode}) {
+  const session = await getServerSession(authOptions);
   return (
     <html lang="en">
       <body>
-        <Providers>{children}</Providers>
+        <Providers session={session}>{children}</Providers>
       </body>
     </html>
   );
